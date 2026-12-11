@@ -80,7 +80,7 @@ func newRootCmd() *cobra.Command {
 	root.Flags().SetInterspersed(false)
 	root.RunE = func(cmd *cobra.Command, args []string) error {
 		if !tuiEnabled() {
-			fmt.Fprintln(cmd.OutOrStdout(), tuiDisabledMessage())
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), tuiDisabledMessage())
 			return nil
 		}
 		return runTUI(cmd, g, strings.Join(args, " "))

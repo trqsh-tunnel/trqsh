@@ -177,6 +177,7 @@ jobs:
           echo "macOS signing secrets configured (values masked by Actions)."
 
       - name: Build Tauri app
+        shell: bash
         working-directory: desktop
         run: |
           if [ "${{ matrix.platform }}" = "darwin" ]; then
