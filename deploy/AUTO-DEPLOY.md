@@ -9,10 +9,12 @@ push main ─► Images (GHCR sha-xxxxxxx) ─► Deploy ─ssh─► trqsh-depl
 ```
 
 The host deploys only the commit that is currently `main` (exit 76 means a newer
-commit superseded it). It also stays passive until
-`/etc/trqsh/deployment-enabled` exists (exit 75). Both outcomes show as notices,
-not failures. The job's `GITHUB_TOKEN` is piped to the host to pull images
-from the private GHCR packages, and is never stored on the host.
+commit superseded it and is reported as a notice). It also stays passive until
+`/etc/trqsh/deployment-enabled` exists (exit 75). A disabled host fails the
+Deploy workflow because nothing was deployed; a successful Images workflow
+only means the images were published to GHCR. The job's `GITHUB_TOKEN` is piped
+to the host to pull images from the private GHCR packages, and is never stored
+on the host.
 
 ## What a deploy does
 
@@ -53,3 +55,16 @@ docker compose --env-file .env --env-file /etc/trqsh/images.env -f docker-compos
 
 To redeploy the current `main`, run the **Deploy** workflow manually
 (workflow_dispatch). To roll back, revert the commit on `main`.
+
+## Images are green but the domain still shows an older version
+
+Check the **Deploy** run for the same commit, including the output of
+**Deploy over the forced-command gateway**. If it reports that deployment is
+not enabled, no production containers were updated. Older workflow revisions
+reported this as a warning while still marking the run successful.
+
+An operator with normal SSH access must verify the first manual deployment,
+production configuration, DNS and TLS before creating
+`/etc/trqsh/deployment-enabled`. The restricted CI key cannot enable deployment.
+Then rerun **Deploy** on `main` and confirm that `/etc/trqsh/deployed-commit`
+matches the requested commit and the public site and dashboard show that build.
