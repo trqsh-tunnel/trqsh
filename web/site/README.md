@@ -134,11 +134,10 @@ CLI releases, and preserves the original notes and publication timestamps. It
 supports `GITHUB_TOKEN` through the environment when needed; credentials are
 never included in the snapshot. Review the snapshot and add an editorial
 description in `lib/changelog.ts` where useful. New releases have a fallback
-description until one is written. Update the CLI download default in `lib/site.ts`
-and `next.config.mjs` when a new stable CLI release is published.
-The direct download list currently matches CLI 0.2.5's six native archives;
-that release does not publish Debian or RPM packages. Verify actual release
-assets before adding package links.
+description until one is written. Desktop-only since plan/13: update
+`TRQSH_DESKTOP_VERSION` in `lib/site.ts` and `next.config.mjs` when a new
+desktop (`desktop-v*`) release is published, and verify the Tauri asset file
+names in `lib/downloads.ts` against the actual release assets before shipping.
 
 ## Documentation editing
 
@@ -197,11 +196,9 @@ with the commands in [Self-hosting](../../docs/content/self-hosting.md).
 | ------------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `TRQSH_DASHBOARD_URL`          | `https://app.trqsh.uz` | Sign-up / login CTAs                                                                                        |
 | `TRQSH_API_URL`                | `https://api.trqsh.uz` | OAuth deep-links + build-time content fetch                                                                 |
-| `TRQSH_GITHUB_REPO`            | `trqsh-tunnel/trqsh`   | Source code / desktop GUI release links                                                                     |
-| `TRQSH_CLI_GITHUB_REPO`        | `trqsh-tunnel/trqshcli` | CLI release / download links                                                                               |
+| `TRQSH_GITHUB_REPO`            | `trqsh-tunnel/trqsh`   | Source code / desktop app release links (desktop-v* tags)                                                   |
 | `TRQSH_SITE_URL`               | `https://trqsh.uz`     | Canonical origin, sitemap, OG                                                                               |
-| `TRQSH_LATEST_VERSION`         | see `lib/site.ts`      | Download artifact filenames                                                                                 |
-| `TRQSH_DESKTOP_VERSION`        | see `lib/downloads.ts` | Desktop release version; independent of the CLI version                                                      |
+| `TRQSH_DESKTOP_VERSION`        | `0.3.1`                | Desktop release version for direct installer links; independent of the frozen CLI stream (plan/13)        |
 | `TRQSH_DOCS_CONTENT_DIR`       | `../../docs/content`   | Server-side Markdown directory; Docker sets `/app/content`                                                  |
 | `TRQSH_DASHBOARD_INTERNAL_URL` | unset                  | Enable the `/dashboard` reverse proxy; Cloudflare overlay uses `http://dashboard:3000`                      |
 | `TRQSH_API_INTERNAL_URL`       | unset                  | Forward public API routes and load the deployed OpenAPI contract; Cloudflare overlay uses `http://api:8080` |
@@ -218,7 +215,7 @@ app/docs/              Markdown guides and API/error references
 components/            Navigation, motion, download and UI components
 lib/                   Site configuration, docs navigation and generated data
 scripts/               Plan catalog, OpenAPI and release-history generators
-public/install.sh      Public copy of the shell installer
+public/install.sh      Deprecation stub served at /install.sh (plan/13; real installer kept in packaging/)
 ../../docs/content/    Source Markdown guides
 ```
 
@@ -232,7 +229,8 @@ Next.js standalone server) and published to `ghcr.io/<repository-owner>/site` by
 domain to it.
 
 Repository URL defaults use the current `trqsh-tunnel` owner. Review
-`TRQSH_GITHUB_REPO` and `TRQSH_CLI_GITHUB_REPO` for deployments that override them.
+`TRQSH_GITHUB_REPO` for deployments that override it. (The former
+`TRQSH_CLI_GITHUB_REPO` is retired with CLI distribution — plan/13.)
 
 ## Troubleshooting
 
@@ -240,7 +238,7 @@ Repository URL defaults use the current `trqsh-tunnel` owner. Review
 | --- | --- |
 | Pricing or API reference is stale | Regenerate from the intended API revision and review the checked-in diff. |
 | A guide has no route or sidebar entry | Register it in `lib/docs-nav.ts` and check its source path. |
-| Download points to an old artifact | Check CLI/desktop versions and release-repository settings. |
+| Download points to an old artifact | Check `TRQSH_DESKTOP_VERSION` and the `desktop-v*` release assets. |
 | `/dashboard` proxy fails | Align the internal URL, dashboard base path and proxy configuration. |
 
 ---

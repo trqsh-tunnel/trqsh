@@ -1,6 +1,12 @@
-# GoReleaser — cross-compile + package the CLI (trqsh) and edge (trqshd).
+# GoReleaser — cross-compile + package the edge (trqshd).
 # The desktop app (Tauri) is built separately in desktop-build.yml; goreleaser
 # only packages the Go binaries here. Run locally: `goreleaser release --clean --snapshot`.
+#
+# CLI distribution DISABLED 2026-12-11 (plan/13, desktop-only): the standalone
+# `trqsh` CLI build/archive below are commented out, NOT deleted — uncomment
+# (and revert release.yml guards) to re-enable. The agent binary is now built
+# from source inside desktop-build.yml and shipped only as the desktop
+# app's bundled sidecar; `cmd/trqsh` + `internal/agent/cli` remain in-tree.
 #
 # Source lives in trqsh-tunnel/trqsh, but the release itself publishes to the
 # dedicated trqsh-tunnel/trqshcli repo (see release.github below) — needs a
@@ -13,19 +19,20 @@ before:
     - go mod tidy
 
 builds:
-  - id: trqsh
-    main: ./cmd/trqsh
-    binary: trqsh
-    env: [CGO_ENABLED=0]
-    flags: [-trimpath]
-    ldflags:
-      - >-
-        -s -w
-        -X github.com/trqsh-uz/trqsh/internal/agent.Version={{.Version}}
-        -X github.com/trqsh-uz/trqsh/internal/agent.Commit={{.ShortCommit}}
-        -X github.com/trqsh-uz/trqsh/internal/agent.BuildDate={{.Date}}
-    goos: [linux, darwin, windows]
-    goarch: [amd64, arm64]
+  # DISABLED (plan/13): standalone CLI binary. Uncomment to re-enable CLI releases.
+  # - id: trqsh
+  #   main: ./cmd/trqsh
+  #   binary: trqsh
+  #   env: [CGO_ENABLED=0]
+  #   flags: [-trimpath]
+  #   ldflags:
+  #     - >-
+  #       -s -w
+  #       -X github.com/trqsh-uz/trqsh/internal/agent.Version={{.Version}}
+  #       -X github.com/trqsh-uz/trqsh/internal/agent.Commit={{.ShortCommit}}
+  #       -X github.com/trqsh-uz/trqsh/internal/agent.BuildDate={{.Date}}
+  #   goos: [linux, darwin, windows]
+  #   goarch: [amd64, arm64]
 
   - id: trqshd
     main: ./cmd/trqshd
@@ -37,13 +44,14 @@ builds:
     goarch: [amd64, arm64]
 
 archives:
-  # CLI (trqsh) — what users download. Built for every platform.
-  - id: cli
-    ids: [trqsh]
-    name_template: "trqsh_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    format_overrides:
-      - goos: windows
-        formats: [zip]
+  # DISABLED (plan/13): CLI archives users used to download. Uncomment with the
+  # `trqsh` build above to re-enable CLI releases.
+  # - id: cli
+  #   ids: [trqsh]
+  #   name_template: "trqsh_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+  #   format_overrides:
+  #     - goos: windows
+  #       formats: [zip]
   # Edge server (trqshd) — Linux/macOS only; for self-hosting.
   - id: edge
     ids: [trqshd]
@@ -100,13 +108,14 @@ changelog:
 #     install: |
 #       bin.install "trqsh"
 
-# Linux packages for the CLI + edge.
+# Linux packages for the edge. (CLI package disabled with the CLI build above — plan/13;
+# re-adding "trqsh" to ids restores the combined client+edge package.)
 nfpms:
   - id: packages
-    package_name: trqsh
-    ids: [trqsh, trqshd]
+    package_name: trqshd
+    ids: [trqshd]
     homepage: "https://trqsh.uz"
-    description: "trqsh tunneling client (trqsh) and edge server (trqshd)."
+    description: "trqsh edge server (trqshd)."
     maintainer: "trqsh <ops@trqsh.uz>"
     license: "Apache-2.0"
     formats: [deb, rpm]
@@ -122,7 +131,9 @@ release:
   github:
     owner: trqsh-tunnel
     name: trqshcli
-  name_template: "trqsh CLI v{{ .Version }}"
+  # Edge-only since CLI distribution was disabled (plan/13); restore the
+  # "trqsh CLI" title when the CLI build/archive above are uncommented.
+  name_template: "trqsh server v{{ .Version }}"
   draft: false
   prerelease: auto
   # Every GitHub release is created as a draft, has its assets uploaded, then

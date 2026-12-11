@@ -354,3 +354,43 @@ func TestEdgeAuthFailureReachesQUICAgent(t *testing.T) {
 		t.Fatalf("auth resp = %v, want %s", env, proto.CodeAuthRequired)
 	}
 }
+
+// Client-kind policy (plan/13 Phase 3): explicit non-desktop kinds are the
+// retired standalone CLI and are refused with ERR_CLIENT_RETIRED; "desktop"
+// and legacy empty kind (pre-kind agents) are accepted.
+func TestEdgeClientKindPolicy(t *testing.T) {
+	srv := startEdge(t, 0, 0)
+	for _, tc := range []struct {
+		name string
+		kind string
+		ok   bool
+	}{
+		{"cli refused", "cli", false},
+		{"unknown kind refused", "bogus", false},
+		{"desktop accepted", "desktop", true},
+		{"legacy empty kind accepted (grace)", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fa := dialAgent(t, srv.AgentAddr().String())
+			if err := proto.WriteMsg(fa.ctrl, &proto.Envelope{Msg: &proto.Envelope_Hello{Hello: &proto.Hello{
+				ProtocolVersion: "1", AgentVersion: "test", ApiKey: "tq_test", ClientKind: tc.kind,
+			}}}); err != nil {
+				t.Fatalf("write hello: %v", err)
+			}
+			env, err := proto.ReadMsg(fa.ctrl)
+			if err != nil {
+				t.Fatalf("read auth resp: %v", err)
+			}
+			ar := env.GetAuthResp()
+			if tc.ok {
+				if ar == nil || !ar.Ok {
+					t.Fatalf("kind %q: auth resp = %v, want ok", tc.kind, env)
+				}
+				return
+			}
+			if ar == nil || ar.Ok || ar.GetError().GetCode() != proto.CodeClientRetired {
+				t.Fatalf("kind %q: auth resp = %v, want %s", tc.kind, env, proto.CodeClientRetired)
+			}
+		})
+	}
+}

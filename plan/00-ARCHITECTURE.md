@@ -126,7 +126,17 @@ message Hello {
   string api_key          = 5;      // tq_live_... (auth in the Hello)
   string region_hint      = 6;      // "auto" or region code
   repeated string features = 7;     // e.g. "udp","tcp","quic"
+  string client_kind      = 8;      // "desktop" | "cli" | "" (see below)
 }
+
+// client_kind (added 2026-12-11, plan/13 Phase 3): "desktop" = bundled agent
+// spawned by the desktop app; "cli" = standalone CLI console/daemon mode.
+// Policy, not a security boundary (the value comes from the agent's
+// environment): the edge rejects any explicit non-"desktop" kind with
+// ERR_CLIENT_RETIRED. Empty = legacy pre-kind agent, accepted for grace
+// during the transition (old CLI *and* old desktop builds both send empty).
+// Additive proto3 field: old peers ignore it, so this is not a breaking
+// change and protocol_version stays "1".
 
 message AuthResp {
   bool   ok         = 1;
@@ -238,6 +248,7 @@ ERR_QUOTA_TUNNELS       ERR_QUOTA_BANDWIDTH     ERR_QUOTA_REQUESTS
 ERR_SUBDOMAIN_TAKEN     ERR_SUBDOMAIN_FORBIDDEN ERR_DOMAIN_UNVERIFIED
 ERR_PLAN_FORBIDS        ERR_PROTO_UNSUPPORTED   ERR_PORT_UNAVAILABLE
 ERR_RATE_LIMITED        ERR_INTERNAL            ERR_UPSTREAM_UNREACHABLE
+ERR_CLIENT_RETIRED      (added 2026-12-11, plan/13 Phase 3: explicit non-desktop client_kind)
 ```
 
 Each maps to a human message + a docs URL slug. `ERR_PLAN_FORBIDS` etc. must include the plan

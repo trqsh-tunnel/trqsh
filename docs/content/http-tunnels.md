@@ -4,41 +4,23 @@ Expose a local HTTP service through a public HTTPS URL. Typical uses are develop
 
 ## Start a tunnel
 
-From your shell:
+In the desktop app, choose **New tunnel**, protocol **HTTP**, and enter the local address:
 
-~~~sh
-trqsh http 3000
-~~~
+- A bare port (`3000`) becomes `localhost:PORT`.
+- Use a full `host:port` (`127.0.0.1:8080`) for a service reachable at another address.
+- Do not include a URL path: the tunnel forwards request paths to the selected service.
 
-Or inside an already-open console:
-
-~~~text
-/http 3000
-/http 127.0.0.1:8080
-~~~
-
-A bare port becomes `localhost:PORT`. Use a full `host:port` for a service reachable at another address. Do not include a URL path: the tunnel forwards request paths to the selected service.
-
-Copy the actual public URL from `/ls` or `/copy`. Without a reserved name, a later tunnel can receive a different hostname.
+Copy the actual public URL from the tunnel card. Without a reserved name, a later tunnel can receive a different hostname. (Legacy CLI builds accepted `trqsh http 3000` / `/http 3000`; the shipped binary is desktop-only now — see [Installation](/docs/installation).)
 
 ## A stable subdomain
 
-Reserve the name first:
-
-~~~text
-/subdomains reserve myapp
-/http 3000 --subdomain myapp
-~~~
-
-`--subdomain` (or `-s`) is accepted by the current console's HTTP command. A requested name must belong to your account. Availability alone is insufficient.
+Reserve the name first in the dashboard's **Domains** page or the app's **Domains** screen, then set it in the tunnel's advanced options (**Reserved subdomain**, e.g. `myapp`). A requested name must belong to your account. Availability alone is insufficient.
 
 See [Reserved subdomains](/docs/reserved-subdomains) for naming rules and release behavior.
 
 ## Basic Auth and Host headers
 
-The current `/http` parser accepts the subdomain flag, but it does **not** apply `--basic-auth`, `--host-header` or `--domain`. Configure those features in YAML or through the [local agent API](/docs/local-api).
-
-For example:
+In the desktop app's **New tunnel** dialog, the advanced options expose **Basic auth**, **Host header rewrite**, and **Custom domain** directly. The same fields exist in saved YAML definitions (read by the bundled agent) and through the [local agent API](/docs/local-api):
 
 ~~~yaml
 tunnels:
@@ -48,8 +30,6 @@ tunnels:
     basic_auth: "reviewer:REPLACE_WITH_A_SECRET"
     host_header: "localhost:3000"
 ~~~
-
-Restart the console after editing, then enter `/start`.
 
 Basic Auth asks visitors for credentials at the edge before forwarding the request. The `host_header` value rewrites the upstream Host header, which helps development frameworks that reject unknown hostnames. Keep your framework's allowed-host settings consistent with the chosen value.
 
@@ -77,7 +57,7 @@ The connection has three parts:
 2. Agent → edge: encrypted QUIC or TLS-over-TCP.
 3. Agent → local app: **HTTP** for the documented HTTP workflow.
 
-Your local app can run ordinary HTTP. The current forwarding code sends HTTP to the upstream even when a saved definition uses `proto: https`; that value does not enable HTTPS-to-local forwarding. The console does not provide an `/https` command.
+Your local app can run ordinary HTTP. If it only accepts HTTPS (e.g. a self-signed cert on port 8443), choose protocol **HTTPS (local TLS)** in the **New tunnel** dialog so the agent speaks TLS to the upstream.
 
 If the upstream accepts only HTTPS, put a local HTTP reverse proxy in front of it, or choose an appropriate raw TCP workflow with the service's own TLS. Do not send HTTP to a TLS-only port such as 8443 and expect it to work.
 
@@ -89,26 +69,13 @@ The inspector records normal HTTP request/response exchanges. WebSocket frames a
 
 ## Verify and stop
 
-~~~text
-/status
-/ls
-/pin traffic
-~~~
-
-Test the assigned URL from another terminal:
+Check the tunnel's status on the app's **Tunnels** screen and watch traffic on the **Inspector** screen. Test the assigned URL from another terminal:
 
 ~~~sh
 curl -i https://YOUR-ASSIGNED-HOST/health
 ~~~
 
-Use a route your app actually implements. Then stop one tunnel by ID, or all of this agent's tunnels:
-
-~~~text
-/stop TUNNEL_ID
-/stop all
-~~~
-
-`/quit` leaves the agent running; `/down` stops it.
+Use a route your app actually implements. Stop one tunnel from its card, or quit trqsh from the tray/in-app Quit to stop everything. Closing the window parks the app in the tray with tunnels still running.
 
 ## Troubleshooting
 
@@ -118,6 +85,6 @@ Use a route your app actually implements. Then stop one tunnel by ID, or all of 
 | Invalid Host / blocked request | Set `host_header` or adjust the framework's allowed hosts. |
 | Named host is rejected | Reserve it with the same account before binding it. |
 | Login works, tunnel cannot connect | Check edge port 4443 and transport connectivity. |
-| Public URL still shows an old app | Check `/ls`, stop the old bind and start the intended definition. |
+| Public URL still shows an old app | Check the Tunnels screen, stop the old bind and start the intended definition. |
 
 Continue with [Troubleshooting](/docs/troubleshooting) or [Request inspector](/docs/inspector).

@@ -5,8 +5,11 @@
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 
+// Desktop-only distribution (plan/13 Phase 2): CLI releases on
+// trqsh-tunnel/trqshcli are retired/frozen. We no longer fetch that repo;
+// its historical CLI entries are preserved verbatim from the previous
+// snapshot (frozenCli below) so the changelog keeps its history.
 const repositories = [
-  { repository: "trqsh-tunnel/trqshcli", product: "cli" },
   { repository: "trqsh-tunnel/trqsh", product: "source" },
 ];
 const useCLI = process.argv.includes("--github-cli");
@@ -70,18 +73,34 @@ for (const record of records) {
     unique.set(record.id, record);
   }
 }
+
+// Preserve frozen CLI history from the previous snapshot (plan/13): entries
+// fetched from the main repo under plain v* tags are old duplicates — the
+// snapshot's canonical CLI records (trqshcli URLs/notes) win by id.
+let frozenCli = [];
+try {
+  const prev = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../lib/changelog.generated.json", import.meta.url), "utf8"));
+  frozenCli = (prev.releases ?? []).filter((r) => r.product === "cli");
+} catch {
+  frozenCli = [];
+}
+for (const entry of frozenCli) unique.set(entry.id, { ...entry, priority: 2 });
+
 const releases = [...unique.values()]
   .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id))
   .map(({ priority, ...release }) => release);
-if (!releases.some((release) => release.product === "cli")) {
-  throw new Error("No CLI releases returned; leaving the existing snapshot untouched");
+if (!releases.length) {
+  throw new Error("No releases returned; leaving the existing snapshot untouched");
 }
 const snapshot = {
   schemaVersion: 1,
   checkedOn: new Date().toISOString().slice(0, 10),
-  sources: repositories.map(({ repository }) => `https://github.com/${repository}/releases`),
+  sources: [
+    ...repositories.map(({ repository }) => `https://github.com/${repository}/releases`),
+    "frozen CLI entries preserved from previous snapshot (trqsh-tunnel/trqshcli, retired)",
+  ],
   releases,
 };
 await writeFile(new URL("../lib/changelog.generated.json", import.meta.url),
   JSON.stringify(snapshot, null, 2) + "\n");
-console.log(`Saved ${releases.length} published CLI and desktop releases.`);
+console.log(`Saved ${releases.length} releases (${releases.filter((r) => r.product === "desktop").length} desktop, ${releases.filter((r) => r.product === "cli").length} frozen CLI).`);

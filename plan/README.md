@@ -43,6 +43,13 @@ coordinate only through the **frozen shared contracts** defined in [`00-ARCHITEC
 | 08 | [Infrastructure & deploy](./08-infra-deploy.md) | `deploy/`, CI/CD | 02, 03, 05 (stubs ok) |
 | 09 | [Marketing site, docs & onboarding](./09-website-docs.md) | `web/site`, `docs/` | 05, 07 |
 
+## Later additions (post-launch features)
+
+| # | Spec | Owns (dirs) | Depends on |
+|---|------|-------------|------------|
+| 12 | [Transactional & marketing email on Amazon SES](./12-email-ses.md) | `internal/mail`, `internal/api` email + sessions, `web/dashboard`, `web/site` | 05, 08, 09 |
+| 13 | [Desktop-only distribution: disable (don't delete) the public CLI](./13-desktop-only.md) | `web/site`, `web/dashboard`, `.goreleaser.yaml`, workflows, `packaging/`, `internal/agent/cli` entry gate | 03, 04, 08, 09 |
+
 ## Build order & milestones
 
 ```

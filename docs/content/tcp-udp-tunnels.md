@@ -2,22 +2,11 @@
 
 Use raw transport tunnels for services that do not speak HTTP. TCP and UDP traffic is forwarded to the local destination without HTTP request inspection.
 
-The tunnel protocol and agent transport are different settings: `/tcp` chooses what visitors send, while `transport: tcp` chooses how the agent connects to the edge.
+The tunnel protocol and agent transport are different settings: the **Protocol** you pick in the **New tunnel** dialog (`HTTP`/`HTTPS`/`TCP`/`UDP`/`TLS`) chooses what visitors send, while the agent's transport preference chooses how the agent connects to the edge.
 
 ## TCP: expose an existing service
 
-For an SSH server listening locally on port 22:
-
-~~~text
-/tcp 22
-/ls
-~~~
-
-Or launch from your shell:
-
-~~~sh
-trqsh tcp 22
-~~~
+For an SSH server listening locally on port 22, choose protocol **TCP** in the **New tunnel** dialog with local address `22` (legacy CLI builds accepted `/tcp 22` in the console or `trqsh tcp 22` in a shell).
 
 The edge returns a URL shaped like `tcp://HOST:PORT`. Use the **returned host and port**, not the agent's transport port 4443.
 
@@ -31,27 +20,13 @@ TCP tunnels can also forward database connections and custom TCP protocols. The 
 
 ## Request a public port
 
-~~~text
-/tcp 22 --remote-port 2222
-~~~
-
-`--remote-port` requests a port; it is not a permanent reservation. The edge's port pool, availability and deployment firewall determine whether it can be used.
+Set **Remote port** in the tunnel's advanced options (e.g. `2222` for SSH on local port 22). A requested remote port is not a permanent reservation. The edge's port pool, availability and deployment firewall determine whether it can be used.
 
 If the edge reports [ERR_PORT_UNAVAILABLE](/docs/errors#err_port_unavailable), omit the flag or choose an allowed available port. The local port and public port can differ.
 
 ## UDP: expose a datagram service
 
-For a UDP service listening on port 51820:
-
-~~~text
-/udp 51820
-~~~
-
-A full local address also works:
-
-~~~text
-/udp 127.0.0.1:51820 --remote-port 30020
-~~~
+For a UDP service listening on port 51820, choose protocol **UDP** with local address `51820` (a full `127.0.0.1:51820` address works too, as does an optional remote port such as `30020` in advanced options).
 
 The returned URL is shaped like `udp://HOST:PORT`. Configure the connecting client with that host and port using the UDP application's own settings.
 
@@ -72,11 +47,11 @@ tunnels:
     addr: "localhost:27015"
 ~~~
 
-Launch the console and use `/start`. Check [Configuration](/docs/configuration) for the exact schema and [CLI reference](/docs/cli-reference) for lifecycle commands.
+Saved definitions like these are read by the bundled agent from `~/.trqsh/trqsh.yml`; day-to-day, create tunnels in the desktop app instead. Check [Configuration](/docs/configuration) for the exact schema.
 
 ## TLS-specific limitations
 
-The current console has `/http`, `/tcp` and `/udp` commands; there is no `/tls` command. Although the core/config accepts a `tls` identifier and plans contain a TLS entitlement, this is not a verified end-to-end SNI passthrough workflow in the current edge.
+The desktop app offers a **TLS** protocol option, and plans contain a TLS entitlement, but treat it as raw passthrough rather than a verified end-to-end SNI workflow in the current edge.
 
 For a service that already speaks TLS, use a raw TCP tunnel when a host-and-port endpoint suits your application. Its encrypted protocol bytes pass through the TCP tunnel, and the service must provide a certificate/name configuration appropriate for its clients.
 
@@ -87,7 +62,7 @@ TCP is allowed by the current Free, Pro and Team catalog; UDP is allowed on Pro 
 To diagnose a failure:
 
 1. Confirm the service accepts a local TCP connection or UDP packet.
-2. Check `/status` and the bind result.
+2. Check the tunnel's status/bind result in the app.
 3. Connect to the assigned public host and port.
 4. Check firewall/container port exposure on a self-hosted edge.
 5. Use the service's own logs for protocol errors.

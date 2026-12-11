@@ -1,6 +1,10 @@
 # Publish the npm wrapper (@trqsh-uz/trqsh) on its own. The wrapper only fetches
 # the prebuilt binary from the downloads release at install time, so it can ship
 # independently of the full goreleaser release (Actions → npm-publish → Run).
+#
+# DISABLED 2026-12-11 (plan/13, desktop-only): the job below is guarded off with
+# `if: false`. Remove the guard to re-enable npm publication; the wrapper code
+# in packaging/npm is kept intact.
 name: npm-publish
 
 on:
@@ -13,6 +17,7 @@ on:
 
 jobs:
   npm:
+    if: false # disabled — plan/13 desktop-only (see header)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

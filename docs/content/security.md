@@ -46,7 +46,7 @@ The recorder keeps up to 256 exchanges and 64 KiB per body in memory. Clear capt
 
 ## QR remote control
 
-A QR pairing URL/code is a temporary capability: anyone holding it can view the shared console and send allowed console commands. It does not require a separate viewer login.
+A QR pairing URL/code (legacy console feature — see [QR remote control](/docs/remote-control)) is a temporary capability: anyone holding it can view the shared console and send allowed console commands. It does not require a separate viewer login.
 
 Share it only with someone you trust and end it using `/qr stop`. The current relay temporarily holds console transcript/state in the Control API process. This is distinct from a cloud HTTP-body archive.
 

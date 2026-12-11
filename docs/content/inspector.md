@@ -10,9 +10,9 @@ Inspect HTTP exchanges on the computer running the agent. The browser inspector 
 4. Open `http://127.0.0.1:4040` on the **agent computer**.
 5. Select a captured request.
 
-Inside the trqsh console, use `/requests` for recent exchanges or `/pin traffic` for a live panel.
+The desktop app's **Inspector** screen shows the same live feed (legacy console builds used `/requests` and `/pin traffic`).
 
-`localhost` on your phone refers to your phone, not your computer. Use [QR remote control](/docs/remote-control) for console access from a phone; the inspector itself stays local.
+`localhost` on your phone refers to your phone, not your computer. To test on your phone, open the tunnel's public URL there; the inspector itself stays local.
 
 ## Captured information
 

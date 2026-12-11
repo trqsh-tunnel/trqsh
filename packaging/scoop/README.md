@@ -2,6 +2,8 @@
 
 # trqsh · Scoop
 
+> **DISABLED 2026-12-11 (plan/13, desktop-only):** CLI distribution is off; this manifest is kept for re-enable only and is not published or linked. Get the desktop app at <https://trqsh.uz/download>.
+
 **Windows CLI distribution through a Scoop manifest.**
 
 [Manifest](trqsh.json) · [Distribution guide](../README.md) · [CLI releases](https://github.com/trqsh-tunnel/trqshcli/releases)
@@ -12,8 +14,7 @@ The manifest supports x64 and arm64, but still pins **0.1.2**. Its release
 repository is `trqsh-tunnel/trqshcli`. Refresh the version and real checksums before publishing a bucket update. This
 guide does not assert availability of an up-to-date public bucket.
 
-For the current wrapper flow, use the [npm](../npm/README.md) or
-[Python](../pypi/README.md) package.
+The former npm/Python wrapper flow is likewise disabled (plan/13); use the desktop app.
 
 ## Prepare a release
 

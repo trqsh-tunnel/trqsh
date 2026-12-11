@@ -60,8 +60,8 @@ export default function OpenGraphImage() {
             fontFamily: "monospace",
           }}
         >
-          <span style={{ color: "#6a6a71" }}>$</span>
-          <span>trqsh http 3000</span>
+          <span style={{ color: "#6a6a71" }}>◆</span>
+          <span>New tunnel · localhost:3000</span>
           <span style={{ color: "#6a6a71" }}>→</span>
           <span>{`your-app.${site.tunnelDomain}`}</span>
         </div>

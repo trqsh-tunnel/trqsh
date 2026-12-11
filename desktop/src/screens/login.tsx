@@ -173,6 +173,9 @@ export function Login({ onConnected }: { onConnected: () => void }) {
             <p className="text-sm text-muted">
               Sign in with your browser to manage tunnels, domains, and your plan.
             </p>
+            <p className="text-xs text-muted">
+              Coming from the CLI? An existing sign-in in ~/.trqsh is picked up automatically.
+            </p>
           </div>
         </div>
 

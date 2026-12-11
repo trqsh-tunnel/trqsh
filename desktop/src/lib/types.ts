@@ -73,9 +73,19 @@ export interface AgentEvent {
   tunnel?: Tunnel;
   request?: CapturedRequest;
   err?: string;
+  remote?: RemoteEvent;
 }
 
-export type TunnelProto = "http" | "tcp" | "udp" | "tls";
+/** QR remote-pairing relay notification (mirrors agent.RemoteEvent).
+ *  kind: "command" (Command = slash command typed on the paired phone),
+ *  "presence" (Connected = phone joined/left), "ended" (session over). */
+export interface RemoteEvent {
+  kind: string;
+  command?: string;
+  connected?: boolean;
+}
+
+export type TunnelProto = "http" | "https" | "tcp" | "udp" | "tls";
 
 // ---------------------------------------------------------------------------
 // Cloud control-plane types. These arrive via the Go agent's /cloud/* proxy,

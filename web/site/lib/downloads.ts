@@ -1,90 +1,79 @@
 import { site } from "./site";
 
-const v = site.version;
-const base = `${site.cliGithubUrl}/releases/download/v${v}`;
-export const releasesUrl = `${site.cliGithubUrl}/releases/latest`;
-export const checksumsUrl = `${base}/checksums.txt`;
-export const installShCommand = `curl -fsSL ${site.installShUrl} | sh`;
-export const installPsUrl = `${site.siteUrl}/install.ps1`;
-export const installPsCommand = `irm ${installPsUrl} | iex`;
+// Desktop-only distribution (plan/13): downloads are the Tauri desktop
+// installers published under desktop-v<version> tags on the main repo.
+// Asset file names follow Tauri's bundler convention — the same names
+// internal/agent/update.go builds for the in-app updater
+// (trqsh_<v>_x64-setup.exe, trqsh_<v>_universal.dmg, trqsh_<v>_amd64.AppImage…)
+// and desktop-build.yml publishes. Never link /releases/latest here: on this
+// repo that resolves to a frozen CLI v* release, not the newest desktop-v*.
+const v = site.desktopVersion;
+const base = `${site.githubUrl}/releases/download/desktop-v${v}`;
+
+/** Release page for the exact desktop version the direct links target. */
+export const desktopReleaseUrl = `${site.githubUrl}/releases/tag/desktop-v${v}`;
 
 export type OSId = "macos" | "windows" | "linux";
 export type Arch = "arm64" | "amd64";
-export interface Asset { label: string; href: string; arch: Arch; kind: string; }
-export interface InstallSnippet {
+export interface Asset {
   label: string;
-  command: string;
-  requirement: string;
-  description: string;
-  recommended?: boolean;
-  /** The script behind a pipe-to-shell command, so people can read it first. */
-  scriptUrl?: string;
+  href: string;
+  arch: Arch;
+  kind: string;
 }
 export interface OSDownload {
-  id: OSId; name: string; tagline: string;
-  cli: InstallSnippet[];
-  archives: Asset[];
+  id: OSId;
+  name: string;
+  tagline: string;
+  /** Direct installer downloads, best first (assets[0] is the primary CTA). */
+  assets: Asset[];
+  /** Honest caveat for this OS/arch today (e.g. Intel Macs, ARM64 Windows). */
+  note?: string;
 }
-const npm: InstallSnippet = {
-  label: "npm",
-  command: "npm install -g @trqsh-uz/trqsh --foreground-scripts",
-  requirement: "Requires Node.js 16+ and npm.",
-  description: "Installs the native CLI and makes it available through your npm binary directory.",
-};
-const python: InstallSnippet = {
-  label: "Python",
-  command: "pipx install trqsh",
-  requirement: "Requires Python 3.8+ and pipx.",
-  description: "Installs an isolated Python wrapper that downloads the native CLI on first launch.",
-};
-const script: InstallSnippet = {
-  label: "Shell",
-  command: installShCommand,
-  requirement: "Requires curl, tar and a SHA-256 tool.",
-  description: "Detects your platform, verifies the archive checksum and installs the native CLI.",
-  recommended: true,
-  scriptUrl: site.installShUrl,
-};
-const powershell: InstallSnippet = {
-  label: "PowerShell",
-  command: installPsCommand,
-  requirement: "Requires PowerShell 5.1 or later, included with Windows 10 and 11.",
-  description: "Verifies the archive checksum, installs trqsh.exe for your user and adds it to your PATH.",
-  recommended: true,
-  scriptUrl: installPsUrl,
-};
-const archive = (os: string, arch: Arch, label: string, kind = "tar.gz"): Asset => ({
-  label, arch, kind, href: `${base}/trqsh_${v}_${os}_${arch}.${kind}`,
+
+const installer = (arch: Arch, label: string, file: string, kind: string): Asset => ({
+  label,
+  arch,
+  kind,
+  href: `${base}/${file}`,
 });
+
 export const OS_DOWNLOADS: Record<OSId, OSDownload> = {
   macos: {
-    id: "macos", name: "macOS", tagline: "Apple Silicon and Intel",
-    cli: [script, npm, python],
-    archives: [archive("darwin", "arm64", "Apple Silicon"), archive("darwin", "amd64", "Intel")],
+    id: "macos",
+    name: "macOS",
+    tagline: "Apple Silicon and Intel",
+    assets: [
+      installer("arm64", "macOS (.dmg) — Apple Silicon & Intel", `trqsh_${v}_universal.dmg`, "DMG installer (universal)"),
+    ],
   },
   windows: {
-    id: "windows", name: "Windows", tagline: "x64 and ARM64",
-    cli: [powershell, npm, python],
-    archives: [archive("windows", "amd64", "Windows x64", "zip"), archive("windows", "arm64", "Windows ARM64", "zip")],
+    id: "windows",
+    name: "Windows",
+    tagline: "x64 and ARM64",
+    assets: [
+      installer("amd64", "Windows x64 (.exe)", `trqsh_${v}_x64-setup.exe`, "EXE installer"),
+      installer("amd64", "Windows x64 (.msi)", `trqsh_${v}_x64_en-US.msi`, "MSI installer"),
+    ],
+    note: "ARM64 Windows has no native installer yet — the x64 build runs under emulation; see the release page.",
   },
   linux: {
-    id: "linux", name: "Linux", tagline: "x64 and ARM64",
-    cli: [script, npm, python],
-    archives: [
-      archive("linux", "amd64", "Linux x64"), archive("linux", "arm64", "Linux ARM64"),
+    id: "linux",
+    name: "Linux",
+    tagline: "x64 and ARM64",
+    assets: [
+      installer("amd64", "Linux x64 (AppImage)", `trqsh_${v}_amd64.AppImage`, "AppImage"),
+      installer("amd64", "Linux x64 (.deb)", `trqsh_${v}_amd64.deb`, "Debian package"),
+      installer("amd64", "Linux x64 (.rpm)", `trqsh_${v}_x86_64.rpm`, "RPM package"),
     ],
+    note: "ARM64 Linux installer is not published yet — see the release page.",
   },
 };
 export const OS_ORDER: OSId[] = ["macos", "windows", "linux"];
 export const OS_LABEL: Record<OSId, string> = { macos: "macOS", windows: "Windows", linux: "Linux" };
 export const ARCH_LABEL: Record<Arch, string> = { arm64: "Apple Silicon / ARM64", amd64: "Intel / x64" };
 
-/** The current CLI-only release publishes native tar.gz/zip archives. */
-export function archiveFor(os: OSId, arch: Arch | null): Asset {
-  const list = OS_DOWNLOADS[os].archives;
-  return list.find((asset) => asset.arch === arch) ?? list[0];
-}
-export const primaryDownload = archiveFor;
-export function primaryCli(os: OSId): InstallSnippet {
-  return OS_DOWNLOADS[os].cli.find((snippet) => snippet.recommended) ?? OS_DOWNLOADS[os].cli[0];
+/** The primary (recommended) installer for an OS — assets[0] by construction. */
+export function primaryAsset(os: OSId): Asset {
+  return OS_DOWNLOADS[os].assets[0];
 }

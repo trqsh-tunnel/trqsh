@@ -119,7 +119,7 @@ export default async function OverviewPage() {
               },
               {
                 title: "Open a tunnel",
-                hint: tunnelCount > 0 ? `${tunnelCount} live` : "Run trqsh http 3000",
+                hint: tunnelCount > 0 ? `${tunnelCount} live` : "Start one in the desktop app",
                 href: "/tunnels",
                 done: tunnelCount > 0,
               },

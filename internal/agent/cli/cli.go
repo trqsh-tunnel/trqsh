@@ -1,9 +1,15 @@
 // Package cli implements the `trqsh` command line: a thin launcher that opens
 // the interactive console (package tui) and the hidden `daemon` the console
 // spawns for itself. All user-facing actions live in the console as slash
-// commands; this package only wires flags, spawns/【talks to the daemon, and
+// commands; this package only wires flags, spawns/talks to the daemon, and
 // bridges the two filesystem operations the console can't do over the API
 // (self-update and local-data removal). See dashboard.go and control.go.
+//
+// Desktop-only distribution (plan/13): the standalone TUI is DISABLED by
+// default — bare `trqsh` prints a migration message instead of opening the
+// console. Set TRQSH_ENABLE_TUI=1 to re-enable it (contributor/dev use). The
+// hidden `daemon` subcommand is unaffected: it is the agent the desktop app
+// bundles as a sidecar and spawns itself, so it must never be gated.
 package cli
 
 import (
@@ -73,10 +79,36 @@ func newRootCmd() *cobra.Command {
 	root.Args = cobra.ArbitraryArgs
 	root.Flags().SetInterspersed(false)
 	root.RunE = func(cmd *cobra.Command, args []string) error {
+		if !tuiEnabled() {
+			fmt.Fprintln(cmd.OutOrStdout(), tuiDisabledMessage())
+			return nil
+		}
 		return runTUI(cmd, g, strings.Join(args, " "))
 	}
 	applyBranding(root)
 	return root
+}
+
+// tuiEnabled reports whether the standalone interactive console may open.
+// Desktop-only distribution (plan/13) disables it by default; contributors
+// re-enable with TRQSH_ENABLE_TUI=1. The `daemon` subcommand never consults
+// this — the desktop app depends on it.
+func tuiEnabled() bool {
+	return os.Getenv("TRQSH_ENABLE_TUI") == "1"
+}
+
+// tuiDisabledMessage is printed instead of opening the console when the TUI
+// is disabled. Keep it factual: where the supported client lives, that their
+// config/tunnels carry over (same ~/.trqsh), and the dev-only override.
+func tuiDisabledMessage() string {
+	return `The trqsh CLI console is no longer distributed.
+
+Get the desktop app instead — Windows, macOS and Linux:
+  https://trqsh.uz/download
+
+Your existing sign-in, config and tunnels in ~/.trqsh carry over; the
+desktop app uses the same agent. (Contributors: set TRQSH_ENABLE_TUI=1
+to open the legacy console from a local build.)`
 }
 
 // loadConfig merges file+env (via agent.Load) then applies changed flags.

@@ -3,11 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import {
+  AppWindow,
   ArrowRight,
   ArrowUpRight,
   Globe,
   Laptop,
-  Terminal,
 } from "lucide-react";
 import { site } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -17,27 +17,27 @@ import { Tilt } from "./tilt";
 
 const examples = {
   HTTP: {
-    command: "trqsh http 3000",
+    command: "New tunnel → HTTP · localhost:3000",
     local: "localhost:3000",
     remote: `https://tidy-otter.${site.tunnelDomain}`,
     detail: "Web apps, APIs, and webhooks.",
-    href: "/docs/http-tunnels",
+    href: `${site.docsUrl}/tunnels/http-tunnels`,
     port: "3000",
   },
   TCP: {
-    command: "trqsh tcp 22",
+    command: "New tunnel → TCP · localhost:22",
     local: "localhost:22",
     remote: `tcp://tcp.${site.tunnelDomain}:24187`,
     detail: "SSH, databases, and custom services.",
-    href: "/docs/tcp-udp-tunnels",
+    href: `${site.docsUrl}/tunnels/tcp-udp-tunnels`,
     port: "22",
   },
   UDP: {
-    command: "trqsh udp 51820",
+    command: "New tunnel → UDP · localhost:51820",
     local: "localhost:51820",
     remote: `udp://udp.${site.tunnelDomain}:39912`,
     detail: "Datagram services. Available on paid plans.",
-    href: "/docs/tcp-udp-tunnels#udp-tunnels",
+    href: `${site.docsUrl}/tunnels/tcp-udp-tunnels`,
     port: "51820",
   },
 } as const;
@@ -162,9 +162,6 @@ function TerminalSession({
     <div ref={ref} className="terminal-session" data-stage={stage}>
       <div className="flex min-h-8 items-center justify-between gap-2">
         <code className="min-w-0 text-[13px] sm:text-sm">
-          <span className="mr-2 text-muted" aria-hidden="true">
-            $
-          </span>
           <span className="sr-only">{example.command}</span>
           <span className="terminal-command" aria-hidden="true">
             {example.command.slice(0, typed)}
@@ -247,7 +244,7 @@ function TunnelConnection({ port }: { port: string }) {
         </div>
         <div className="flex min-w-0 flex-col items-center">
           <span className="connection-node connection-node-center">
-            <Terminal className="h-4 w-4" aria-hidden="true" />
+            <AppWindow className="h-4 w-4" aria-hidden="true" />
           </span>
           <p className="mt-3 text-[11px] font-medium">trqsh</p>
           <p className="mt-1 text-[10px] text-muted">Encrypted tunnel</p>
@@ -278,7 +275,7 @@ export function TunnelPreview() {
         >
           <span className="spotlight-fill" aria-hidden="true" />
           <div className="flex items-center gap-2 px-5 py-4 text-xs font-medium text-secondary">
-            <Terminal className="h-4 w-4" aria-hidden="true" /> Command example
+            <AppWindow className="h-4 w-4" aria-hidden="true" /> In the desktop app
           </div>
           <div className="border-t border-border px-5 py-3">
             <div
@@ -319,7 +316,7 @@ export function TunnelPreview() {
               <span className="h-2 w-2 rounded-full bg-white/20" />
               <span className="h-2 w-2 rounded-full bg-white/10" />
               <span className="ml-2 font-mono text-[10px] text-muted">
-                terminal
+                trqsh desktop
               </span>
             </div>
             <TerminalSession

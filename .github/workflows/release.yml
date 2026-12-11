@@ -42,9 +42,11 @@ jobs:
 
   # Dispatch this workflow on package-vX.Y.Z to release only CLI dependencies
   # plus npm/PyPI. The prefix does not trigger the v* image/desktop pipelines.
+  # DISABLED 2026-12-11 (plan/13, desktop-only): CLI distribution off — remove
+  # the `false &&` to re-enable this job.
   cli_packages:
     name: CLI package binaries
-    if: startsWith(github.ref_name, 'package-v')
+    if: false && startsWith(github.ref_name, 'package-v')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -75,9 +77,12 @@ jobs:
   # Publish the npm wrapper (npx trqsh / npm i -g trqsh). Runs after the release
   # exists so the binary + checksums are downloadable. Skips cleanly if NPM_TOKEN
   # isn't configured, so it never blocks a binary release.
+  # DISABLED 2026-12-11 (plan/13): no new npm CLI publications. Original condition —
+  #   always() && !cancelled() && (needs.cli.result == 'success' || needs.cli_packages.result == 'success')
+  # restore it (dropping `false &&`) to re-enable.
   npm:
     needs: [cli, cli_packages]
-    if: ${{ always() && !cancelled() && (needs.cli.result == 'success' || needs.cli_packages.result == 'success') }}
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -101,9 +106,12 @@ jobs:
 
   # Publish the PyPI wrapper (pip install trqsh). Skips cleanly if PYPI_TOKEN
   # isn't configured.
+  # DISABLED 2026-12-11 (plan/13): no new PyPI CLI publications. Original condition —
+  #   always() && !cancelled() && (needs.cli.result == 'success' || needs.cli_packages.result == 'success')
+  # restore it (dropping `false &&`) to re-enable.
   pypi:
     needs: [cli, cli_packages]
-    if: ${{ always() && !cancelled() && (needs.cli.result == 'success' || needs.cli_packages.result == 'success') }}
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

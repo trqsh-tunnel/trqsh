@@ -98,13 +98,15 @@ func latestRelease(ctx context.Context) (UpdateInfo, error) {
 	return info, nil
 }
 
-// assetName is the installer file name for a version on the given OS.
+// assetName is the installer file name for a version on the given OS. The
+// macOS build is universal (plan/13 Phase 2: --target universal-apple-darwin),
+// so one .dmg serves Apple Silicon and Intel alike.
 func assetName(version, goos string) string {
 	switch goos {
 	case "windows":
 		return "trqsh_" + version + "_x64-setup.exe"
 	case "darwin":
-		return "trqsh_" + version + "_aarch64.dmg"
+		return "trqsh_" + version + "_universal.dmg"
 	case "linux":
 		return "trqsh_" + version + "_amd64.AppImage"
 	}

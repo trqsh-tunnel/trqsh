@@ -1,10 +1,12 @@
 # CLI reference
 
-The current CLI is an interactive console backed by a local agent daemon. Launch it in a terminal, then use slash commands to manage tunnels.
+> **Retired for new installs (plan/13):** the standalone CLI is no longer distributed; the desktop app is the supported client, and shipped agent builds print a migration message instead of opening the console (`TRQSH_ENABLE_TUI=1` re-enables it in local/source builds). This page is kept for existing installs and source builds. New users: see [Installation](/docs/installation) and the desktop guides.
+
+The legacy CLI is an interactive console backed by a local agent daemon. Launch it in a terminal, then use slash commands to manage tunnels.
 
 This reference describes the commands registered in the current source. Packaged releases can lag behind it; use `trqsh --version` and your console's `/help` to check your installed build.
 
-## Shell entry points
+## Shell entry points (legacy builds)
 
 ~~~sh
 trqsh
@@ -15,7 +17,7 @@ trqsh --version
 trqsh --help
 ~~~
 
-Bare `trqsh` opens the console. Positional input, such as `http 3000`, runs as its first console command. It does not turn the launcher into a noninteractive process.
+In legacy builds, bare `trqsh` opens the console and positional input, such as `http 3000`, runs as its first console command. In current builds it prints the migration message instead (the hidden `daemon` subcommand is unaffected — the desktop app spawns it).
 
 Put root options before the initial command:
 

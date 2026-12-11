@@ -68,8 +68,8 @@ export function KeysManager({ keys }: { keys: ApiKey[] }) {
         <CardHeader>
           <CardTitle>Create an API key</CardTitle>
           <CardDescription>
-            Use it with <code className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs">trqsh login --key</code> or
-            the <code className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs">TRQSH_API_KEY</code> env var.
+            Paste it in the desktop app under “Use an API key instead”, or set
+            the <code className="rounded bg-accent px-1.5 py-0.5 font-mono text-xs">TRQSH_API_KEY</code> env var for headless agent use.
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -139,6 +139,10 @@ fn spawn_agent(app: &tauri::AppHandle) -> std::io::Result<Child> {
     log_line(app, &format!("spawning agent: {}", bin.display()));
     let mut cmd = Command::new(&bin);
     cmd.arg("daemon");
+    // Identify this agent as the desktop app's bundled agent at the edge
+    // (plan/13 Phase 3 client_kind). Hand-run daemons/consoles omit it and
+    // report "cli", which current edges refuse.
+    cmd.env("TRQSH_CLIENT_KIND", "desktop");
     // Don't pop a console window on Windows (CREATE_NO_WINDOW).
     #[cfg(windows)]
     {

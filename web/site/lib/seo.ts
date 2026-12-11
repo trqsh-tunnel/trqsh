@@ -57,7 +57,8 @@ export function siteGraph() {
         alternateName: site.name,
         url: home,
         logo: absoluteUrl("/trqsh-logo.png"),
-        sameAs: [site.githubOrgUrl, site.npmUrl, site.pypiUrl],
+        // plan/13: npm/PyPI package pages are retired with CLI distribution.
+        sameAs: [site.githubOrgUrl],
         contactPoint: {
           "@type": "ContactPoint",
           contactType: "customer support",

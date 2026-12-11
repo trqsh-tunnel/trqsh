@@ -14,9 +14,9 @@ After sign-in, make sure you are in the intended account/organization. A hosted 
 
 The overview shows your effective plan, usage and reported tunnel activity. The **Tunnels** page lists live tunnels and session history.
 
-Tunnel sessions are reported by the edge. A stale or empty dashboard list is not the same as the local console's `/ls`: check both the agent and the edge/API connection when investigating missing activity.
+Tunnel sessions are reported by the edge. A stale or empty dashboard list is not the same as the desktop app's Tunnels screen: check both the agent and the edge/API connection when investigating missing activity.
 
-The Control API's live tunnel listing is read-only. It does not remotely start your local application or provide a public tunnel-creation endpoint. Start/stop services through the console, desktop or [local agent API](/docs/local-api).
+The Control API's live tunnel listing is read-only. It does not remotely start your local application or provide a public tunnel-creation endpoint. Start/stop services through the desktop app or [local agent API](/docs/local-api).
 
 ## API keys
 

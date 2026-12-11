@@ -1,8 +1,9 @@
 # Contributing to trqsh
 
-Thanks for your interest in improving trqsh. The whole stack — the agent/CLI, the edge, the
-control plane, and billing — is **open source under Apache-2.0**, and contributions are welcome
-across all of it.
+Thanks for your interest in improving trqsh. The whole stack — the desktop app and its bundled
+agent, the edge, the control plane, and billing — is **open source under Apache-2.0**, and
+contributions are welcome across all of it. (The standalone CLI console is disabled in
+shipped builds — desktop-only distribution, see `plan/13-desktop-only.md`.)
 
 ## Development setup
 
@@ -24,8 +25,10 @@ Run a public URL against a local server, no cloud needed:
 ```bash
 # terminal 1 — edge (in-memory registry, stub entitlements)
 TRQSH_ENTITLEMENTS=stub TRQSH_BASE_DOMAIN=lvh.me go run ./cmd/trqshd
-# terminal 2 — agent
-TRQSH_API_KEY=local-dev-key go run ./cmd/trqsh --server 127.0.0.1:4443 --insecure http 3000
+# terminal 2 — desktop app (builds/bundles the agent sidecar itself; see desktop/README.md)
+cd desktop && pnpm install && pnpm tauri dev
+#   …or, contributors only, the legacy CLI console from a local build:
+#   TRQSH_ENABLE_TUI=1 TRQSH_API_KEY=local-dev-key go run ./cmd/trqsh --server 127.0.0.1:4443 --insecure http 3000
 curl -H 'Host: <sub>.lvh.me' http://127.0.0.1
 ```
 

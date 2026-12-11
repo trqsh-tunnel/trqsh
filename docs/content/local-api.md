@@ -6,15 +6,10 @@ The default listener is `http://127.0.0.1:4041`. Its paths do **not** start with
 
 ## Start the local agent
 
-Opening the console starts/reuses its daemon:
+The desktop app starts/reuses its bundled daemon automatically on launch; sign in inside the app. For headless jobs, the integration entry point is the agent's hidden `daemon` mode (from a source build — there is no distributed CLI binary, plan/13):
 
 ~~~sh
-trqsh
-~~~
-
-Sign in using `/login`, then leave the console open or use `/quit` to keep the daemon running. For headless jobs, the integration entry point is:
-
-~~~sh
+go build -o trqsh ./cmd/trqsh   # from a checkout of trqsh-tunnel/trqsh
 trqsh daemon
 ~~~
 

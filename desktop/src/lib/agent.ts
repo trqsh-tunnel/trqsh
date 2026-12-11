@@ -43,6 +43,30 @@ export interface AppSettings {
   theme: "system" | "light" | "dark";
 }
 
+/** POST /remote/start result (mirrors agent remoteStart wire shape). */
+export interface RemoteStart {
+  code: string;
+  url: string;
+  expires_at: string;
+}
+
+/** Display-only tunnel shape published to a paired phone (mirrors
+ *  internal/api/remote.go's remoteTunnel wire shape). */
+export interface RemoteTunnel {
+  id: string;
+  public_url: string;
+  local_addr: string;
+  status: string;
+  requests: number;
+}
+
+/** Header-card snapshot published to a paired phone (remoteState wire shape). */
+export interface RemoteState {
+  online: boolean;
+  edge: string;
+  tunnels: RemoteTunnel[];
+}
+
 /** Result of an auto-update check. */
 export interface UpdateInfo {
   available: boolean;
@@ -189,6 +213,14 @@ export interface AgentAPI {
   settings(): Promise<AppSettings>;
   saveSettings(s: AppSettings): Promise<void>;
   checkUpdate(): Promise<UpdateInfo>;
+  /** Begin a QR remote-pairing session (phone viewer). */
+  remoteStart(): Promise<RemoteStart>;
+  /** End the active pairing session (no-op when none). */
+  remoteStop(): Promise<void>;
+  /** Publish transcript lines to paired viewers. Best-effort/no-op unpaired. */
+  remotePublishLines(lines: string[]): Promise<void>;
+  /** Publish a tunnels/status snapshot to paired viewers. Best-effort. */
+  remotePublishState(state: RemoteState): Promise<void>;
   openURL(url: string): Promise<void>;
   /** Subscribe to live agent events. Returns an unsubscribe function. */
   onEvent(cb: (e: AgentEvent) => void): () => void;
@@ -288,6 +320,19 @@ export const agent: AgentAPI = {
     } catch {
       return { available: false, version: "", notes: "", url: "" };
     }
+  },
+
+  async remoteStart() {
+    return api<RemoteStart>("POST", "/remote/start");
+  },
+  async remoteStop() {
+    await api<void>("POST", "/remote/stop");
+  },
+  async remotePublishLines(lines: string[]) {
+    await api<void>("POST", "/remote/publish", { type: "lines", lines });
+  },
+  async remotePublishState(state: RemoteState) {
+    await api<void>("POST", "/remote/publish", { type: "state", state });
   },
 
   async openURL(url) {

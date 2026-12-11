@@ -4,19 +4,14 @@ The agent uses an **API key** to authenticate to the edge and Control API. Brows
 
 ## Browser sign-in
 
-Launch `trqsh` in a terminal and enter:
+Launch the desktop app and choose **Sign in with browser**:
 
-~~~text
-/login
-~~~
+1. trqsh requests a device code and opens the approval URL in your browser. The app shows the same code while it waits.
+2. Sign in with GitHub or Google using a verified email address.
+3. Check the displayed code and approve this device.
+4. Return to the app — you land on the Tunnels screen signed in (check the **Account** screen for identity/plan).
 
-1. trqsh requests a device code and prints an approval URL.
-2. Open that URL in your browser.
-3. Sign in with GitHub or Google using a verified email address.
-4. Check the displayed code and approve this device.
-5. Return to the console and run `/whoami`.
-
-Device approvals expire after **10 minutes**. If the code expires, start `/login` again. OAuth providers appear only when the operator has configured them.
+Device approvals expire after **10 minutes**. If the code expires, restart sign-in from the login screen. OAuth providers appear only when the operator has configured them. (Legacy CLI builds used `/login` in the console; existing sign-ins in `~/.trqsh` carry over automatically.)
 
 Public sign-in has no email-only form. OAuth uses a stable provider account ID,
 PKCE and a browser-bound single-use state. Accounts from an earlier deployment
@@ -28,30 +23,21 @@ by default and is always rejected in production.
 
 Create a key under **API keys** in the dashboard. Copy it immediately: the full value is returned once; later listings show its prefix and metadata.
 
-Inside the console:
+On the app's login screen choose **Use an API key instead** and paste the key (the field masks input; do not paste it into terminal history or screenshots).
 
-~~~text
-/login YOUR_API_KEY
-/whoami
-~~~
-
-Treat direct-key input as sensitive: it can remain in terminal history or screenshots. An environment variable is preferable when another tool supplies the secret.
-
-On macOS/Linux, set the key before launching:
+Alternatively, set the key in the environment before launching the app/agent — the bundled agent reads it at startup:
 
 ~~~sh
+# macOS/Linux
 export TRQSH_API_KEY="YOUR_API_KEY"
-trqsh
 ~~~
-
-On Windows PowerShell:
 
 ~~~powershell
+# Windows PowerShell
 $env:TRQSH_API_KEY = "YOUR_API_KEY"
-trqsh
 ~~~
 
-`YOUR_API_KEY` is a placeholder, not a working credential. There is no root `--api-key` flag in the current console launcher.
+`YOUR_API_KEY` is a placeholder, not a working credential. There is no `--api-key` flag on the bundled binary.
 
 ## Storage and precedence
 
@@ -64,16 +50,11 @@ The key is persisted in the YAML `api_key` field, **not an OS keychain**. Config
 
 The loader applies defaults, the config file, then supported environment variables. Root flags override the fields they expose. See [Configuration](/docs/configuration) for the exact list.
 
-For a custom persistent location, set `TRQSH_CONFIG` before launching. Browser/direct-key login persists to that environment-selected path. `--config` alone changes the file read at startup; use `TRQSH_CONFIG` when you also need login persistence at the custom path.
+For a custom persistent location, set `TRQSH_CONFIG` before launching. Browser/direct-key login persists to that environment-selected path.
 
 ## Check sign-in and connectivity
 
-~~~text
-/whoami
-/status
-~~~
-
-`/whoami` checks your account and effective plan through the Control API. `/status` shows the agent connection to the edge. The agent connects to the edge when a tunnel starts, so an idle agent may be signed in while its edge status is disconnected.
+The app's **Account** screen shows your account and effective plan (checked through the Control API); the status bar shows the agent connection to the edge. The agent connects to the edge when a tunnel starts, so an idle agent may be signed in while its edge status is disconnected.
 
 A key from one self-hosted deployment does not authenticate to another. Configure both `api_base` and `server` for the same deployment.
 
@@ -91,11 +72,7 @@ Revocation rejects subsequent API authentication and tunnel bind checks. Do not 
 
 ## Sign out
 
-~~~text
-/logout
-~~~
-
-The logout action stops the local agent's tunnels and clears the stored key. It does not revoke the cloud key. Revoke that key separately if you no longer trust the machine.
+Use **Settings → Disconnect** in the desktop app. It stops the local agent's tunnels and clears the stored key. It does not revoke the cloud key. Revoke that key separately if you no longer trust the machine.
 
 If `TRQSH_API_KEY` remains set, a later agent launch loads it again. Remove the environment variable as well when signing out completely.
 

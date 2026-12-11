@@ -3,6 +3,10 @@
 # independently of the full goreleaser release (Actions → pypi-publish → Run).
 # Mirrors npm-publish.yml for the same reason: a way to retry/re-publish this
 # one channel without re-running the whole release pipeline.
+#
+# DISABLED 2026-12-11 (plan/13, desktop-only): the job below is guarded off with
+# `if: false`. Remove the guard to re-enable PyPI publication; the wrapper code
+# in packaging/pypi is kept intact.
 name: pypi-publish
 
 on:
@@ -15,6 +19,7 @@ on:
 
 jobs:
   pypi:
+    if: false # disabled — plan/13 desktop-only (see header)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
