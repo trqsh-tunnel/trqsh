@@ -1,8 +1,8 @@
 # CLI reference
 
-> **Retired for new installs (plan/13):** the standalone CLI is no longer distributed; the desktop app is the supported client, and shipped agent builds print a migration message instead of opening the console (`TRQSH_ENABLE_TUI=1` re-enables it in local/source builds). This page is kept for existing installs and source builds. New users: see [Installation](/docs/installation) and the desktop guides.
+The legacy CLI is an interactive console backed by a local agent daemon: launch it in a terminal, then use slash commands to manage tunnels.
 
-The legacy CLI is an interactive console backed by a local agent daemon. Launch it in a terminal, then use slash commands to manage tunnels.
+> **Retired for new installs (plan/13):** the standalone CLI is no longer distributed; the desktop app is the supported client, and shipped agent builds print a migration message instead of opening the console (`TRQSH_ENABLE_TUI=1` re-enables it in local/source builds). This page is kept for existing installs and source builds. New users: see [Installation](/docs/installation) and the desktop guides.
 
 This reference describes the commands registered in the current source. Packaged releases can lag behind it; use `trqsh --version` and your console's `/help` to check your installed build.
 

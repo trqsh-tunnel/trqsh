@@ -53,7 +53,7 @@ For a local Docker deployment, use the addresses and configuration in [Self-host
 ## Continue
 
 - [HTTP tunnels](/docs/http-tunnels): access protection, Host headers and WebSockets.
-- [Desktop app](/docs/desktop): the workspace, tray and inspector.
+- [Desktop app](/docs/desktop-gui): the workspace, tray and inspector.
 - [Reserved subdomains](/docs/reserved-subdomains): a stable URL across restarts.
 - [Configuration](/docs/configuration): saved definitions and advanced options.
 - [Dashboard](/docs/dashboard): API keys, usage and account resources.

@@ -1,8 +1,8 @@
 # QR remote control
 
-> **Desktop pairing (plan/13 Phase 2 follow-up, implemented):** in the desktop app, pairing lives under **Settings → Remote pairing → Pair a phone** — it publishes live tunnel state to the viewer and executes allowlisted commands from the phone. Legacy console builds pair with `/qr` in the terminal (below); the bundled agent also exposes `POST /remote/start|stop|publish` on its loopback API.
-
 Pair trqsh with a phone or another browser. The viewer receives live tunnel state/transcript lines and can send allowed commands.
+
+> **Desktop pairing (plan/13 Phase 2 follow-up, implemented):** in the desktop app, pairing lives under **Settings → Remote pairing → Pair a phone** — it publishes live tunnel state to the viewer and executes allowlisted commands from the phone. Legacy console builds pair with `/qr` in the terminal (below); the bundled agent also exposes `POST /remote/start|stop|publish` on its loopback API.
 
 This differs from sharing a QR that simply opens a tunnel URL.
 

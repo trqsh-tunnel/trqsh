@@ -38,21 +38,9 @@ const nextConfig = {
   },
   // One hostname per page: the www host would otherwise answer with a full copy
   // of the site, splitting every URL across two origins.
-  // /docs routes redirect to the dedicated documentation portal at docs.<base>.
+  // NOTE: the /docs → docs-portal redirects belong to the in-flight portal
+  // migration (not in this change); /docs is served by this site for now.
   async redirects() {
-    const docsOrigin = process.env.TRQSH_DOCS_URL || "https://docs.trqsh.uz";
-    const docsRedirects = [
-      {
-        source: "/docs",
-        destination: docsOrigin,
-        permanent: false,
-      },
-      {
-        source: "/docs/:path*",
-        destination: `${docsOrigin}/:path*`,
-        permanent: false,
-      },
-    ];
     return wwwHost
       ? [
           {
@@ -61,9 +49,8 @@ const nextConfig = {
             destination: `${siteOrigin.origin}/:path*`,
             permanent: true,
           },
-          ...docsRedirects,
         ]
-      : docsRedirects;
+      : [];
   },
   // The legacy install URLs serve deprecation stubs (plan/13), so serve them as
   // readable UTF-8 text. They and the OpenAPI download are files, not pages:

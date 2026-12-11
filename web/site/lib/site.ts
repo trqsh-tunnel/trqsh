@@ -57,7 +57,7 @@ export const oauthUrl = (provider: "github" | "google") =>
 // The header keeps only the destinations people come for. Changelog,
 // references and legal pages live in the footer.
 export const primaryNav = [
-  { label: "Docs", href: docsUrl, external: true },
+  { label: "Docs", href: "/docs" },
   { label: "Download", href: "/download" },
   { label: "Pricing", href: "/pricing" },
 ] as const;
@@ -79,12 +79,12 @@ export const footerNav: {
   {
     title: "Docs",
     links: [
-      { label: "Overview", href: docsUrl, external: true },
-      { label: "Quickstart", href: `${docsUrl}/getting-started/quickstart`, external: true },
-      { label: "Installation", href: `${docsUrl}/getting-started/installation`, external: true },
-      { label: "Desktop app", href: `${docsUrl}/desktop/overview`, external: true },
-      { label: "API reference", href: `${docsUrl}/control-api/api-reference`, external: true },
-      { label: "Self-hosting", href: `${docsUrl}/self-hosting/docker-compose`, external: true },
+      { label: "Quickstart", href: "/docs/quickstart" },
+      { label: "Installation", href: "/docs/installation" },
+      { label: "Desktop app", href: "/docs/desktop-gui" },
+      { label: "CLI reference", href: "/docs/cli-reference" },
+      { label: "API reference", href: "/docs/api" },
+      { label: "Self-hosting", href: "/docs/self-hosting" },
     ],
   },
   {
