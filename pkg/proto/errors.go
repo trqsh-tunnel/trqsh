@@ -18,6 +18,8 @@ const (
 	CodeRateLimited         = "ERR_RATE_LIMITED"
 	CodeInternal            = "ERR_INTERNAL"
 	CodeUpstreamUnreachable = "ERR_UPSTREAM_UNREACHABLE"
+	// CodeClientRetired: explicit non-desktop client_kind at Hello (plan/13 Phase 3).
+	CodeClientRetired = "ERR_CLIENT_RETIRED"
 )
 
 // NewError builds an ErrorMsg with the given frozen code and a human message.

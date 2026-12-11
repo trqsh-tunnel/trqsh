@@ -5,16 +5,15 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
   CornerDownLeft,
+  Download,
   KeyRound,
   LogOut,
   Moon,
   Search,
-  Terminal,
   type LucideIcon,
 } from "lucide-react";
 import { logout } from "@/app/actions";
 import { DOCS_URL, navItems } from "@/components/nav-config";
-import { useToast } from "@/components/toast";
 import { Modal } from "@/components/ui/modal";
 import { toggleTheme } from "@/lib/theme-client";
 import { cn } from "@/lib/utils";
@@ -62,7 +61,6 @@ function isTyping(target: EventTarget | null) {
 export function CommandPaletteProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const toast = useToast();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [active, setActive] = React.useState(0);
@@ -82,16 +80,6 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
     setActive(0);
     setOpen(true);
   }, []);
-
-  const copy = React.useCallback(
-    (text: string, title: string) => {
-      navigator.clipboard
-        .writeText(text)
-        .then(() => toast({ title, description: text, tone: "success" }))
-        .catch(() => toast({ title: "Could not copy", description: "Clipboard access was blocked.", tone: "error" }));
-    },
-    [toast],
-  );
 
   const commands = React.useMemo<Command[]>(
     () => [
@@ -113,29 +101,14 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
         run: () => router.push("/keys"),
       },
       {
-        id: "copy-tunnel",
-        label: "Copy tunnel command",
-        description: "trqsh http 3000",
+        // plan/13: desktop-only — no shell installers or CLI commands to copy.
+        id: "download-desktop-app",
+        label: "Download the desktop app",
+        description: "Installer for Windows, macOS and Linux",
         group: "Actions",
-        icon: Terminal,
-        keywords: "start expose cli",
-        run: () => copy("trqsh http 3000", "Command copied"),
-      },
-      {
-        id: "copy-install-unix",
-        label: "Copy install command (macOS / Linux)",
-        group: "Actions",
-        icon: Terminal,
-        keywords: "curl agent download",
-        run: () => copy("curl -fsSL https://trqsh.uz/install.sh | sh", "Install command copied"),
-      },
-      {
-        id: "copy-install-win",
-        label: "Copy install command (Windows)",
-        group: "Actions",
-        icon: Terminal,
-        keywords: "powershell agent download",
-        run: () => copy("irm https://trqsh.uz/install.ps1 | iex", "Install command copied"),
+        icon: Download,
+        keywords: "install agent app download desktop",
+        run: () => window.open(`${process.env.NEXT_PUBLIC_TRQSH_SITE_URL || "https://trqsh.uz"}/download`, "_blank", "noopener,noreferrer"),
       },
       {
         id: "toggle-theme",
@@ -163,7 +136,7 @@ export function CommandPaletteProvider({ children }: { children: React.ReactNode
         run: () => startTransition(() => void logout()),
       },
     ],
-    [copy, router],
+    [router],
   );
 
   const results = React.useMemo(() => {

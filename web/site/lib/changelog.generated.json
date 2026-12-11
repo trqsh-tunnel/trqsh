@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "checkedOn": "2026-10-21",
+  "checkedOn": "2026-12-11",
   "sources": [
-    "https://github.com/trqsh-tunnel/trqshcli/releases",
-    "https://github.com/trqsh-tunnel/trqsh/releases"
+    "https://github.com/trqsh-tunnel/trqsh/releases",
+    "frozen CLI entries preserved from previous snapshot (trqsh-tunnel/trqshcli, retired)"
   ],
   "releases": [
     {

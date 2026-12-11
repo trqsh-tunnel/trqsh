@@ -3971,7 +3971,7 @@ dependencies = [
 
 [[package]]
 name = "trqsh-desktop"
-version = "0.2.3"
+version = "0.3.2"
 dependencies = [
  "portable-pty",
  "serde",

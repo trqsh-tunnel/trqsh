@@ -2,6 +2,8 @@
 
 # trqsh · Windows Package Manager
 
+> **DISABLED 2026-12-11 (plan/13, desktop-only):** CLI distribution is off; these manifests are kept for re-enable only and are not published or linked. Get the desktop app at <https://trqsh.uz/download>.
+
 **Portable CLI manifests for winget distribution.**
 
 [Installer manifest](trqsh.trqsh.installer.yaml) · [Distribution guide](../README.md) · [CLI releases](https://github.com/trqsh-tunnel/trqshcli/releases)
@@ -13,8 +15,8 @@ and SHA-256 values from `checksums.txt`. They have not been submitted to the
 `microsoft/winget-pkgs` catalog yet, so `winget install trqsh.trqsh` does not
 work until that submission is accepted.
 
-Until then, use `irm https://trqsh.uz/install.ps1 | iex`, the
-[npm](../npm/README.md) wrapper, or the [Python](../pypi/README.md) wrapper.
+That submission is on hold under desktop-only distribution (plan/13): the former
+PowerShell/npm/Python install paths are disabled too. Use the desktop app.
 
 ## Manifest set
 

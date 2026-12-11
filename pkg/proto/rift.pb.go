@@ -279,8 +279,12 @@ type Hello struct {
 	ApiKey          string                 `protobuf:"bytes,5,opt,name=api_key,json=apiKey,proto3" json:"api_key,omitempty"`             // rk_live_...
 	RegionHint      string                 `protobuf:"bytes,6,opt,name=region_hint,json=regionHint,proto3" json:"region_hint,omitempty"` // "auto" or region code
 	Features        []string               `protobuf:"bytes,7,rep,name=features,proto3" json:"features,omitempty"`                       // e.g. "udp","tcp","quic"
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// "desktop" (bundled agent spawned by the desktop app) | "cli" (standalone
+	// console/daemon) | "" (legacy pre-kind agent; accepted for grace).
+	// plan/00 §1 as amended 2026-12-11 (plan/13 Phase 3).
+	ClientKind    string `protobuf:"bytes,8,opt,name=client_kind,json=clientKind,proto3" json:"client_kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Hello) Reset() {
@@ -360,6 +364,13 @@ func (x *Hello) GetFeatures() []string {
 		return x.Features
 	}
 	return nil
+}
+
+func (x *Hello) GetClientKind() string {
+	if x != nil {
+		return x.ClientKind
+	}
+	return ""
 }
 
 type AuthResp struct {
@@ -926,7 +937,7 @@ const file_rift_proto_rawDesc = "" +
 	"\x04pong\x18\a \x01(\v2\r.rift.v1.PongH\x00R\x04pong\x12)\n" +
 	"\x05error\x18\b \x01(\v2\x11.rift.v1.ErrorMsgH\x00R\x05error\x122\n" +
 	"\bshutdown\x18\t \x01(\v2\x14.rift.v1.ShutdownMsgH\x00R\bshutdownB\x05\n" +
-	"\x03msg\"\xd1\x01\n" +
+	"\x03msg\"\xf2\x01\n" +
 	"\x05Hello\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\tR\x0fprotocolVersion\x12#\n" +
 	"\ragent_version\x18\x02 \x01(\tR\fagentVersion\x12\x0e\n" +
@@ -935,7 +946,9 @@ const file_rift_proto_rawDesc = "" +
 	"\aapi_key\x18\x05 \x01(\tR\x06apiKey\x12\x1f\n" +
 	"\vregion_hint\x18\x06 \x01(\tR\n" +
 	"regionHint\x12\x1a\n" +
-	"\bfeatures\x18\a \x03(\tR\bfeatures\"\x95\x01\n" +
+	"\bfeatures\x18\a \x03(\tR\bfeatures\x12\x1f\n" +
+	"\vclient_kind\x18\b \x01(\tR\n" +
+	"clientKind\"\x95\x01\n" +
 	"\bAuthResp\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x1d\n" +
 	"\n" +

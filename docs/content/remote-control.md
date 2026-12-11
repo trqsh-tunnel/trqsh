@@ -1,13 +1,15 @@
 # QR remote control
 
-Pair your running trqsh console with a phone or another browser. The viewer receives a live console transcript/state and can send allowed console commands.
+Pair trqsh with a phone or another browser. The viewer receives live tunnel state/transcript lines and can send allowed commands.
+
+> **Desktop pairing (plan/13 Phase 2 follow-up, implemented):** in the desktop app, pairing lives under **Settings → Remote pairing → Pair a phone** — it publishes live tunnel state to the viewer and executes allowlisted commands from the phone. Legacy console builds pair with `/qr` in the terminal (below); the bundled agent also exposes `POST /remote/start|stop|publish` on its loopback API.
 
 This differs from sharing a QR that simply opens a tunnel URL.
 
 ## Pair the console
 
-1. Open trqsh in a terminal and sign in.
-2. Enter `/qr`.
+1. In the desktop app, open **Settings → Remote pairing → Pair a phone** (legacy console builds: open trqsh in a terminal, sign in, and enter `/qr`).
+2. Scan the QR code / open the pairing URL on your phone.
 3. Scan the printed QR, or open the **printed viewer URL** in a browser.
 4. Keep the console open while using the remote viewer.
 

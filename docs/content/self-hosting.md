@@ -78,11 +78,11 @@ inspector:
 control_addr: "127.0.0.1:4041"
 ~~~
 
-Select that file with `TRQSH_CONFIG` before launching trqsh. Use `/login` to approve a local device using the local dashboard, or create a local dashboard API key and use `/login YOUR_LOCAL_KEY`.
+Select that file with `TRQSH_CONFIG` before launching the app/agent. Sign in with a local-dashboard API key (paste it in the app under **Use an API key instead**, or set `TRQSH_API_KEY`); browser device approval also works against the local dashboard.
 
 Keys issued by the hosted service do not work with this independent local database.
 
-Then start your host app and enter `/http 3000`. The assigned hostname uses the configured local base domain, `lvh.me`, which resolves to loopback. For a direct HTTP ingress check:
+Then start your host app and create a tunnel to port 3000 in the desktop app. The assigned hostname uses the configured local base domain, `lvh.me`, which resolves to loopback. For a direct HTTP ingress check:
 
 ~~~sh
 curl -H "Host: YOUR-ASSIGNED-SUBDOMAIN.lvh.me" http://127.0.0.1/

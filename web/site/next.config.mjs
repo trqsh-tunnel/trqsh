@@ -25,20 +25,21 @@ const nextConfig = {
     TRQSH_API_URL: process.env.TRQSH_API_URL || "https://api.trqsh.uz",
     // Source repo (also hosts the desktop GUI's desktop-v* releases).
     TRQSH_GITHUB_REPO: process.env.TRQSH_GITHUB_REPO || "trqsh-tunnel/trqsh",
-    // CLI releases (Part 08 goreleaser output) publish to their own repo.
-    TRQSH_CLI_GITHUB_REPO: process.env.TRQSH_CLI_GITHUB_REPO || "trqsh-tunnel/trqshcli",
     // Canonical public origin (sitemap, robots, Open Graph, docs links).
     TRQSH_SITE_URL: process.env.TRQSH_SITE_URL || "https://trqsh.uz",
     TRQSH_BASE_DOMAIN: process.env.TRQSH_BASE_DOMAIN || "trqsh.uz",
-    // Latest published version — drives download filenames (matches goreleaser
-    // `trqsh_<version>_<os>_<arch>` archive names).
-    TRQSH_LATEST_VERSION: process.env.TRQSH_LATEST_VERSION || "0.2.7",
+    // Latest desktop version — drives direct installer URLs (desktop-v<version>
+    // release assets, Tauri bundler naming). CLI distribution disabled (plan/13):
+    // TRQSH_CLI_GITHUB_REPO / TRQSH_LATEST_VERSION are retired.
+    TRQSH_DESKTOP_VERSION: process.env.TRQSH_DESKTOP_VERSION || "0.3.2",
     // Telegram username (no @) users contact to buy/upgrade a plan — shown on the
     // /upgrade page (there is no self-serve checkout).
     TRQSH_TELEGRAM: process.env.TRQSH_TELEGRAM || "hamroqulovv",
   },
   // One hostname per page: the www host would otherwise answer with a full copy
   // of the site, splitting every URL across two origins.
+  // NOTE: the /docs → docs-portal redirects belong to the in-flight portal
+  // migration (not in this change); /docs is served by this site for now.
   async redirects() {
     return wwwHost
       ? [
@@ -51,9 +52,10 @@ const nextConfig = {
         ]
       : [];
   },
-  // Installers are piped into a shell, so serve them as readable UTF-8 text.
-  // They and the OpenAPI download are files, not pages: keep them out of search
-  // results while leaving them crawlable so the header can be read.
+  // The legacy install URLs serve deprecation stubs (plan/13), so serve them as
+  // readable UTF-8 text. They and the OpenAPI download are files, not pages:
+  // keep them out of search results while leaving them crawlable so the header
+  // can be read.
   async headers() {
     const noindex = { key: "X-Robots-Tag", value: "noindex" };
     const text = [{ key: "Content-Type", value: "text/plain; charset=utf-8" }, noindex];
@@ -74,7 +76,8 @@ const nextConfig = {
     const agent = process.env.TRQSH_AGENT_INTERNAL_URL?.replace(/\/$/, "");
     return {
       beforeFiles: [
-        // Short installer URLs: `curl -fsSL https://trqsh.uz/install | sh`.
+        // Legacy short installer URL: `curl -fsSL https://trqsh.uz/install | sh`
+        // now resolves to the deprecation stub (plan/13), like /install.sh.
         { source: "/install", destination: "/install.sh" },
         ...(agent ? [{ source: "/_trqsh/agent", destination: `${agent}/_trqsh/agent` }] : []),
         ...(dashboard

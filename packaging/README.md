@@ -2,6 +2,13 @@
 
 # trqsh · Distribution
 
+> **CLI distribution DISABLED 2026-12-11 (plan/13, desktop-only).** Everything in this
+> directory is kept intact but **not published or linked**: GoReleaser CLI build/archives are
+> commented out, the npm/PyPI publish workflows are guarded off, and `trqsh.uz/install.sh` /
+> `install.ps1` now serve deprecation stubs pointing at the desktop app
+> (`https://trqsh.uz/download`). To re-enable: follow the checklist in `plan/13-desktop-only.md`
+> ("Re-enable checklist") — no code here needs to be rewritten.
+
 **One native CLI. Familiar installation tools.**
 
 This directory contains npm and Python launchers, the shell installer and Windows package manifests. [GoReleaser](../.goreleaser.yaml) builds native CLI assets; the [desktop app](../desktop/README.md) has a separate release workflow.

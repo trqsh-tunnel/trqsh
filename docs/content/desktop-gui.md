@@ -55,15 +55,15 @@ Use **Cmd** on macOS and **Ctrl** on Windows/Linux for `Mod`.
 
 Closing the window hides the app to the system tray so tunnels can keep running. Reopen it from the tray. Use the app/tray **Quit trqsh** action when you intend to exit.
 
-The desktop host shuts down its own bundled agent when it exits. The standalone console's `/quit` behavior differs: it leaves its background daemon running. Check the local tunnel list before assuming a service has stopped.
+The desktop host shuts down its own bundled agent when it exits. (Legacy standalone console builds differed: `/quit` left their background daemon running. Check the local tunnel list before assuming a service has stopped.)
 
-## CLI and desktop on one machine
+## Legacy CLI and desktop on one machine
 
-Both use the same default config and loopback control port. Do not start competing agents on port 4041.
+Existing CLI installs and the desktop app use the same default config (`~/.trqsh`) and loopback control port. Do not start competing agents on port 4041.
 
-If the desktop reports that the agent is unavailable or its port is occupied, close the other trqsh interface cleanly, then relaunch the one you intend to use. Keep bundled desktop agent and standalone CLI versions compatible.
+If the desktop reports that the agent is unavailable or its port is occupied, close the other trqsh interface cleanly, then relaunch the one you intend to use. Sign-in/config carry over between them, which is why migrating is seamless.
 
-The desktop UI's local API connection is fixed to the default loopback port. A custom console `control_addr` is not automatically adopted by the desktop.
+The desktop UI's local API connection is fixed to the default loopback port. A custom `control_addr` in config is not automatically adopted by the desktop UI.
 
 ## Updates and privacy
 

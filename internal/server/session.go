@@ -39,6 +39,20 @@ func (s *Server) serveSession(ctx context.Context, sess tunnel.Session) {
 		return
 	}
 
+	// Client-kind policy (plan/00 §1, plan/13 Phase 3): explicit non-desktop
+	// kinds are the retired standalone CLI and are refused. Empty kind is a
+	// legacy pre-kind agent (old CLI *and* old desktop builds) — accepted for
+	// grace during the transition, logged so its retirement can be tracked.
+	if hello.ClientKind != "" && hello.ClientKind != "desktop" {
+		s.metrics.Errors.WithLabelValues("client_retired").Inc()
+		s.log.Info("agent client kind refused", "kind", hello.ClientKind, "agent_version", hello.AgentVersion)
+		closeReason = rejectSession(control, proto.CodeClientRetired, "standalone CLI is retired — use the trqsh desktop app: https://trqsh.uz/download")
+		return
+	}
+	if hello.ClientKind == "" {
+		s.log.Debug("legacy agent without client_kind accepted (grace)", "agent_version", hello.AgentVersion)
+	}
+
 	accountID, plan, err := s.ent.Authenticate(ctx, hello.ApiKey)
 	if err != nil {
 		code := proto.CodeAuthInvalid
@@ -72,7 +86,7 @@ func (s *Server) serveSession(ctx context.Context, sess tunnel.Session) {
 
 	s.hub.addSession(a)
 	s.metrics.SessionsActive.Inc()
-	s.log.Info("agent session up", "session", a.sessionID, "account", accountID, "plan", plan, "kind", sess.Kind())
+	s.log.Info("agent session up", "session", a.sessionID, "account", accountID, "plan", plan, "kind", sess.Kind(), "client_kind", hello.ClientKind, "agent_version", hello.AgentVersion)
 
 	defer func() {
 		s.teardownSession(ctx, a)

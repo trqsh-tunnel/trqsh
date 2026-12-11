@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   BookOpen,
@@ -19,7 +19,8 @@ import {
   User,
   X,
 } from "lucide-react";
-import { agent, host, waitForSession, type HostInfo, type UpdateInfo } from "@/lib/agent";
+import { agent, host, waitForSession, type HostInfo, type RemoteStart, type UpdateInfo } from "@/lib/agent";
+import { friendlyError } from "@/lib/errors";
 import type { AgentEvent, CapturedRequest, Status, Tunnel } from "@/lib/types";
 import { applyTheme, storedTheme, type Theme } from "@/lib/theme";
 import { useHotkeys, type Hotkey } from "@/lib/hooks";
@@ -76,6 +77,7 @@ function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [pairing, setPairing] = useState<RemoteStart | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalSessions, setTerminalSessions] = useState(0);
 
@@ -90,6 +92,164 @@ function Shell() {
     refreshTunnels();
     agent.recent().then(setCaptures).catch(() => {});
   }, [refreshTunnels]);
+
+  // Latest-value refs so the long-lived SSE handler (registered once) can
+  // execute paired-phone commands against current state, not boot-time state.
+  const tunnelsRef = useRef(tunnels);
+  const statusRef = useRef(status);
+  const envRef = useRef(env);
+  useEffect(() => {
+    tunnelsRef.current = tunnels;
+  }, [tunnels]);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+  useEffect(() => {
+    envRef.current = env;
+  }, [env]);
+
+  const publishLines = useCallback((lines: string[]) => {
+    if (!lines.length) return;
+    agent.remotePublishLines(lines).catch(() => {});
+  }, []);
+
+  // Execute one allowlisted command typed on a paired phone (mirrors the
+  // legacy console's remote allowlist: status, ls, http, stop, requests,
+  // whoami, version, help — everything else is refused with a line back).
+  const executeRemoteCommand = useCallback(
+    async (raw: string) => {
+      const cmd = raw.trim().replace(/^\/+/, "");
+      if (!cmd) return;
+      const parts = cmd.split(/\s+/);
+      const name = (parts[0] ?? "").toLowerCase();
+      const args = parts.slice(1);
+      const lines: string[] = [`> /${cmd}`];
+      const st = statusRef.current;
+      const tls = tunnelsRef.current;
+      try {
+        switch (name) {
+          case "status":
+            lines.push(
+              `connected=${st.connected} edge=${st.edge || "-"} transport=${st.kind} tunnels=${tls.length}`,
+            );
+            break;
+          case "ls":
+          case "list":
+          case "ps":
+            lines.push(
+              ...(tls.length
+                ? tls.map(
+                    (t) =>
+                      `${t.id} ${t.proto} ${t.public_url} -> ${t.local_addr} (${t.status})`,
+                  )
+                : ["no tunnels running"]),
+            );
+            break;
+          case "http": {
+            const addr = args.find((a) => !a.startsWith("-"));
+            if (!addr) {
+              lines.push("usage: http <port> [--subdomain name]");
+              break;
+            }
+            let subdomain: string | undefined;
+            for (let i = 0; i < args.length; i++) {
+              if ((args[i] === "--subdomain" || args[i] === "-s") && args[i + 1]) {
+                subdomain = args[i + 1];
+              }
+            }
+            const t = await agent.startTunnel({ name: "", proto: "http", addr, subdomain });
+            lines.push(`tunnel online: ${t.public_url}`);
+            break;
+          }
+          case "stop": {
+            const target = args[0];
+            if (!target) {
+              lines.push("usage: stop <id|all>");
+              break;
+            }
+            if (target === "all") {
+              for (const t of tls) await agent.stopTunnel(t.id).catch(() => {});
+              lines.push("all tunnels stopped");
+            } else {
+              const t = tls.find(
+                (x) => x.id === target || x.id.startsWith(target) || x.name === target,
+              );
+              if (!t) lines.push(`no tunnel matches ${target}`);
+              else {
+                await agent.stopTunnel(t.id);
+                lines.push(`stopped ${t.public_url}`);
+              }
+            }
+            break;
+          }
+          case "requests": {
+            const caps = await agent.recent().catch(() => []);
+            lines.push(
+              ...(caps.length
+                ? caps
+                    .slice(-10)
+                    .map((c) => `${c.method} ${c.path} -> ${c.status}`)
+                : ["no captured requests"]),
+            );
+            break;
+          }
+          case "whoami":
+          case "account":
+          case "me":
+            lines.push(
+              `account=${st.account_id || "-"} plan=${st.plan} edge=${st.edge || "-"}`,
+            );
+            break;
+          case "version":
+            lines.push(`trqsh desktop ${envRef.current?.version ?? "dev"}`);
+            break;
+          case "help":
+          case "?":
+            lines.push(
+              "commands: status, ls, http <port> [--subdomain name], stop <id|all>, requests, whoami, version",
+            );
+            break;
+          case "start":
+            lines.push(
+              "saved-definition start isn't available from a paired phone — create the tunnel in the app",
+            );
+            break;
+          default:
+            lines.push(`command not allowed from a paired device: ${name}`);
+        }
+      } catch (e) {
+        lines.push(`error: ${friendlyError(e)}`);
+      }
+      publishLines(lines);
+    },
+    [publishLines],
+  );
+
+  // While paired, keep the phone's header card fresh: publish a state
+  // snapshot whenever tunnels/status change (deduped by JSON content, since
+  // the 2s poll replaces the tunnels array every tick).
+  const lastPublishedRef = useRef("");
+  useEffect(() => {
+    if (!pairing) {
+      lastPublishedRef.current = "";
+      return;
+    }
+    const state = {
+      online: status.connected,
+      edge: status.edge,
+      tunnels: tunnels.map((t) => ({
+        id: t.id,
+        public_url: t.public_url,
+        local_addr: t.local_addr,
+        status: t.status,
+        requests: t.metrics?.requests ?? 0,
+      })),
+    };
+    const json = JSON.stringify(state);
+    if (lastPublishedRef.current === json) return;
+    lastPublishedRef.current = json;
+    agent.remotePublishState(state).catch(() => {});
+  }, [pairing, tunnels, status]);
 
   // Boot: environment (OS + deep links), the tray preference, and the session
   // (are we signed in? + current transport status).
@@ -112,7 +272,24 @@ function Shell() {
         if (!alive) return;
         setStatus(s.status);
         setAuthed(s.authed);
-        if (s.authed) hydrate();
+        if (s.authed) {
+          hydrate();
+          // Migration welcome (plan/13 Phase 2): a session that already exists
+          // at first desktop launch came from the retired CLI's ~/.trqsh — say
+          // so once. Fresh in-app sign-ins set the flag silently (onConnected),
+          // so brand-new users never see this.
+          try {
+            if (!localStorage.getItem("trqsh.desktop.welcome.v1")) {
+              localStorage.setItem("trqsh.desktop.welcome.v1", "1");
+              toast.info("Welcome to the desktop app", {
+                description:
+                  "Your existing sign-in, config and tunnels carried over from ~/.trqsh — nothing to re-enter.",
+              });
+            }
+          } catch {
+            /* storage unavailable (browser dev) — welcome is best-effort */
+          }
+        }
       })
       .catch(() => {})
       .finally(() => alive && setBooted(true));
@@ -148,10 +325,25 @@ function Shell() {
             setCaptures((prev) => [r, ...prev].slice(0, MAX_CAPTURES));
           }
           break;
+        case "remote": {
+          const r = e.remote;
+          if (!r) break;
+          if (r.kind === "command" && r.command) {
+            void executeRemoteCommand(r.command);
+          } else if (r.kind === "presence") {
+            publishLines([r.connected ? "phone connected" : "phone disconnected"]);
+          } else if (r.kind === "ended") {
+            setPairing(null);
+            toast.info("Pairing ended", {
+              description: "The paired-device session has ended.",
+            });
+          }
+          break;
+        }
       }
     });
     return off;
-  }, [hydrate]);
+  }, [hydrate, executeRemoteCommand, publishLines, toast]);
 
   // Tray "New tunnel…" opens the start dialog.
   useEffect(() => host.onUI("ui:new-tunnel", () => setNewOpen(true)), []);
@@ -215,6 +407,7 @@ function Shell() {
 
   const disconnect = useCallback(async () => {
     await agent.logout().catch(() => {});
+    setPairing(null);
     setAuthed(false);
     setStatus(emptyStatus);
     setTunnels([]);
@@ -358,6 +551,11 @@ function Shell() {
         {updateBanner}
         <Login
           onConnected={() => {
+            try {
+              localStorage.setItem("trqsh.desktop.welcome.v1", "1");
+            } catch {
+              /* ignore */
+            }
             setAuthed(true);
             hydrate();
             agent.status().then(setStatus).catch(() => {});
@@ -402,7 +600,11 @@ function Shell() {
             {screen === "keys" && <Keys />}
             {screen === "billing" && <Billing />}
             {screen === "account" && <Account status={status} tunnels={tunnels} />}
-            {screen === "settings" && <Settings onDisconnect={disconnect} />}
+            {screen === "settings" && <Settings
+                  onDisconnect={disconnect}
+                  pairing={pairing}
+                  onPairingChange={setPairing}
+                />}
           </div>
           <TerminalPanel open={terminalOpen} onSessionsChange={setTerminalSessions} />
         </main>

@@ -6,13 +6,7 @@ Adding the domain, verifying ownership and starting a tunnel are three separate 
 
 ## 1. Add the hostname
 
-Inside the console:
-
-~~~text
-/domains add preview.example.com
-~~~
-
-Or open **Domains** in the dashboard and add it there. Enter only the hostname: no `https://`, port or path.
+Open **Domains** in the desktop app (or the dashboard) and add the hostname there. Enter only the hostname: no `https://`, port or path. (Legacy CLI builds also accepted `/domains add preview.example.com` in the console.)
 
 trqsh returns a domain record and DNS instructions. Copy the values from **your actual response**.
 
@@ -42,14 +36,7 @@ If your DNS provider has a proxy toggle, use direct/DNS-only routing while verif
 
 ## 3. Verify ownership
 
-Wait until the TXT record is visible, then run:
-
-~~~text
-/domains verify preview.example.com
-/domains
-~~~
-
-You can also click **Verify** in the dashboard.
+Wait until the TXT record is visible, then click **Verify** on the domain in the desktop app's Domains screen (or dashboard).
 
 Inspect the record with your OS's DNS tools:
 
@@ -62,7 +49,7 @@ Verification checks the token on the TXT record. A successful ownership check do
 
 ## 4. Bind your HTTP service
 
-The current `/http` command does not apply a `--domain` flag. Put the hostname in a saved definition:
+Set **Custom domain** to `preview.example.com` in the **New tunnel** dialog's advanced options. Equivalently, put the hostname in a saved definition:
 
 ~~~yaml
 tunnels:
@@ -72,14 +59,7 @@ tunnels:
     custom_domain: "preview.example.com"
 ~~~
 
-Restart the console after editing the config, then enter:
-
-~~~text
-/start
-/ls
-~~~
-
-Alternatively, send the same `custom_domain` field to the [local agent API](/docs/local-api).
+or send the same `custom_domain` field to the [local agent API](/docs/local-api).
 
 ## 5. Confirm HTTPS
 

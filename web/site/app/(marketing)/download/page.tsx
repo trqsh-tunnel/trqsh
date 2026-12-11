@@ -1,27 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Terminal, Radio, ScanLine, Monitor, ChevronDown } from "lucide-react";
+import { ArrowRight, ArrowUpRight, MonitorDown, Radio, ScanLine, AppWindow, ChevronDown, Terminal } from "lucide-react";
 import { SmartDownload } from "@/components/smart-download";
 import { CodeBlock } from "@/components/code-block";
 import { site } from "@/lib/site";
-import { releasesUrl } from "@/lib/downloads";
+import { desktopReleaseUrl } from "@/lib/downloads";
 import { AnimatedText } from "@/components/animated-text";
 import { Reveal } from "@/components/reveal";
 
 export const metadata: Metadata = {
-  title: "Download the CLI",
-  description: "Install the trqsh CLI on Windows, macOS or Linux. Use npm, Python or the shell installer, download a native binary and start your first tunnel.",
+  title: "Download the desktop app",
+  description: "Install the trqsh desktop app on Windows, macOS or Linux. Sign in, start a tunnel and inspect traffic from one workspace — no terminal required.",
 };
 const features = [
-  { icon: Terminal, title: "An interactive console", text: "Sign in, start tunnels and manage them from one terminal." },
+  { icon: AppWindow, title: "Tunnels, visually", text: "Start, stop and copy public URLs for HTTP, TCP and UDP services from the app." },
   { icon: Radio, title: "HTTP, TCP & UDP", text: "Connect local apps and services with the protocols your plan supports." },
   { icon: ScanLine, title: "Inspect local requests", text: "See HTTP requests reaching your app and replay them while debugging." },
 ];
 const faqs = [
-  { question: "Which architecture should I choose?", answer: "On macOS, choose Apple Silicon for an M-series chip or Intel for an Intel Mac. On Windows, check Settings → System → About → System type. On Linux, run uname -m: x86_64 means x64, while aarch64 means ARM64." },
-  { question: "Do I need Node.js or Python?", answer: "Only for the corresponding package-manager install. The standalone archives contain a native CLI binary. The shell installer also installs that native binary directly." },
-  { question: "What if the terminal cannot find trqsh?", answer: "Open a new terminal first. For a manual install, add the directory containing trqsh (trqsh.exe on Windows) to PATH. The shell installer prints its destination; npm and pipx use their own binary directories." },
-  { question: "How do I update the CLI?", answer: "Inside the trqsh console, use /update check to check for an update. For npm or Python installs, update through the same package manager. Restart trqsh afterward. The installation guide covers each method." },
+  { question: "Which installer should I choose?", answer: "Pick your operating system above. On macOS the .dmg is a universal binary for Apple Silicon and Intel. On Windows choose the .exe setup or the .msi. On Linux take the AppImage for a portable run, or .deb/.rpm for your package manager." },
+  { question: "Do I need Node.js, Python or a terminal?", answer: "No. The desktop app is a native installer with everything bundled — the tunnel agent runs inside it. Open the app and sign in there." },
+  { question: "I used the old CLI — do I lose anything?", answer: "No. The app uses the same ~/.trqsh folder: your sign-in, saved config and tunnels carry over. The standalone CLI is no longer distributed (existing installs keep working for now, but get no new downloads or updates)." },
+  { question: "How do I update the app?", answer: "Download the new installer from this page (or the link in the app's update check) and run it over the old install — your data in ~/.trqsh is untouched. The release page lists exactly what changed." },
 ];
 
 export default function DownloadPage() {
@@ -29,14 +29,14 @@ export default function DownloadPage() {
     <div className="shell pb-20 pt-14 sm:pb-24 sm:pt-20">
       <header className="cli-download-header">
         <div>
-          <p className="eyebrow">trqsh / Command line</p>
-          <h1 aria-label="Your terminal. Now connected." className="page-heading mt-5"><AnimatedText text="Your terminal. Now connected." delay={80} /></h1>
+          <p className="eyebrow">trqsh / Desktop app</p>
+          <h1 aria-label="Your localhost. Now connected." className="page-heading mt-5"><AnimatedText text="Your localhost. Now connected." delay={80} /></h1>
           <p className="mt-6 max-w-xl text-base leading-relaxed text-secondary sm:text-lg">
-            Bring your local apps to the internet. Install the CLI, connect your account,
-            and create a public URL without leaving your terminal.
+            Bring your local apps to the internet. Install the desktop app, sign in,
+            and create a public URL without touching a terminal.
           </p>
         </div>
-        <a href={releasesUrl} className="cli-release-badge"><Terminal size={15} aria-hidden="true" /><span>CLI v{site.version}</span><ArrowUpRight size={13} aria-hidden="true" /></a>
+        <a href={desktopReleaseUrl} className="cli-release-badge"><MonitorDown size={15} aria-hidden="true" /><span>Desktop v{site.desktopVersion}</span><ArrowUpRight size={13} aria-hidden="true" /></a>
       </header>
       <Reveal><SmartDownload /></Reveal>
       <div className="cli-feature-strip">
@@ -47,14 +47,14 @@ export default function DownloadPage() {
       </div>
       <section className="mt-16 sm:mt-20" aria-labelledby="first-tunnel">
         <Reveal className="mb-8 flex flex-wrap items-end justify-between gap-5">
-          <div><p className="eyebrow">After installation</p><h2 id="first-tunnel" className="section-heading mt-3">From install to your first URL.</h2><p className="mt-4 max-w-2xl text-sm leading-relaxed text-secondary">Keep your local app running. Open another terminal and follow these steps.</p></div>
-          <Link href="/docs/quickstart" className="text-link text-sm">Full quickstart <ArrowRight size={15} aria-hidden="true" /></Link>
+          <div><p className="eyebrow">After installation</p><h2 id="first-tunnel" className="section-heading mt-3">From install to your first URL.</h2><p className="mt-4 max-w-2xl text-sm leading-relaxed text-secondary">Keep your local app running, then follow these steps in trqsh.</p></div>
+          <Link href={`${site.docsUrl}/getting-started/quickstart`} className="text-link text-sm">Full quickstart <ArrowRight size={15} aria-hidden="true" /></Link>
         </Reveal>
         <div className="grid gap-8 lg:grid-cols-3">
           {[
-            { number: "01", title: "Open the CLI", description: "Check the installation, then launch the interactive console.", code: "trqsh --version\ntrqsh", label: "In your terminal", note: "New installs open the welcome guide. Follow it, or use the console steps below." },
-            { number: "02", title: "Connect your account", description: "Approve the sign-in request in your browser and return to the console.", code: "/login", label: "Inside the trqsh console", note: "Already connected through the welcome guide? You can skip this step." },
-            { number: "03", title: "Start a tunnel", description: "Expose your running local app. Replace 3000 with its port.", code: "/http 3000", label: "Inside the trqsh console", note: "Copy the public URL printed by trqsh. Keep the agent running while you share it." },
+            { number: "01", title: "Open the app", description: "Launch trqsh from your applications menu or system tray.", code: "trqsh desktop", label: "On your computer", note: "First launch walks you through sign-in. Closing the window parks trqsh in the tray with tunnels still running." },
+            { number: "02", title: "Connect your account", description: "Sign in with GitHub or Google from inside the app.", code: "Sign in", label: "In the desktop app", note: "Already signed in through the old CLI? You are probably already connected — the app reuses ~/.trqsh." },
+            { number: "03", title: "Start a tunnel", description: "Pick your running local app from the detected ports, or enter its port. Replace 3000 with yours.", code: "New tunnel → http://localhost:3000", label: "In the desktop app", note: "Copy the public URL from the tunnel card. Keep trqsh running while you share it." },
           ].map(step => <article key={step.number} className="cli-next-step">
             <span className="font-mono text-xs text-muted">{step.number}</span><h3 className="mt-4 text-base font-semibold">{step.title}</h3>
             <p className="mb-5 mt-2 text-sm leading-relaxed text-secondary">{step.description}</p>
@@ -64,12 +64,12 @@ export default function DownloadPage() {
         </div>
       </section>
       <section className="mt-16 grid gap-8 border-t border-border pt-12 lg:grid-cols-[0.7fr_1fr] lg:gap-16" aria-labelledby="install-help">
-        <div><p className="eyebrow">Good to know</p><h2 id="install-help" className="mt-3 text-2xl font-semibold tracking-tight">A smooth first run.</h2><p className="mt-4 text-sm leading-relaxed text-secondary">Architecture, requirements, PATH and updates — the essentials before you connect.</p><Link href="/docs/installation" className="text-link mt-5 text-sm">Installation guide <ArrowRight size={15} aria-hidden="true" /></Link></div>
+        <div><p className="eyebrow">Good to know</p><h2 id="install-help" className="mt-3 text-2xl font-semibold tracking-tight">A smooth first run.</h2><p className="mt-4 text-sm leading-relaxed text-secondary">Installers, sign-in and updates — the essentials before you connect.</p><Link href={`${site.docsUrl}/getting-started/installation`} className="text-link mt-5 text-sm">Installation guide <ArrowRight size={15} aria-hidden="true" /></Link></div>
         <div>{faqs.map(faq => <details key={faq.question} className="cli-download-faq group"><summary>{faq.question}<ChevronDown size={16} className="shrink-0 group-open:rotate-180" aria-hidden="true" /></summary><p>{faq.answer}</p></details>)}</div>
       </section>
       <aside className="cli-desktop-notice">
-        <Monitor size={20} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden="true" />
-        <div><p className="text-sm font-medium">Desktop app <span className="ml-2 rounded border border-border px-2 py-0.5 text-[10px] font-normal text-muted">Planned</span></p><p className="mt-2 text-xs leading-relaxed text-secondary">A desktop app will be added in a future release. For now, get started with the CLI on macOS, Windows or Linux.</p></div>
+        <Terminal size={20} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden="true" />
+        <div><p className="text-sm font-medium">Coming from the CLI?</p><p className="mt-2 text-xs leading-relaxed text-secondary">The standalone command-line client is retired: <span className="font-mono">install.sh</span> / <span className="font-mono">install.ps1</span>, npm and pip installs are no longer published, and new agent builds open the desktop app instead of a terminal console. Existing CLI installs keep connecting for now, and everything in <span className="font-mono">~/.trqsh</span> carries over. See the <a className="underline underline-offset-4" href={`${site.docsUrl}/getting-started/installation`}>installation guide</a>.</p></div>
       </aside>
     </div>
   );

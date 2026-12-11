@@ -1,15 +1,10 @@
 # Webhooks & CI
 
-Receive provider events on a local HTTP service, or manage a tunnel from an automated job. Interactive console commands and headless automation use different interfaces.
+Receive provider events on a local HTTP service, or manage a tunnel from an automated job. Day-to-day webhook testing uses the desktop app; headless automation uses the agent daemon + local control API.
 
 ## Receive a webhook locally
 
-Start your webhook handler locally, then reserve a stable name and start its tunnel:
-
-~~~text
-/subdomains reserve my-webhook
-/http 3000 --subdomain my-webhook
-~~~
+Start your webhook handler locally, reserve a stable name (`my-webhook`) in the **Domains** screen, then start its tunnel from the app with that reserved subdomain.
 
 Configure the provider with the **actual assigned HTTPS URL plus your handler path**, for example `https://YOUR-ASSIGNED-HOST/webhooks/provider`.
 
@@ -27,7 +22,7 @@ curl -i -X POST https://YOUR-ASSIGNED-HOST/webhooks/provider \
 
 A signature-verifying handler should reject this unsigned test unless you explicitly support a local test mode. Use the provider's test-event tool for a signed end-to-end check.
 
-Watch `/pin traffic` or open the [local inspector](/docs/inspector). Confirm the method, path, content type and response status before diagnosing a provider delivery problem.
+Watch the app's **Inspector** screen (or the [local inspector](/docs/inspector)). Confirm the method, path, content type and response status before diagnosing a provider delivery problem.
 
 ## Replay and stable URLs
 
@@ -39,20 +34,19 @@ HTTP Basic Auth can interfere with provider deliveries that cannot supply those 
 
 ## Choose the right automation interface
 
-The current `trqsh http 8080` launcher opens an interactive console and requires a terminal. Running it with `&` in CI or piping its output does not create a supported noninteractive workflow.
-
-For headless integration, run the agent daemon and call its authenticated [local control API](/docs/local-api). This API starts/stops tunnels and returns their actual public URLs as JSON. The hosted Control API manages account resources; it does not launch a service on your CI runner.
-
-The following example uses the daemon entry point intended for local integrations. Use the same CLI build as the local API documentation and test it in your runner environment.
+The former `trqsh http 8080` launcher opened an interactive console and was never a supported noninteractive workflow; with desktop-only distribution (plan/13) there is also no distributed CLI binary to install in CI. For headless integration, **build the agent from source** in your job (`go build ./cmd/trqsh` from a checkout of the repo), run its hidden `daemon` entry point, and call its authenticated [local control API](/docs/local-api). This API starts/stops tunnels and returns their actual public URLs as JSON. The hosted Control API manages account resources; it does not launch a service on your CI runner.
 
 ## Minimal CI example
 
-Requirements: Bash, curl, jq, an installed trqsh binary, a running HTTP app on port 8080, and a dedicated `TRQSH_API_KEY` secret already injected by your CI platform.
+Requirements: Bash, curl, jq, Go (to build the agent from source — verify the command below against the local API documentation), a running HTTP app on port 8080, and a dedicated `TRQSH_API_KEY` secret already injected by your CI platform.
 
 Run on an isolated job runner with the chosen loopback ports free:
 
 ~~~bash
 set -euo pipefail
+
+# Build the agent from source (there is no distributed CLI binary — plan/13):
+# go build -o trqsh ./cmd/trqsh   # from a checkout of trqsh-tunnel/trqsh, then put ./trqsh on PATH
 
 export TRQSH_CONFIG="$(mktemp -d)/trqsh.yml"
 export TRQSH_CONTROL_ADDR="127.0.0.1:4071"
@@ -97,7 +91,7 @@ Use a separate API key for CI. Account-wide tunnel and bandwidth quotas still ap
 - Check the local app before starting the tunnel.
 - Wait for the bind response and app readiness before running remote tests.
 - Always stop the job-owned agent when the job finishes.
-- Do not use `/stop all` or a shared daemon on a runner hosting unrelated work.
+- Do not use a shared daemon (stopping all tunnels) on a runner hosting unrelated work.
 - If the API succeeds but the public request fails, check edge connectivity and the app's allowed-host settings.
 
 See [Local agent API](/docs/local-api) for a PowerShell example and [Troubleshooting](/docs/troubleshooting) for diagnostic steps.

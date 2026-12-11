@@ -88,20 +88,11 @@ Each entry under `tunnels` is one named definition.
 | `host_header` | no | Host header sent to the HTTP upstream. |
 | `remote_port` | no | Requested public TCP/UDP port; zero/omitted lets the edge allocate one. |
 
-Set either `subdomain` or `custom_domain` for an HTTP definition. Reserve/verify it first. The core also recognizes `https` and `tls` protocol identifiers, but they do not imply HTTPS-to-local forwarding or a documented end-to-end TLS-passthrough workflow. See [HTTP tunnels](/docs/http-tunnels).
+Set either `subdomain` or `custom_domain` for an HTTP definition. Reserve/verify it first. The core also recognizes `https` and `tls` protocol identifiers (both offered in the desktop app's protocol list); TLS passthrough is not a verified end-to-end workflow in the current edge. See [HTTP tunnels](/docs/http-tunnels).
 
 ## Start saved tunnels
 
-After editing the file, launch the console and enter:
-
-~~~text
-/start
-/ls
-~~~
-
-You can launch directly into this action with `trqsh start`. `/start` starts **all** loaded definitions; the current console does not implement `/start <name>`.
-
-Repeated `/start` attempts create additional binds; they are not a reload/reconciliation command. Stop existing tunnels before starting the same definitions again.
+Saved definitions in this file are read by the bundled agent; in the desktop app, day-to-day tunnels are created from the **New tunnel** dialog (same fields). Legacy CLI builds could launch them with `trqsh start` or `/start` in the console, which started **all** loaded definitions (no `/start <name>`); repeated starts created additional binds rather than reconciling — stop existing tunnels before starting the same definitions again.
 
 ## Environment variables
 
@@ -122,30 +113,21 @@ Only the following loader overrides are supported:
 
 There is no general automatic mapping for every YAML field. For example, disable the inspector listener with `inspector.enabled: false` in YAML.
 
-## Precedence and root flags
+## Precedence and agent flags
 
-For fields exposed as root flags: **changed root flag → supported environment variable → file → default**.
+For fields exposed as bundled-agent flags (`daemon` mode): **changed flag → supported environment variable → file → default**. In the desktop app, flags are not typed — the app passes config/env to its bundled agent; tunnels are created in the **New tunnel** dialog. (Legacy CLI builds put root flags before the console command, e.g. `trqsh --transport tcp http 3000`.)
 
-Put root flags **before** the initial console command:
-
-~~~sh
-trqsh --transport tcp http 3000
-trqsh --config ./trqsh.yml start
-~~~
-
-Arguments after `http 3000` are parsed by the console command. See [CLI reference](/docs/cli-reference) for which command flags actually work.
-
-`--log json` selects JSON daemon logs; it is separate from the YAML `log_level` preference. Configure the inspector address in YAML or `TRQSH_INSPECTOR_ADDR` so the background daemon receives it reliably.
+`--log json` (agent flag) selects JSON daemon logs; it is separate from the YAML `log_level` preference. Configure the inspector address in YAML or `TRQSH_INSPECTOR_ADDR` so the background daemon receives it reliably.
 
 ## Apply changes
 
 An existing daemon is reused. Editing a file or environment variable does not reconfigure that running process.
 
-1. Use `/down` to stop the current agent and its tunnels.
+1. Quit the app/agent (tray **Quit**; legacy console: `/down`).
 2. Edit the config or environment.
-3. Launch trqsh again.
-4. Run `/start` or start a tunnel manually.
+3. Launch again.
+4. Start a tunnel manually (or via saved definitions).
 
-`/config` displays selected startup settings with sign-in state; it does not open an editor or validate every field. Keep credential files out of version control.
+Keep credential files out of version control.
 
 For a local stack example, see [Self-hosting](/docs/self-hosting).

@@ -51,12 +51,13 @@ Windows). Two ways to get it:
   ```
 
 - **CI** — [`.github/workflows/desktop-build.yml`](../.github/workflows/desktop-build.yml)
-  downloads the released `trqsh` CLI for each platform from the public
-  [uzcreator/trqshcli](https://github.com/uzcreator/trqshcli) releases (the CLI's own dedicated
-  release repo — source stays in this monorepo), verifies its checksum, and drops
-  it in under the host-triple name. A packaged build therefore bundles the **most recently
-  released** CLI, not backend tip-of-main — deliberate, so installers always ship a stable
-  agent.
+  **builds the agent from this repo's source** (`go build ./cmd/trqsh`, version-stamped with
+  the desktop version) on each runner and drops it in under the host-triple name. Since
+  desktop-only distribution ([plan/13](../plan/13-desktop-only.md)) standalone CLI releases
+  are disabled/frozen, so the bundled agent tracks the app version instead of a retired
+  release stream. The binary's interactive console is disabled in shipped builds
+  (`TRQSH_ENABLE_TUI=1` re-enables it for contributors); the hidden `daemon` mode it
+  spawns is unchanged.
 
 ## Quick start
 
@@ -77,7 +78,9 @@ pnpm dev              # http://localhost:1420
 Requires **Rust** (stable) and, on Linux, the WebKitGTK / AppIndicator dev packages listed
 in the build workflow. On Windows the UI renders in WebView2.
 
-Browser-only development also needs a running local agent. Set
+Browser-only development also needs a running local agent. Run it as the
+desktop app would (the edge refuses explicit `cli` client_kind since plan/13
+Phase 3): `TRQSH_CLIENT_KIND=desktop go run ./cmd/trqsh daemon`. Set
 `VITE_CONTROL_ADDR` (default `http://127.0.0.1:4041`) and `VITE_CONTROL_TOKEN`
 in a local Vite environment file when needed. The token is exposed to that
 browser build; do not commit it or distribute a build containing it.
@@ -107,17 +110,25 @@ vite.config.ts        Frontend development/build configuration
 
 ## Releases
 
-The [desktop build workflow](../.github/workflows/desktop-build.yml) runs through
-**manual dispatch** and produces Windows, macOS and Linux artifacts. Publishing
-is opt-in through `publish: true` and creates `desktop-v<version>` releases.
+The [desktop build workflow](../.github/workflows/desktop-build.yml) produces
+Windows, macOS (universal: Apple Silicon + Intel) and Linux installers:
 
-The current workflow downloads its sidecar from `uzcreator/trqshcli` and publishes
-to `uzcreator/trqsh`. Those legacy targets differ from the npm/Python wrappers'
-`algorithco/trqshcli` default; check workflow targets before releasing. Desktop
-and native CLI versions are independent.
+- **Push a `desktop-v<version>` tag** → build, publish to
+  `trqsh-tunnel/trqsh` as a `desktop-v<version>` GitHub release (with
+  `checksums.txt`), and auto-bump the website's `TRQSH_DESKTOP_VERSION`
+  defaults on `main`.
+- **Manual dispatch** → build only, unless `publish: true` is set.
 
-Release notes currently describe unsigned preview builds. Check the actual
-release notes for signing and platform-specific installation details.
+The workflow builds its sidecar from source (above), cross-compiling both
+Apple targets for the universal macOS app. Desktop and the frozen native
+CLI versions (last: 0.2.8 on `trqsh-tunnel/trqshcli`) are independent streams;
+only the desktop one is still published (plan/13).
+
+Signing is opt-in via repo secrets (unset = unsigned preview builds, and the
+release notes say so): macOS `APPLE_CERTIFICATE` (+ password/identity/team
+and notary `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID`), Windows
+`WINDOWS_PFX_BASE64` + `WINDOWS_PFX_PASSWORD`. Check the actual release notes
+for signing and platform-specific installation details.
 
 ## Troubleshooting
 

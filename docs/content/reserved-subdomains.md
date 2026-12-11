@@ -6,14 +6,7 @@ A reservation keeps the **name**. It does not keep your app running or the tunne
 
 ## Reserve and list names
 
-Inside the console:
-
-~~~text
-/subdomains reserve myapp
-/subdomains
-~~~
-
-You can also manage reservations in the dashboard's **Domains** page, which includes both reserved subdomains and custom domains.
+Manage reservations in the dashboard's **Domains** page or the desktop app's **Domains** screen, which includes both reserved subdomains and custom domains. (Legacy CLI builds used `/subdomains reserve myapp` inside the console.)
 
 A name uses lowercase letters, digits and hyphens, is 1–63 characters long, and cannot begin or end with a hyphen. Enter `myapp`, not a URL or `myapp.trqsh.uz`. The API normalizes the name to lowercase.
 
@@ -21,15 +14,7 @@ If someone has already reserved it, choose another name.
 
 ## Bind the reserved name
 
-~~~text
-/http 3000 --subdomain myapp
-~~~
-
-From your shell:
-
-~~~sh
-trqsh http 3000 --subdomain myapp
-~~~
+Set **Reserved subdomain** to `myapp` in the **New tunnel** dialog's advanced options (local address `3000`).
 
 On a deployment using `trqsh.uz` as the base domain, the resulting host is `myapp.trqsh.uz`. A self-hosted deployment uses its own configured base domain.
 
@@ -45,7 +30,7 @@ tunnels:
     subdomain: "myapp"
 ~~~
 
-Restart after changing the file and run `/start`. See [Configuration](/docs/configuration).
+Saved definitions are read by the bundled agent from `~/.trqsh/trqsh.yml`. See [Configuration](/docs/configuration).
 
 Only one active bind can own the hostname at a time. Stop an existing tunnel before rebinding the same name from another process or computer.
 
@@ -57,12 +42,7 @@ Check [Pricing](/pricing) and the dashboard for your effective plan. A reservati
 
 ## Release a name
 
-~~~text
-/stop TUNNEL_ID
-/subdomains release myapp
-~~~
-
-The release command also accepts the reservation ID. It frees the name for others to reserve. Stop its active tunnel first; releasing the reservation is not a replacement for stopping a local agent.
+Stop its active tunnel first (from the tunnel card), then release the reservation from the **Domains** screen/page. Releasing frees the name for others to reserve; it is not a replacement for stopping a local agent.
 
 If you still need a stable webhook URL, update the provider before releasing the name.
 

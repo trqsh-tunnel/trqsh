@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, Github, Globe, Radio, ScanLine, Terminal } from "lucide-react";
+import { AppWindow, ArrowRight, ArrowUpRight, Github, Globe, Radio, ScanLine } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { dashboardPath } from "@/lib/paths";
 import { Logo } from "@/components/logo";
@@ -47,14 +47,13 @@ export function LoginForm({ next, providers, error }: {
             </h2>
             <p className="login-story-description">
               Bring your local services online. Share a preview, receive a
-              webhook, or connect a device. Start with one command.
+              webhook, or connect a device. Start with one tunnel.
             </p>
 
             <div className="login-command" aria-label="Example connection">
-              <div className="login-command-heading"><Terminal aria-hidden="true" /> One command. A public URL.</div>
+              <div className="login-command-heading"><AppWindow aria-hidden="true" /> One tunnel. A public URL.</div>
               <div className="login-command-line">
-                <span className="login-prompt" aria-hidden="true">$</span>
-                <code>trqsh http 3000</code><span className="login-command-caret" aria-hidden="true" />
+                <code>New tunnel — http://localhost:3000</code><span className="login-command-caret" aria-hidden="true" />
               </div>
               <div className="login-example-route">
                 <code>localhost:3000</code><ArrowRight aria-hidden="true" /><code>your-app.{TUNNEL_DOMAIN}</code>

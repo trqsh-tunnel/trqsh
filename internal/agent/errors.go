@@ -33,6 +33,8 @@ func (e *Error) Hint() string {
 		return "No remote port available — omit --remote-port to get an ephemeral one."
 	case proto.CodeUpstreamUnreachable:
 		return "The local address is not reachable — is your service running?"
+	case proto.CodeClientRetired:
+		return "The standalone CLI is retired — install the desktop app: https://trqsh.uz/download"
 	default:
 		return ""
 	}

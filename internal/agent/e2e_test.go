@@ -21,6 +21,9 @@ func testLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard,
 // startEdge boots a real edge on ephemeral ports with the stub entitlements.
 func startEdge(t *testing.T) *server.Server {
 	t.Helper()
+	// Simulate the desktop app's bundled agent: current edges refuse explicit
+	// "cli" client_kind (plan/13 Phase 3), and these e2e cores dial as agents.
+	t.Setenv("TRQSH_CLIENT_KIND", agent.ClientKindDesktop)
 	cfg := server.DefaultConfig()
 	cfg.BaseDomain = "lvh.me"
 	cfg.QUICAddr = "127.0.0.1:0"

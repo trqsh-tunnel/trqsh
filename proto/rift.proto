@@ -28,6 +28,10 @@ message Hello {
   string api_key = 5;            // rk_live_...
   string region_hint = 6;        // "auto" or region code
   repeated string features = 7;  // e.g. "udp","tcp","quic"
+  // "desktop" (bundled agent spawned by the desktop app) | "cli" (standalone
+  // console/daemon) | "" (legacy pre-kind agent; accepted for grace).
+  // plan/00 §1 as amended 2026-12-11 (plan/13 Phase 3).
+  string client_kind = 8;
 }
 
 message AuthResp {

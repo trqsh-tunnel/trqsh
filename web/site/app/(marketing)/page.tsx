@@ -11,7 +11,7 @@ import {
   Monitor,
   Radio,
   ShieldCheck,
-  Terminal,
+  AppWindow,
   Webhook,
 } from "lucide-react";
 import { TunnelPreview } from "@/components/tunnel-preview";
@@ -39,7 +39,7 @@ const capabilities = [
     title: "Share what you’re building.",
     description:
       "Give your local app a public HTTPS URL. Send a preview to a teammate, test on your phone, or demo your work.",
-    href: "/docs/http-tunnels",
+    href: `${site.docsUrl}/tunnels/http-tunnels`,
     link: "HTTP tunnels",
   },
   {
@@ -48,7 +48,7 @@ const capabilities = [
     title: "Bring webhooks to your desk.",
     description:
       "Receive events on localhost, inspect headers and payloads, and replay requests while you debug.",
-    href: "/docs/inspector",
+    href: `${site.docsUrl}/agent/inspector`,
     link: "Request inspector",
   },
   {
@@ -57,7 +57,7 @@ const capabilities = [
     title: "Go beyond the browser.",
     description:
       "Connect SSH and databases with TCP. Use UDP and TLS tunnels on paid plans for the services your workflow needs.",
-    href: "/docs/tcp-udp-tunnels",
+    href: `${site.docsUrl}/tunnels/tcp-udp-tunnels`,
     link: "TCP, UDP & TLS",
   },
 ] as const;
@@ -65,30 +65,30 @@ const capabilities = [
 const steps = [
   {
     number: "01",
-    title: "Install your way.",
+    title: "Download the app.",
     description:
-      "Install the CLI with your package manager or download a native binary.",
-    command: "npm install -g @trqsh-uz/trqsh --foreground-scripts",
-    label: "Install the CLI",
+      "One native installer for Windows, macOS and Linux. No terminal, no runtime to manage.",
+    command: "trqsh.uz/download",
+    label: "In your browser",
     href: "/download",
   },
   {
     number: "02",
     title: "Connect your account.",
     description:
-      "Sign in through your browser. Your free plan is ready when you are.",
-    command: "trqsh login",
-    label: "Sign in",
-    href: "/docs/authentication",
+      "Sign in from inside the app with GitHub or Google. Your free plan is ready when you are.",
+    command: "Open trqsh → Sign in",
+    label: "In the desktop app",
+    href: "/download",
   },
   {
     number: "03",
     title: "Make localhost public.",
     description:
-      "Point trqsh at a running local service and share the URL it gives you.",
-    command: "trqsh http 3000",
-    label: "Start a tunnel",
-    href: "/docs/quickstart",
+      "Pick a running local service in the app and share the URL it gives you.",
+    command: "New tunnel → http://localhost:3000",
+    label: "In the desktop app",
+    href: "/download",
   },
 ];
 
@@ -129,13 +129,13 @@ export default function HomePage() {
           <div className="hero-copy min-w-0">
             <Link href="/changelog" className="hero-badge hero-enter">
               <span className="hero-badge-tag">Latest</span>
-              CLI v{site.version} release notes
+              Desktop v{site.desktopVersion} release notes
               <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </Link>
             <HeroHeadline />
             <p className="hero-enter hero-enter-description mt-7 max-w-md text-base leading-relaxed text-secondary sm:text-lg">
               Share your work, receive webhooks, and connect your services. One
-              command brings your local environment to the internet.
+              app brings your local environment to the internet.
             </p>
             <div className="hero-enter hero-enter-actions mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Magnetic className="w-full sm:w-auto">
@@ -148,7 +148,7 @@ export default function HomePage() {
               </Magnetic>
               <Magnetic strength={0.2} className="w-full sm:w-auto">
                 <Link
-                  href="/docs/quickstart"
+                  href={`${site.docsUrl}/getting-started/quickstart`}
                   className={cn(
                     buttonVariants({ variant: "outline", size: "xl" }),
                     "w-full sm:w-auto",
@@ -174,9 +174,9 @@ export default function HomePage() {
         <div className="shell grid gap-6 py-7 sm:grid-cols-3 sm:gap-8">
           {[
             {
-              icon: Terminal,
-              title: "Built for your terminal",
-              body: "Start and manage tunnels with the CLI.",
+              icon: AppWindow,
+              title: "A desktop workspace",
+              body: "Start and manage tunnels visually.",
             },
             {
               icon: Monitor,
@@ -210,15 +210,15 @@ export default function HomePage() {
 
       <section className="shell section grid items-center gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-24">
         <Reveal>
-          <Eyebrow text="A small command. A bigger world." />
+          <Eyebrow text="One app. A bigger world." />
           <h2 className="section-heading mt-5">
             <MaskLines lines={["Local to live.", "In a single step."]} />
           </h2>
           <p className="mt-5 max-w-sm text-base leading-relaxed text-secondary">
             Your web app, your SSH session, your next integration. Choose a
-            protocol and see the command that connects it to the world.
+            protocol and see how it connects to the world.
           </p>
-          <Link href="/docs/quickstart" className="text-link mt-7">
+          <Link href={`${site.docsUrl}/getting-started/quickstart`} className="text-link mt-7">
             Open your first tunnel{" "}
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
@@ -258,10 +258,10 @@ export default function HomePage() {
               Keep your tools, your code, and your environment. trqsh handles
               the connection between your machine and everyone else.
             </p>
-            <Link href="/docs" className="text-link mt-5">
+            <a href={site.docsUrl} className="text-link mt-5">
               Explore the documentation{" "}
               <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            </a>
           </Reveal>
         </div>
         <div className="grid gap-8 md:grid-cols-3">
@@ -318,7 +318,7 @@ export default function HomePage() {
                 <MaskLines lines={["Three steps. You’re connected."]} />
               </h2>
             </div>
-            <Link href="/docs/quickstart" className="text-link shrink-0">
+            <Link href={`${site.docsUrl}/getting-started/quickstart`} className="text-link shrink-0">
               Follow the guide{" "}
               <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
             </Link>
@@ -347,7 +347,6 @@ export default function HomePage() {
                   <CodeBlock
                     code={step.command}
                     label={step.label}
-                    prompt
                     wrap
                     compact
                   />
@@ -446,7 +445,7 @@ export default function HomePage() {
                 <ScrambleText text="Ready when you are" />
               </p>
               <h2 className="text-3xl font-semibold leading-tight tracking-[-0.04em] sm:text-4xl">
-                <MaskLines lines={["Your next idea.", "One command away."]} />
+                <MaskLines lines={["Your next idea.", "One click away."]} />
               </h2>
             </div>
             <div className="relative flex w-full flex-col items-stretch gap-4 sm:w-auto sm:flex-row sm:items-center sm:gap-5">
@@ -462,7 +461,7 @@ export default function HomePage() {
                 </Link>
               </Magnetic>
               <Link
-                href="/docs/quickstart"
+                href={`${site.docsUrl}/getting-started/quickstart`}
                 className="text-link justify-center font-normal text-secondary hover:text-foreground sm:justify-start"
               >
                 Quickstart <ArrowRight className="h-4 w-4" aria-hidden="true" />

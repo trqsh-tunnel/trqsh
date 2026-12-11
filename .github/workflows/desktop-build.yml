@@ -1,32 +1,41 @@
 name: desktop-build
 
 # Builds the trqsh desktop app (Tauri v2) for Windows, macOS, and Linux and
-# uploads the installers as artifacts. Optionally publishes them to the main
-# uzcreator/trqsh repo under a desktop-v<version> release tag (opt-in, so unsigned
-# preview builds don't ship by accident).
+# uploads the installers as artifacts.
+#
+# Release flow (plan/13 Phase 2):
+# - Push a `desktop-v<version>` tag → build + PUBLISH automatically (and the
+#   sync-site-version job bumps TRQSH_DESKTOP_VERSION defaults on main).
+# - workflow_dispatch → build only, unless `publish: true` (opt-in, so unsigned
+#   preview builds don't ship by accident).
+# - macOS builds are universal (Apple Silicon + Intel) since Phase 2.
+# - Optional signing via repo secrets (unset = today's unsigned previews):
+#   macOS: APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD,
+#          APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
+#          (Tauri reads the standard APPLE_* env vars; see the configure step).
+#   Windows: WINDOWS_PFX_BASE64 (base64 .pfx), WINDOWS_PFX_PASSWORD (signtool step).
 #
 # The app is a thin native client: the Go agent is bundled as a sidecar binary
-# (src-tauri/binaries/trqsh-<target-triple>). Rather than compiling it from this
-# repo's own Go source (desktop/ doesn't carry backend source), each runner
-# downloads the matching platform/arch archive from the latest CLI (v<version>)
-# release on uzcreator/trqshcli — the CLI's own dedicated release repo, separate
-# from where this workflow runs and publishes desktop installers — and renames
-# the binary inside it to the Rust host triple Tauri resolves at bundle time.
-# This means a desktop build bundles whichever CLI version was most recently
-# released there, not this repo's tip-of-main — a deliberate tradeoff: no Go
-# toolchain needed in this workflow. Fetching from trqshcli needs no special
-# token (it's a public repo); only this workflow's own desktop-v* publish
-# step uses the default same-repo GITHUB_TOKEN.
+# (src-tauri/binaries/trqsh-<target-triple>) and spawned as `trqsh daemon`.
+# Since desktop-only distribution (plan/13), each runner BUILDS that agent
+# from this repo's own Go source (`go build ./cmd/trqsh`, version-stamped with
+# the desktop version input) instead of downloading the latest CLI release
+# archive — standalone CLI releases are disabled/frozen, and the bundled
+# agent must track the app version, not a dead release stream. Only this
+# workflow's own desktop-v* publish step writes a release (default same-repo
+# GITHUB_TOKEN).
 
 on:
+  push:
+    tags: ["desktop-v*"]
   workflow_dispatch:
     inputs:
       version:
-        description: "Version (e.g. 0.3.0), used when publishing"
+        description: "Version (e.g. 0.3.2), used when publishing and stamped into the bundled agent"
         required: true
-        default: "0.3.0"
+        default: "0.3.2"
       publish:
-        description: "Publish installers to uzcreator/trqsh (desktop-v<version> tag)"
+        description: "Publish installers to trqsh-tunnel/trqsh (desktop-v<version> tag)"
         type: boolean
         default: false
 
@@ -41,13 +50,45 @@ jobs:
         include:
           - os: windows-latest
             platform: windows
+            rust_targets: x86_64-pc-windows-msvc
           - os: macos-latest
             platform: darwin
+            # Universal binary: both Apple targets (plan/13 Phase 2).
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
           - os: ubuntu-22.04
             platform: linux
+            rust_targets: x86_64-unknown-linux-gnu
     runs-on: ${{ matrix.os }}
+    env:
+      # Optional signing opt-in flags (secrets presence only; empty = unsigned previews).
+      APPLE_SIGNING_ENABLED: ${{ secrets.APPLE_CERTIFICATE != '' && 'true' || 'false' }}
+      WINDOWS_SIGNING_ENABLED: ${{ secrets.WINDOWS_PFX_BASE64 != '' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
+
+      # Version source of truth: the tag on push, the dispatch input otherwise.
+      # Guard: tauri.conf.json, package.json and Cargo.toml versions must all
+      # match it — they drifted once before (Cargo.toml stuck at 0.2.3 while
+      # the app shipped 0.3.1, breaking the in-app version/update check).
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            v="${GITHUB_REF_NAME#desktop-v}"
+          else
+            v="${{ inputs.version }}"
+          fi
+          echo "desktop version: $v"
+          confv="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' desktop/src-tauri/tauri.conf.json | head -1)"
+          pkgv="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' desktop/package.json | head -1)"
+          cargv="$(sed -n '/^\[package\]/,/^version[[:space:]]*=/p' desktop/src-tauri/Cargo.toml | sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
+          echo "tauri.conf=$confv package.json=$pkgv Cargo.toml=$cargv (wanted $v)"
+          if [ -z "$confv" ] || [ -z "$pkgv" ] || [ -z "$cargv" ] || [ "$confv" != "$v" ] || [ "$pkgv" != "$v" ] || [ "$cargv" != "$v" ]; then
+            echo "::error::desktop version mismatch — bump tauri.conf.json, package.json and Cargo.toml to $v before tagging/releasing"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@v4
         with: { version: 10 }
@@ -59,6 +100,8 @@ jobs:
 
       - name: Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
 
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
@@ -74,73 +117,118 @@ jobs:
             libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf \
             libayatana-appindicator3-dev rpm
 
-      # Download the trqsh CLI/agent release archive matching this runner's
-      # OS+arch from the latest v<version> release on uzcreator/trqshcli (the
-      # CLI's own dedicated release repo), verify its checksum (same
-      # checksums.txt mechanism packaging/install.sh uses), and drop the
-      # extracted binary in as the Tauri sidecar under the Rust host triple
-      # (e.g. trqsh-x86_64-pc-windows-msvc.exe). trqshcli is public, so the
-      # default same-repo GITHUB_TOKEN can still read it — only *writing* a
-      # release to a different repo needs a cross-repo PAT, not reading one.
-      - name: Download trqsh agent sidecar
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.26" }
+
+      # Build the bundled agent (hidden `trqsh daemon`) from this repo's source
+      # and drop it in as the Tauri sidecar under the Rust host triple
+      # (e.g. trqsh-x86_64-pc-windows-msvc.exe) — plan/13: no more downloading
+      # frozen CLI release archives. Version-stamped with the desktop version
+      # input so the in-app update check compares like with like.
+      - name: Build trqsh agent sidecar from source
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          triple="$(rustc -vV | sed -n 's/^host: //p')"
-          ext=""
-          [ "${{ matrix.platform }}" = "windows" ] && ext=".exe"
-
-          case "${{ matrix.platform }}" in
-            windows) goos=windows; fmt=zip ;;
-            darwin)  goos=darwin;  fmt=tar.gz ;;
-            linux)   goos=linux;   fmt=tar.gz ;;
-          esac
-          case "$(uname -m)" in
-            x86_64|amd64)  goarch=amd64 ;;
-            arm64|aarch64) goarch=arm64 ;;
-            *) echo "::error::unsupported arch $(uname -m)"; exit 1 ;;
-          esac
-
-          version="$(gh release list --repo uzcreator/trqshcli --json tagName --jq '.[].tagName' | grep -E '^v[0-9]' | head -1 | sed 's/^v//')"
-          archive="trqsh_${version}_${goos}_${goarch}.${fmt}"
-          echo "downloading ${archive} (uzcreator/trqshcli v${version}) for triple ${triple}"
-
-          tmp="$(mktemp -d)"
-          gh release download "v${version}" --repo uzcreator/trqshcli \
-            --pattern "$archive" --pattern checksums.txt --dir "$tmp"
-
-          checksum() { command -v sha256sum >/dev/null 2>&1 && sha256sum "$1" || shasum -a 256 "$1"; }
-          want="$(grep " ${archive}\$" "$tmp/checksums.txt" | awk '{print $1}')"
-          got="$(checksum "$tmp/$archive" | awk '{print $1}')"
-          [ "$want" = "$got" ] || { echo "::error::checksum mismatch for $archive"; exit 1; }
-
-          mkdir -p "$tmp/extracted" desktop/src-tauri/binaries
-          if [ "$fmt" = "zip" ]; then
-            unzip -o "$tmp/$archive" -d "$tmp/extracted"
+          version="${{ steps.ver.outputs.version }}"
+          ldflags="-s -w -X github.com/trqsh-uz/trqsh/internal/agent.Version=${version} -X github.com/trqsh-uz/trqsh/internal/agent.Commit=${GITHUB_SHA::7} -X github.com/trqsh-uz/trqsh/internal/agent.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          mkdir -p desktop/src-tauri/binaries
+          if [ "${{ matrix.platform }}" = "darwin" ]; then
+            # Universal macOS app: Tauri's universal bundler looks for a single
+            # `trqsh-universal-apple-darwin` sidecar (verified in CI run
+            # 48768368373: "resource path binaries/trqsh-universal-apple-darwin
+            # doesn't exist"), so build both archs and lipo them into one.
+            for arch in arm64 amd64; do
+              case "$arch" in
+                arm64) triple=aarch64-apple-darwin ;;
+                amd64) triple=x86_64-apple-darwin ;;
+              esac
+              CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath \
+                -ldflags "$ldflags" \
+                -o "desktop/src-tauri/binaries/trqsh-${triple}" ./cmd/trqsh
+            done
+            lipo -create \
+              desktop/src-tauri/binaries/trqsh-aarch64-apple-darwin \
+              desktop/src-tauri/binaries/trqsh-x86_64-apple-darwin \
+              -output desktop/src-tauri/binaries/trqsh-universal-apple-darwin
           else
-            tar -xzf "$tmp/$archive" -C "$tmp/extracted"
+            triple="$(rustc -vV | sed -n 's/^host: //p')"
+            ext=""
+            [ "${{ matrix.platform }}" = "windows" ] && ext=".exe"
+            CGO_ENABLED=0 go build -trimpath \
+              -ldflags "$ldflags" \
+              -o "desktop/src-tauri/binaries/trqsh-${triple}${ext}" ./cmd/trqsh
           fi
-          mv "$tmp/extracted/trqsh${ext}" "desktop/src-tauri/binaries/trqsh-${triple}${ext}"
           ls -la desktop/src-tauri/binaries
 
       - name: Install frontend deps
         working-directory: desktop
         run: pnpm install --frozen-lockfile
 
+      # Optional macOS signing/notarization: only export the APPLE_* env vars
+      # Tauri reads when the certificate secret is actually set — when unset,
+      # nothing is exported and the build stays an unsigned preview (today).
+      - name: Configure macOS signing (optional)
+        if: matrix.platform == 'darwin' && env.APPLE_SIGNING_ENABLED == 'true'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for kv in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            printf '%s=%s\n' "$kv" "${!kv}" >> "$GITHUB_ENV"
+          done
+          echo "macOS signing secrets configured (values masked by Actions)."
+
       - name: Build Tauri app
+        shell: bash
         working-directory: desktop
-        run: pnpm tauri build
+        run: |
+          if [ "${{ matrix.platform }}" = "darwin" ]; then
+            # Universal binary (Apple Silicon + Intel); asset: *_universal.dmg
+            pnpm tauri build --target universal-apple-darwin
+          else
+            pnpm tauri build
+          fi
+
+      # Optional Authenticode signing (Windows): only when WINDOWS_PFX_BASE64
+      # is set; unset = unsigned preview installers (today).
+      - name: Sign Windows installers (optional)
+        if: matrix.platform == 'windows' && env.WINDOWS_SIGNING_ENABLED == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_PFX_BASE64: ${{ secrets.WINDOWS_PFX_BASE64 }}
+          WINDOWS_PFX_PASSWORD: ${{ secrets.WINDOWS_PFX_PASSWORD }}
+        run: |
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' |
+            Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe not found on this runner" }
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64))
+          try {
+            $files = Get-ChildItem desktop/src-tauri/target/release/bundle -Recurse -File |
+              Where-Object { $_.Name -like '*.exe' -or $_.Name -like '*.msi' }
+            foreach ($f in $files) {
+              & $signtool sign /fd SHA256 /f $pfx /p $env:WINDOWS_PFX_PASSWORD `
+                /tr http://timestamp.digicert.com /td SHA256 $f.FullName
+              if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($f.Name)" }
+            }
+          } finally {
+            Remove-Item $pfx -ErrorAction SilentlyContinue
+          }
 
       # Gather every installer this platform produced into one folder.
+      # (Search all target dirs: universal builds land under
+      # target/universal-apple-darwin/release/bundle instead of target/release.)
       - name: Collect bundles
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p out
-          base=desktop/src-tauri/target/release/bundle
-          find "$base" -type f \( \
+          find desktop/src-tauri/target -type f -path '*/bundle/*' \( \
               -name "*.exe" -o -name "*.msi" -o \
               -name "*.dmg" -o -name "*.app.tar.gz" -o \
               -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" \
@@ -154,28 +242,91 @@ jobs:
           path: out/*
           if-no-files-found: warn
 
-  # Publish all installers to the main uzcreator/trqsh release under a
-  # desktop-v<version> tag (separate from the CLI's v<version> tags). Opt-in via
-  # the workflow_dispatch `publish` input; uses the default same-repo token.
+  # Publish all installers to the main trqsh-tunnel/trqsh release under a
+  # desktop-v<version> tag (separate from the CLI's frozen v<version> tags on
+  # trqshcli). Runs on desktop-v* tag push automatically, or on workflow_dispatch
+  # with publish=true; uses the default same-repo token.
   publish:
     needs: build
-    if: ${{ github.event.inputs.publish == 'true' }}
+    if: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
     runs-on: ubuntu-latest
+    env:
+      APPLE_SIGNING_ENABLED: ${{ secrets.APPLE_CERTIFICATE != '' && 'true' || 'false' }}
+      WINDOWS_SIGNING_ENABLED: ${{ secrets.WINDOWS_PFX_BASE64 != '' && 'true' || 'false' }}
     steps:
       - name: Download all installers
         uses: actions/download-artifact@v4
         with:
           path: dist
 
-      - name: Publish to uzcreator/trqsh (desktop-v<version>)
+      - name: Publish to trqsh-tunnel/trqsh (desktop-v<version>)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          v="${{ github.event.inputs.version }}"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            v="${GITHUB_REF_NAME#desktop-v}"
+          else
+            v="${{ github.event.inputs.version }}"
+          fi
           find dist -type f | sort
-          gh release create "desktop-v$v" --repo uzcreator/trqsh --target "$GITHUB_SHA" \
+          # The website/agent update URLs assume the universal macOS asset name;
+          # fail loudly rather than publishing a release the links can't match.
+          find dist -name "trqsh_${v}_universal.dmg" | grep -q . || {
+            echo "::error::universal macOS asset trqsh_${v}_universal.dmg missing — check the macOS build (--target universal-apple-darwin)"
+            exit 1
+          }
+          # checksums.txt over every published asset (basename, sha256sum format).
+          python3 - <<'PY'
+          import hashlib, pathlib
+          root = pathlib.Path("dist")
+          lines = []
+          for p in sorted(root.rglob("*")):
+              if p.is_file() and p.name != "checksums.txt":
+                  lines.append(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}")
+          (root / "checksums.txt").write_text("\n".join(lines) + "\n")
+          print("checksums.txt:")
+          print("\n".join(lines))
+          PY
+          if [ "$APPLE_SIGNING_ENABLED" = "true" ] || [ "$WINDOWS_SIGNING_ENABLED" = "true" ]; then
+            notes="Desktop installers for Windows, macOS (universal: Apple Silicon + Intel) and Linux. Verify downloads against checksums.txt."
+          else
+            notes="Unsigned preview build. Windows SmartScreen may warn 'unknown publisher' — click More info then Run anyway. macOS: right-click → Open the first time. Verify downloads against checksums.txt."
+          fi
+          gh release create "desktop-v$v" --repo trqsh-tunnel/trqsh --target "$GITHUB_SHA" \
             --title "trqsh desktop v$v" \
-            --notes "Unsigned preview build. Windows SmartScreen may warn 'unknown publisher' — click More info then Run anyway. macOS: right-click → Open the first time." \
+            --notes "$notes" \
             2>/dev/null || true
-          find dist -type f -exec gh release upload "desktop-v$v" {} --repo uzcreator/trqsh --clobber \;
+          find dist -type f -exec gh release upload "desktop-v$v" {} --repo trqsh-tunnel/trqsh --clobber \;
+
+  # Keep the website's direct-download version default in lockstep with the
+  # published desktop release (tag pushes only): bump the three defaults and
+  # commit straight to main as github-actions[bot].
+  sync-site-version:
+    needs: publish
+    if: ${{ github.event_name == 'push' && startsWith(github.ref_name, 'desktop-v') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Bump TRQSH_DESKTOP_VERSION defaults to the tagged version
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#desktop-v}"
+          sed -i -E "s/TRQSH_DESKTOP_VERSION \|\| \"[^\"]+\"/TRQSH_DESKTOP_VERSION || \"$v\"/" web/site/lib/site.ts web/site/next.config.mjs
+          sed -i -E "s/ARG TRQSH_DESKTOP_VERSION=.+/ARG TRQSH_DESKTOP_VERSION=$v/" deploy/docker/Dockerfile.single
+          grep -q "TRQSH_DESKTOP_VERSION || \"$v\"" web/site/lib/site.ts
+          grep -q "TRQSH_DESKTOP_VERSION || \"$v\"" web/site/next.config.mjs
+          grep -q "ARG TRQSH_DESKTOP_VERSION=$v" deploy/docker/Dockerfile.single
+          if git diff --quiet; then
+            echo "site version defaults already at $v — nothing to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add web/site/lib/site.ts web/site/next.config.mjs deploy/docker/Dockerfile.single
+          git commit -m "chore(site): sync desktop version to $v"
+          git push origin HEAD:main

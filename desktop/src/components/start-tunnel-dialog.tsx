@@ -14,6 +14,7 @@ import { InlineAlert } from "./ui/inline-alert";
 
 const PROTOS: { value: TunnelProto; label: string }[] = [
   { value: "http", label: "HTTP" },
+  { value: "https", label: "HTTPS (local TLS)" },
   { value: "tcp", label: "TCP" },
   { value: "udp", label: "UDP" },
   { value: "tls", label: "TLS" },
@@ -34,19 +35,23 @@ export function StartTunnelDialog({
   const [addr, setAddr] = useState("3000");
   const [name, setName] = useState("");
   const [subdomain, setSubdomain] = useState("");
+  const [customDomain, setCustomDomain] = useState("");
+  const [hostHeader, setHostHeader] = useState("");
   const [remotePort, setRemotePort] = useState("");
   const [basicAuth, setBasicAuth] = useState("");
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isHTTP = proto === "http" || proto === "tls";
+  const isHTTP = proto === "http" || proto === "https" || proto === "tls";
 
   const reset = () => {
     setProto("http");
     setAddr("3000");
     setName("");
     setSubdomain("");
+    setCustomDomain("");
+    setHostHeader("");
     setRemotePort("");
     setBasicAuth("");
     setAdvanced(false);
@@ -69,6 +74,8 @@ export function StartTunnelDialog({
       proto,
       addr: addr.trim(),
       subdomain: isHTTP ? subdomain.trim() || undefined : undefined,
+      custom_domain: isHTTP ? customDomain.trim() || undefined : undefined,
+      host_header: isHTTP ? hostHeader.trim() || undefined : undefined,
       basic_auth: isHTTP ? basicAuth.trim() || undefined : undefined,
       remote_port: !isHTTP && remotePort ? Number(remotePort) : undefined,
     };
@@ -144,6 +151,26 @@ export function StartTunnelDialog({
                     placeholder="my-app"
                     value={subdomain}
                     onChange={(e) => setSubdomain(e.target.value)}
+                    className="font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="domain">Custom domain (optional)</Label>
+                  <Input
+                    id="domain"
+                    placeholder="preview.example.com"
+                    value={customDomain}
+                    onChange={(e) => setCustomDomain(e.target.value)}
+                    className="font-mono"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="hostheader">Host header rewrite (optional)</Label>
+                  <Input
+                    id="hostheader"
+                    placeholder="localhost:3000"
+                    value={hostHeader}
+                    onChange={(e) => setHostHeader(e.target.value)}
                     className="font-mono"
                   />
                 </div>

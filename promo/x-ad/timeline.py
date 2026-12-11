@@ -54,7 +54,7 @@ STR_TCP2 = "trqsh tcp 5432"
 STR_QR = "/qr"
 STR_PHONE1 = "/status"
 STR_PHONE2 = "/http 3000"
-STR_INSTALL = "curl -fsSL https://trqsh.uz/install.sh | sh"
+STR_INSTALL = "Download the app — trqsh.uz/download"
 
 TYPING = {
     "local": keystrokes(0.95, len(STR_LOCAL), 9.0, 3),

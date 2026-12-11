@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -12,6 +13,24 @@ import (
 	"github.com/trqsh-uz/trqsh/pkg/proto"
 	"github.com/trqsh-uz/trqsh/pkg/tunnel"
 )
+
+// Client kinds sent in Hello.client_kind (plan/00 §1, plan/13 Phase 3).
+const (
+	ClientKindDesktop = "desktop"
+	ClientKindCLI     = "cli"
+)
+
+// ClientKind resolves this process's client kind: TRQSH_CLIENT_KIND when set
+// (the desktop app sets it to "desktop" when spawning its bundled agent),
+// otherwise "cli" (hand-run daemon/console from a source build). This is a
+// policy signal for the edge, not a security boundary — anyone who can set
+// the env var can claim either kind.
+func ClientKind() string {
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("TRQSH_CLIENT_KIND"))); v != "" {
+		return v
+	}
+	return ClientKindCLI
+}
 
 var errEdgeDraining = errors.New("edge draining")
 
@@ -70,6 +89,7 @@ func (a *Agent) connect(ctx context.Context) error {
 		ApiKey:          apiKey,
 		RegionHint:      cfg.Region,
 		Features:        []string{"quic", "tcp", "udp"},
+		ClientKind:      ClientKind(),
 	}
 	if err := proto.WriteMsg(control, &proto.Envelope{Msg: &proto.Envelope_Hello{Hello: hello}}); err != nil {
 		_ = sess.CloseWithError(0, "hello failed")

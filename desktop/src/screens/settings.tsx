@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Check, DownloadCloud, LogOut } from "lucide-react";
-import { agent, host, type AppSettings, type HostInfo, type UpdateInfo } from "@/lib/agent";
+import { Check, DownloadCloud, LogOut, QrCode } from "lucide-react";
+import { agent, host, type AppSettings, type HostInfo, type RemoteStart, type UpdateInfo } from "@/lib/agent";
 import { applyTheme, type Theme } from "@/lib/theme";
 import { friendlyError } from "@/lib/errors";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { InlineAlert } from "@/components/ui/inline-alert";
+import { RemotePairingDialog } from "@/components/remote-pairing-dialog";
 
 function Row({
   title,
@@ -34,7 +35,15 @@ function Row({
   );
 }
 
-export function Settings({ onDisconnect }: { onDisconnect: () => void }) {
+export function Settings({
+  onDisconnect,
+  pairing,
+  onPairingChange,
+}: {
+  onDisconnect: () => void;
+  pairing: RemoteStart | null;
+  onPairingChange: (p: RemoteStart | null) => void;
+}) {
   const toast = useToast();
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [saving, setSaving] = useState(false);
@@ -42,6 +51,7 @@ export function Settings({ onDisconnect }: { onDisconnect: () => void }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
+  const [pairingOpen, setPairingOpen] = useState(false);
   const [confirmOff, setConfirmOff] = useState(false);
   const [env, setEnv] = useState<HostInfo | null>(null);
 
@@ -179,6 +189,34 @@ export function Settings({ onDisconnect }: { onDisconnect: () => void }) {
           </Row>
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Remote pairing</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Row
+            title="Pair a phone"
+            hint={
+              pairing
+                ? `Paired — code ${pairing.code}. Your phone can view tunnels and run basic commands.`
+                : "Scan a QR code with your phone to monitor and control tunnels remotely."
+            }
+          >
+            <Button variant="secondary" size="sm" onClick={() => setPairingOpen(true)}>
+              <QrCode className="size-3.5" />
+              {pairing ? "Show pairing code" : "Pair phone"}
+            </Button>
+          </Row>
+        </CardContent>
+      </Card>
+
+      <RemotePairingDialog
+        open={pairingOpen}
+        onClose={() => setPairingOpen(false)}
+        pairing={pairing}
+        onPairingChange={onPairingChange}
+      />
 
       <Card>
         <CardHeader className="flex-row items-center justify-between">

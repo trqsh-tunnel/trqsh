@@ -34,8 +34,7 @@ export default async function TunnelsPage() {
           className="rise"
           icon={Network}
           title="No active tunnels"
-          description="Start one from your terminal. It appears here the moment the agent connects."
-          command="trqsh http 3000"
+          description="Start one from the desktop app. It appears here the moment the agent connects."
         />
       ) : (
         <Card className="rise overflow-hidden">
