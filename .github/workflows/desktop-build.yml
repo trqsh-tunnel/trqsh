@@ -133,7 +133,10 @@ jobs:
           ldflags="-s -w -X github.com/trqsh-uz/trqsh/internal/agent.Version=${version} -X github.com/trqsh-uz/trqsh/internal/agent.Commit=${GITHUB_SHA::7} -X github.com/trqsh-uz/trqsh/internal/agent.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           mkdir -p desktop/src-tauri/binaries
           if [ "${{ matrix.platform }}" = "darwin" ]; then
-            # Universal macOS app: Tauri needs the sidecar for BOTH targets.
+            # Universal macOS app: Tauri's universal bundler looks for a single
+            # `trqsh-universal-apple-darwin` sidecar (verified in CI run
+            # 48768368373: "resource path binaries/trqsh-universal-apple-darwin
+            # doesn't exist"), so build both archs and lipo them into one.
             for arch in arm64 amd64; do
               case "$arch" in
                 arm64) triple=aarch64-apple-darwin ;;
@@ -143,6 +146,10 @@ jobs:
                 -ldflags "$ldflags" \
                 -o "desktop/src-tauri/binaries/trqsh-${triple}" ./cmd/trqsh
             done
+            lipo -create \
+              desktop/src-tauri/binaries/trqsh-aarch64-apple-darwin \
+              desktop/src-tauri/binaries/trqsh-x86_64-apple-darwin \
+              -output desktop/src-tauri/binaries/trqsh-universal-apple-darwin
           else
             triple="$(rustc -vV | sed -n 's/^host: //p')"
             ext=""
