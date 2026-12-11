@@ -1,0 +1,137 @@
+---
+title: Local Loopback REST API
+description: Automate the trqsh agent programmatically using the embedded 127.0.0.1:4040 REST API.
+---
+
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+Whenever the **trqsh** agent is running, it exposes an authenticated loopback REST API on `http://127.0.0.1:4040`.
+
+This API is designed for developer automation, CI test runners, IDE extensions, and the official desktop GUI to inspect and control tunnels programmatically.
+
+---
+
+## Authentication
+
+By default, the loopback API listens exclusively on `127.0.0.1` and requires a local bearer token found in your runtime state or configuration:
+
+```text
+Authorization: Bearer <local_control_token>
+```
+
+<Aside type="note">
+The local control token is generated randomly on each daemon startup and is stored in `~/.trqsh/runtime.json`.
+</Aside>
+
+---
+
+## Endpoints Summary
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/v1/status` | Returns daemon uptime, active transport, and version. |
+| `GET` | `/v1/tunnels` | Lists all active tunnels and public endpoints. |
+| `POST` | `/v1/tunnels` | Spawns a new tunnel dynamically. |
+| `DELETE` | `/v1/tunnels/{id}` | Terminates a specific tunnel session. |
+| `GET` | `/v1/requests` | Returns captured HTTP traffic metadata. |
+| `GET` | `/v1/requests/{id}` | Fetches complete request/response headers & payload. |
+| `POST` | `/v1/requests/{id}/replay` | Re-emits a captured request to the local target. |
+| `GET` | `/v1/events` | Server-Sent Events (SSE) stream of real-time events. |
+
+---
+
+## Examples
+
+### 1. List Active Tunnels
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -s http://127.0.0.1:4040/v1/tunnels \
+      -H "Authorization: Bearer $TRQSH_LOCAL_TOKEN"
+    ```
+  </TabItem>
+
+  <TabItem label="PowerShell">
+    ```powershell
+    $headers = @{ Authorization = "Bearer $env:TRQSH_LOCAL_TOKEN" }
+    Invoke-RestMethod -Uri "http://127.0.0.1:4040/v1/tunnels" -Headers $headers
+    ```
+  </TabItem>
+
+  <TabItem label="Python">
+    ```python
+    import os, requests
+
+    token = os.getenv("TRQSH_LOCAL_TOKEN")
+    resp = requests.get(
+        "http://127.0.0.1:4040/v1/tunnels",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    print(resp.json())
+    ```
+  </TabItem>
+</Tabs>
+
+**Response Body:**
+```json
+{
+  "tunnels": [
+    {
+      "id": "tun_9f81a7",
+      "name": "web",
+      "protocol": "http",
+      "public_url": "https://test-api.trqsh.uz",
+      "local_addr": "127.0.0.1:3000",
+      "status": "online",
+      "created_at": "2026-11-01T12:00:00Z"
+    }
+  ]
+}
+```
+
+---
+
+### 2. Dynamically Create a Tunnel
+
+<Tabs>
+  <TabItem label="cURL">
+    ```bash
+    curl -X POST http://127.0.0.1:4040/v1/tunnels \
+      -H "Authorization: Bearer $TRQSH_LOCAL_TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "proto": "http",
+        "addr": "3000",
+        "subdomain": "automated-ci-test"
+      }'
+    ```
+  </TabItem>
+
+  <TabItem label="PowerShell">
+    ```powershell
+    $body = @{
+      proto = "http"
+      addr = "3000"
+      subdomain = "automated-ci-test"
+    } | ConvertTo-Json
+
+    Invoke-RestMethod -Method Post `
+      -Uri "http://127.0.0.1:4040/v1/tunnels" `
+      -Headers @{ Authorization = "Bearer $env:TRQSH_LOCAL_TOKEN" } `
+      -ContentType "application/json" `
+      -Body $body
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+### 3. Replay a Captured Request
+
+Trigger an identical re-emission of an external webhook payload against your local service:
+
+```bash
+curl -X POST http://127.0.0.1:4040/v1/requests/req_4a8bc2/replay \
+  -H "Authorization: Bearer $TRQSH_LOCAL_TOKEN"
+```

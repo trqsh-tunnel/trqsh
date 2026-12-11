@@ -46,9 +46,12 @@ jobs:
   frontends:
     name: Frontend builds
     runs-on: ubuntu-latest
+    env:
+      TRQSH_BUILD_CPUS: "2"
+      RAYON_NUM_THREADS: "2"
     strategy:
       matrix:
-        app: [web/dashboard, web/site, desktop]
+        app: [web/dashboard, web/site, docs/portal, desktop]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

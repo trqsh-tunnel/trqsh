@@ -1,0 +1,47 @@
+---
+title: HTTP & WebSocket Tunnels
+description: Expose web applications, REST APIs, and WebSockets with TLS termination and security controls.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+HTTP is the most common protocol for developer tunnels. When you start an HTTP tunnel, **trqsh** provides both `http://` and `https://` edge endpoints, automatically handling TLS encryption.
+
+---
+
+## Starting an HTTP Tunnel
+
+In the desktop app, choose **New tunnel**, protocol **HTTP**, and your local address (pick a detected port or enter `3000`). The tunnel card shows the assigned public URL. Tunnel definitions saved in `~/.trqsh/trqsh.yml` (the former CLI config) are still honoured by the bundled agent.
+
+---
+
+## WebSocket & Server-Sent Events (SSE) Support
+
+**trqsh** natively supports full-duplex persistent connections:
+- **WebSockets (`ws://` and `wss://`)**: Automatically negotiates the `Upgrade: websocket` header, maintaining bidirectional framing without connection drops.
+- **Server-Sent Events (`text/event-stream`)**: Streams chunked responses immediately without buffering.
+- **HTTP/2 Streaming**: Multiplexes bidirectional streams over the QUIC transport.
+
+---
+
+## Security & Access Controls
+
+### 1. HTTP Basic Authentication
+Protect staging environments or internal preview URLs with basic auth credentials — in the **New tunnel** dialog's advanced options, set **Basic auth** to `admin:superSecret123`.
+
+Any public visitor must supply these credentials in the browser prompt or via `Authorization: Basic ...` header. Unauthenticated requests are rejected at the edge with `401 Unauthorized`.
+
+### 2. Host Header Rewriting
+Some frameworks (e.g., Next.js, Django, Rails) strictly validate the incoming HTTP `Host` header to prevent host-header injection attacks.
+
+If your local server rejects requests with `Invalid Host Header`, set **Host header rewrite** to `localhost:3000` in the tunnel's advanced options.
+
+The agent will rewrite the incoming `Host: your-tunnel.trqsh.uz` to `Host: localhost:3000` before forwarding the packet to your local port.
+
+---
+
+## Upstream HTTPS Services
+
+If your local application already runs an internal self-signed TLS certificate (e.g., `https://localhost:8443`), choose protocol **HTTPS (local TLS)** in the **New tunnel** dialog and point it at port `8443`.
+
+The agent communicates with your local service over TLS while the edge provides a valid public TLS certificate to the outside world.

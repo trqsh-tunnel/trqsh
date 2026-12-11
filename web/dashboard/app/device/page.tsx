@@ -25,7 +25,7 @@ export default async function DevicePage({
   const oauth = (provider: string) => `${dashboardPath(`/login/oauth/${provider}`)}?next=${encodeURIComponent(next)}`;
 
   return (
-    <main className="relative flex min-h-dvh items-center justify-center bg-page px-4 py-10">
+    <main className="connection-page relative flex min-h-dvh items-center justify-center bg-page px-4 py-10">
       <div className="absolute right-4 top-4">
         <ThemeToggle />
       </div>
@@ -49,7 +49,7 @@ export default async function DevicePage({
         </div>
 
         <div
-          className="rise-sm rounded-xl border border-border bg-surface p-6"
+          className="connection-card rise-sm rounded-xl border border-border bg-surface p-6"
           style={{ "--i": 4 } as React.CSSProperties}
         >
           {signedIn ? (

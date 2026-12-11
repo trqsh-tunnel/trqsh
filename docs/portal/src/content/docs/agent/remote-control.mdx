@@ -1,0 +1,57 @@
+---
+title: QR Remote Pairing
+description: Securely pair a mobile phone or secondary device to monitor and control tunnels remotely.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Need to test mobile layouts, camera APIs, or location services on your physical phone without tethering cables? **trqsh** provides built-in **QR Remote Pairing**.
+
+<Aside type="note">
+In the desktop app, pairing lives under **Settings → Remote pairing → Pair a phone**: it shows a QR code for your phone to scan, publishes live tunnel state to the viewer, and executes the allowlisted commands below. (Legacy console builds used `/pair` in the terminal; the bundled agent's loopback API still exposes `POST /remote/start|stop|publish` for source builds.)
+</Aside>
+
+---
+
+## How It Works
+
+With QR Remote Pairing, the agent generates an ephemeral, end-to-end authenticated web session. Scanning the terminal's QR code with your mobile camera opens a lightweight web interface directly connected to your local agent.
+
+```
++------------------+         Encrypted P2P Token        +-------------------+
+| Developer Laptop | <================================> | Mobile Smartphone |
+| (trqsh Console)  |          (Port 4040/WebRTC)        | (Browser Controller)
++------------------+                                    +-------------------+
+```
+
+---
+
+## Pairing Sequence
+
+<Steps>
+
+1. **Generate the Pairing QR**:<br />
+   In the desktop app, open **Settings → Remote pairing → Pair a phone**. (Legacy console builds: type `/pair` in the terminal.)
+
+2. **Scan with Your Device**:<br />
+   The terminal renders an ASCII QR code and prints a secure pairing link. Scan the code using your smartphone camera.
+
+3. **Authenticate**:<br />
+   Your phone browser loads an authenticated control surface allowing you to:
+   - View real-time tunnel status and public URLs.
+   - Click to open the public tunnel directly in your mobile browser.
+   - Inspect incoming requests as you interact with your mobile app.
+   - Stop or restart tunnels remotely.
+
+4. **Revoke Access**:<br />
+   To invalidate the mobile session immediately, choose **Stop pairing** in the pairing dialog (legacy console: `/unpair`).
+
+</Steps>
+
+---
+
+## Security Model
+
+- **Ephemeral Lifespan**: Pairing sessions automatically expire after 15 minutes of inactivity.
+- **Local Network or WebRTC**: Pairing tokens are cryptographically hashed and never shared with other users.
+- **No Credentials Transferred**: Your cloud API keys are never exposed to the paired mobile client.

@@ -22,7 +22,7 @@ export default async function TeamPage() {
         description="Members and roles for your organization."
         action={
           isTeam ? (
-            <Button disabled title="Invites arrive with the team endpoints">
+            <Button disabled title="Team invitations are not available yet">
               <UserPlus className="h-4 w-4" aria-hidden="true" /> Invite
             </Button>
           ) : undefined
@@ -79,8 +79,7 @@ export default async function TeamPage() {
       </Card>
 
       <p className="mt-4 max-w-2xl text-xs leading-relaxed text-muted">
-        Member management (invites, roles, SSO) is exposed once the control API adds team endpoints; the
-        data model already supports org members and roles.
+        Invitations, role changes, and SSO setup aren’t available here yet. Contact support if you need help setting up a team workspace.
       </p>
     </div>
   );

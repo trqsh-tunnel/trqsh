@@ -13,55 +13,44 @@ The public face of trqsh: landing, pricing, download, and the full documentation
 
 Part of the [trqsh monorepo](../../README.md) — the backend it links to lives in
 [`cmd/`](../../cmd) / [`internal/`](../../internal). Marketing and documentation
-share a monochrome design system in `app/globals.css`.
+share the concept design system in `app/globals.css`.
 
-Public pages use open columns, compact command strips, and horizontal dividers.
-Avoid wrapping entire sections in rounded panels or nesting content cards;
-reserve filled surfaces for interactive controls, code, and product previews.
+The website uses cream dotted paper, navy outlines, yellow accents and the trqsh
+mascot. The original concept's Shantell Sans, Newsreader and Martian Mono fonts
+are bundled locally with their licenses in `public/fonts`.
 
 [Quick start](#quick-start) · [Design](#design-and-navigation) · [Generated content](#generated-content) · [Documentation](#documentation-editing) · [Configuration](#configuration) · [Deployment](#deployment)
 
 | Package | Stack | Development URL |
 | --- | --- | --- |
-| `trqsh-site` · private | Next.js 15 · React 19 · TypeScript · Tailwind | `http://localhost:3002` |
+| `trqsh-site` · private | Next.js 15 · React 19 · TypeScript · Tailwind | `http://localhost:2001` |
 
 ## Design and navigation
 
-The site has white and black themes, a static wordmark, and neutral borders.
-The header's theme button is available on desktop and mobile. Explicit choices
-persist in local storage; otherwise the site follows the system color scheme.
-A small head script applies the theme before paint, and other open tabs sync
-when the saved preference changes. Primary actions adapt to each palette, while
-terminal examples and promotional panels retain a readable dark palette.
-The landing page opens with an interactive SVG connection example. A labeled
-request travels from a browser, webhook sender, or API client through a public
-URL to localhost. The local app processes it and sends a labeled response back.
-Flowing routes, packet trails, relay activity, and progress indicators share this
-sequence. Example selectors and a pause button support keyboard and touch use.
-Phones get a vertical composition with larger labels; wider screens use a
-horizontal layout. Both render with the page and follow the active theme without
-WebGL. Motion is capped at 60 fps (30 on phones), pauses offscreen or in a hidden
-tab, and becomes a still illustration when reduced motion is enabled.
-The interactive HTTP/TCP/UDP command example has a moving protocol selector,
-typed commands, and an animated connection diagram. Sample output is labeled.
-Headlines enter word by word, content reveals once on scroll, and cards and
-buttons have hover feedback. The sticky navigation includes reading progress.
-All motion respects the visitor's reduced-motion preference, and content stays
-readable without JavaScript. Pricing and download share the same interactions.
-Mobile menus support Escape and close after navigation; all pages have a skip link.
+Home, pricing, downloads, policies, the changelog and local documentation share
+the concept design. The hero mascot's speech bubble handwrites “Hi, I am trqsh”,
+holds the completed message for 12 seconds, erases it, then writes the public URL
+and holds it for another 12 seconds. The sequence repeats, pauses offscreen or
+in a hidden tab, and becomes a still illustration for reduced-motion visitors.
+
+The header provides responsive navigation and a skip link. Commands have working
+copy controls. The docs guide finder supports keyboard navigation, Escape, and
+an empty state; the Quickstart keeps the concept's four-step layout. The signed-in
+dashboard and its login, device approval and remote screens share the same visual
+language while retaining their existing session and action handling.
 
 Pricing amounts and limits come from the generated catalog, including annual
-billing. Paid plans open the existing Telegram upgrade flow. Downloads allow
-explicit platform and architecture selection, falling back to a matching CLI
-archive when a desktop build is unavailable. CLI and desktop versions are shown
-separately. The docs sidebar filters guides locally with an empty state.
+billing. Paid plans open the existing Telegram upgrade flow. Downloads offer the current
+desktop installers for Windows, macOS and Linux, with platform selection and
+explicit notes where native ARM64 installers are unavailable. The docs guide
+search filters locally and provides a clear empty state.
 
 The `/changelog` timeline includes all published CLI and desktop release records,
 product filters, full-text search, stable version permalinks, and expandable
 original notes. Editorial summaries link back to their sources; desktop builds
 whose original notes say “preview” remain labeled as previews even when GitHub's
 prerelease flag is false. All releases render on the server and remain readable
-without JavaScript. The orbit graphic and entry animations respect reduced motion.
+without JavaScript. Entry animations respect reduced motion.
 
 `/privacy`, `/terms`, `/cookies`, and `/acceptable-use` share a policy layout with
 section navigation, concise summaries, and the confirmed contact `hello@trqsh.uz`.
@@ -79,19 +68,24 @@ Run from the repository root, with Node.js and pnpm installed:
 ```bash
 cd web/site
 pnpm install --frozen-lockfile
-pnpm dev        # http://localhost:3002
+pnpm dev        # website and dashboard on http://localhost:2001
 pnpm build      # production build
 pnpm typecheck
 ```
 
-Runs on **:3002** so it can coexist with the dashboard (:3000) locally.
+`pnpm dev` starts both Next.js apps behind one loopback listener on **:2001**.
+Open `http://localhost:2001/dashboard/login` for sign-in. The app runtimes use
+private named pipes (Unix sockets on other platforms), so no additional TCP
+ports, Docker containers or backend services are started. `pnpm dev:site` starts
+just the public site. Production builds continue to deploy the two apps separately.
 
 | Command | Result |
 | --- | --- |
-| `pnpm dev` | Development server on port 3002. |
+| `pnpm dev` | Website and dashboard preview on port 2001. |
+| `pnpm dev:site` | Public website only, on port 2001. |
 | `pnpm typecheck` | TypeScript validation. |
 | `pnpm build` | Production build using checked-in content snapshots. |
-| `pnpm start` | Serve the production build on port 3002. |
+| `pnpm start` | Serve the production website build on port 2001. |
 | `pnpm gen:plans` | Refresh the public plan catalog from the configured API. |
 | `pnpm gen:openapi` | Refresh the embedded OpenAPI contract. |
 

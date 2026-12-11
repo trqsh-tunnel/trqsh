@@ -1,0 +1,38 @@
+---
+title: Interactive Console (Legacy)
+description: The retired CLI console, and where each of its actions lives in the desktop app now.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="caution">
+The interactive terminal console is **retired with the standalone CLI** (desktop-only distribution, plan/13). New agent builds print a migration message instead of opening it. Existing CLI installs keep their console until they retire. Contributors building from source can reopen it with `TRQSH_ENABLE_TUI=1`. Everything the console did is in the desktop app — the mapping is below.
+</Aside>
+
+## Console actions → desktop app
+
+| Legacy console | Desktop app equivalent |
+| :--- | :--- |
+| `/login` | Sign in on the login screen (browser GitHub/Google, or **Use an API key instead**). Existing `~/.trqsh` sessions carry over. |
+| `/logout` | **Settings → Disconnect** (confirms, then clears the session). |
+| `/whoami` | **Account** screen (identity, plan, usage). |
+| `/http <port>` | **New tunnel** dialog → HTTP, pick a detected port or enter one. Subdomain/domain/auth are dialog fields. |
+| `/tcp <port>`, `/udp <port>` | **New tunnel** dialog → TCP/UDP. |
+| `/ports` | Ports are auto-detected in the **New tunnel** dialog. |
+| `/ls` | **Tunnels** screen (live list with public URLs). |
+| `/stop <id>`, `/stop all` | Stop button on the tunnel card (or stop all from the Tunnels screen). |
+| `/pin traffic`, `/inspect`, `/replay` | **Inspector** screen (live feed, request detail, replay). |
+| `/quit` | Close the window — trqsh parks in the system tray, tunnels keep running. |
+| `/down` | Tray menu **Quit** (or in-app Quit): stops tunnels and the agent. |
+| `/config`, `/update`, `/uninstall` | **Settings** screen (config), launch update check + banner (updates), OS uninstall, then delete `~/.trqsh` to purge local data. |
+
+## Legacy slash commands (existing installs & local builds)
+
+For reference, the console in older CLI builds accepted these commands (typed inside the console, starting with `/`):
+
+- **Tunnels:** `/http`, `/tcp`, `/udp`, `/ls`, `/stop`, `/ports`
+- **Account:** `/login`, `/logout`, `/whoami`, `/config`
+- **Traffic:** `/pin traffic`, `/unpin`, `/clear`, `/inspect`, `/replay`
+- **Lifecycle:** `/quit` (tunnels keep running), `/down` (stop everything), `/uninstall`
+
+The keyboard-driven workflow (Tab completion, history, `Ctrl+C` twice for `/down`) applied only to that terminal UI; the desktop app has its own shortcuts (`Ctrl/Cmd+K` palette, `Ctrl/Cmd+N` new tunnel, `Ctrl+\`` embedded terminal).

@@ -1,0 +1,74 @@
+---
+title: 5-Minute Quickstart
+description: Expose your first local application to the public internet in under 5 minutes — from the desktop app.
+---
+
+import { Steps, Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+This guide walks you through starting a local web application, exposing it with the **trqsh desktop app**, and observing live traffic.
+
+---
+
+## Prerequisites
+
+- An active internet connection.
+- The trqsh desktop app installed ([Installation Guide](/getting-started/installation/)) — no terminal command needed.
+- A local web service running on your machine (e.g., port 3000).
+
+---
+
+## Hands-On Walkthrough
+
+<Steps>
+
+1. **Start a Local Server**<br />
+   Run any development web server on port 3000. If you don't have one running, spin up a quick Python or Node.js test server:
+
+   <Tabs>
+     <TabItem label="Python">
+       ```bash
+       python -m http.server 3000 --bind 127.0.0.1
+       ```
+     </TabItem>
+     <TabItem label="Node.js">
+       ```bash
+       npx serve -l 3000
+       ```
+     </TabItem>
+   </Tabs>
+
+   Verify that `http://localhost:3000` is accessible in your local browser.
+
+2. **Open the trqsh Desktop App and Sign In**<br />
+   Launch trqsh from your applications menu or system tray. On first run, sign in with GitHub or Google inside the app (or choose **Use an API key instead**). Your session persists locally in `~/.trqsh` — legacy CLI users stay signed in automatically.
+
+3. **Expose Port 3000**<br />
+   Choose **New tunnel**, pick your service from the detected listening ports (or enter `3000`), and start it. The tunnel card shows your public HTTPS endpoint:
+
+   ```text
+   Tunnel status: ONLINE
+   Forwarding:    https://dev-rapid-otter.trqsh.uz -> http://127.0.0.1:3000
+   Transport:     QUIC (UDP 4443) · Latency: 14ms
+   ```
+
+4. **Test Your Public URL**<br />
+   Copy the `https://*.trqsh.uz` link from the tunnel card and open it in your browser or a smartphone connected to mobile data (off your local Wi-Fi). Your local files or app will render immediately!
+
+5. **Inspect Live HTTP Requests**<br />
+   Open the app's **Inspector** screen: every incoming request (method, path, status, latency) appears in real time, with headers/bodies and one-click replay for debugging.
+
+</Steps>
+
+<Aside type="tip">
+The local target is plain HTTP even though visitors use HTTPS — no certificate is required on your local development server.
+</Aside>
+
+---
+
+## Stopping Your Tunnel
+
+When your development session is complete:
+
+- Stop one tunnel from its card on the **Tunnels** screen.
+- Close the window to park trqsh in the system tray — tunnels keep running in the background.
+- Choose **Quit** (tray menu or in-app) to stop the agent and all tunnels.

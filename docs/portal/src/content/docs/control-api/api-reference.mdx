@@ -1,0 +1,75 @@
+---
+title: Interactive API Explorer
+description: Complete OpenAPI 3.0 specification and interactive testing console for the trqsh Control API.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+The **trqsh Control API** provides complete programmatic control over user accounts, API keys, reserved subdomains, and custom domain DNS verification.
+
+Base URL for cloud requests:
+```text
+https://api.trqsh.uz/v1
+```
+
+---
+
+## Interactive API Console
+
+Use the embedded interactive console below to browse request parameters, inspect JSON schemas, and test live endpoints directly with your API key:
+
+<div style="margin: 2rem 0; border: 1px solid var(--sl-color-gray-5); border-radius: 0.75rem; overflow: hidden; background: #0b0f17;">
+  <div style="padding: 0.75rem 1rem; background: var(--sl-color-gray-6); border-bottom: 1px solid var(--sl-color-gray-5); display: flex; justify-content: space-between; align-items: center;">
+    <span style="font-weight: 600; font-size: 0.9rem;">Control API Contract (v1.0.0 OpenAPI)</span>
+    <a href="/openapi.yaml" download="trqsh-openapi.yaml" style="font-size: 0.8rem; color: #38bdf8; text-decoration: underline;">Download openapi.yaml</a>
+  </div>
+  <iframe
+    src="https://api.scalar.com/swagger-editor?url=https://raw.githubusercontent.com/trqsh-tunnel/trqsh/main/docs/openapi.yaml"
+    style="width: 100%; height: 750px; border: none;"
+    title="Scalar OpenAPI Explorer"
+    loading="lazy"
+  ></iframe>
+</div>
+
+---
+
+## Primary Endpoints Reference
+
+### 1. Account & Identity
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/v1/account` | Retrieves current account profile, email, organization, and tier. |
+| `GET` | `/v1/account/usage` | Returns current active tunnels count, bandwidth consumed, and quota limits. |
+
+### 2. Device Authorization (OAuth Flow)
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `POST` | `/v1/auth/device/code` | Requests a new device code and verification URL. |
+| `POST` | `/v1/auth/device/token` | Polls for authorization completion by the user in browser. |
+
+### 3. API Keys Management
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/v1/keys` | Lists all active API keys associated with the account. |
+| `POST` | `/v1/keys` | Generates a new API key with a name and optional expiration. |
+| `DELETE` | `/v1/keys/{key_id}` | Immediately revokes an API key. |
+
+### 4. Reserved Subdomains
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/v1/subdomains` | Lists all subdomains currently reserved by the account. |
+| `POST` | `/v1/subdomains` | Reserves a permanent subdomain prefix on `*.trqsh.uz`. |
+| `DELETE` | `/v1/subdomains/{name}` | Releases a reserved subdomain back to the public pool. |
+
+### 5. Custom Domains
+
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `GET` | `/v1/domains` | Lists configured custom domains and their verification status. |
+| `POST` | `/v1/domains` | Adds a custom domain and generates required DNS verification tokens. |
+| `POST` | `/v1/domains/{domain}/verify` | Triggers a live DNS check to verify ownership and issue certificates. |
+| `DELETE` | `/v1/domains/{domain}` | Removes a custom domain and invalidates TLS certificates. |

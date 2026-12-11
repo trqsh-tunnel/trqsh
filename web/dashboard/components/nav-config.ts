@@ -62,4 +62,4 @@ export function currentItem(pathname: string): NavItem | undefined {
   return navItems.find((item) => isActive(item.href, pathname));
 }
 
-export const DOCS_URL = "https://trqsh.uz/docs";
+export const DOCS_URL = `${process.env.NEXT_PUBLIC_TRQSH_SITE_URL || "https://trqsh.uz"}/docs`;

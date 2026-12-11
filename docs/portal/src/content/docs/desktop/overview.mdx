@@ -1,0 +1,30 @@
+---
+title: Tauri Desktop Client
+description: A lightweight native desktop application for visual tunnel management and system tray monitoring.
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+For developers who prefer a visual workspace rather than a command-line interface, **trqsh Desktop** (`desktop/`) provides a fast, lightweight native client built with **Tauri** and **React**.
+
+---
+
+## Desktop Features
+
+- **System Tray Resident**: Runs unobtrusively in your macOS menu bar or Windows taskbar tray. Click the icon to view status, active URLs, and start or stop tunnels with a single toggle.
+- **Embedded Visual Inspector**: View live HTTP requests, filter by status code, inspect headers, and trigger one-click replays directly inside a native window.
+- **Visual Port Scanner**: Automatically detects which services are currently listening on your local machine (e.g. Next.js on `3000`, Vite on `5173`, Docker on `8080`) and lets you expose them with one click.
+- **Instant QR Code Display**: Generates pairing QR codes right in the app window for mobile smartphone testing.
+- **Zero-Bloat Performance**: Because it is built on Tauri and native platform WebViews (rather than heavy Chromium/Electron bundles), the desktop client uses under 40 MB of RAM.
+
+---
+
+## Installation & Launch
+
+Precompiled desktop installer packages are available from [trqsh.uz/download](https://trqsh.uz/download) and the GitHub releases page (`desktop-v*` tags):
+
+- **Windows x64**: `trqsh_<version>_x64-setup.exe` (NSIS installer) or the `.msi`
+- **macOS (Apple Silicon + Intel)**: `trqsh_<version>_universal.dmg` (universal binary)
+- **Linux x64**: `trqsh_<version>_amd64.AppImage`, `.deb` or `.rpm`
+
+Once launched, the desktop app automatically connects to the local daemon or spawns one in the background.

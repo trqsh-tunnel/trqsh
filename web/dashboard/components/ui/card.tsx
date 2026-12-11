@@ -14,7 +14,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-border bg-surface",
+        "app-card rounded-xl border border-border bg-surface",
         spotlight && "spotlight card-hover",
         className,
       )}

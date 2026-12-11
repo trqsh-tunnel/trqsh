@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3002",
+    "dev": "node scripts/dev-web.mjs",
+    "dev:site": "next dev -p 2001",
     "build": "next build",
-    "start": "next start -p 3002",
+    "start": "next start -p 2001",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.cjs",
     "check:seo": "node scripts/check-seo.mjs",

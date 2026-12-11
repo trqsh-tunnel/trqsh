@@ -1,0 +1,55 @@
+---
+title: Custom Domains & DNS
+description: Connect and secure your own company domain with automatic TLS certificate provisioning.
+---
+
+import { Steps, Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+With **Custom Domains**, you can bind your company's official domain name (e.g., `preview.example.com` or `dev.internal.net`) directly to a local workstation tunnel, backed by valid TLS certificates.
+
+---
+
+## Prerequisites
+
+- An active **trqsh Pro** or **Team** subscription.
+- Administrative access to your domain's DNS provider (Cloudflare, AWS Route 53, GoDaddy, Namecheap, etc.).
+
+---
+
+## Step-by-Step Setup
+
+<Steps>
+
+1. **Add Domain in the Domains Screen**<br />
+   Register the domain with the control plane from the desktop app's **Domains** screen (or the web dashboard):
+   The control API returns two required DNS records: a `CNAME` for traffic routing and a `TXT` record for domain ownership verification.
+
+2. **Configure DNS Records**<br />
+   Navigate to your DNS provider and add the following two records:
+
+   | Record Type | Host / Name | Target / Value | TTL |
+   | :--- | :--- | :--- | :--- |
+   | **CNAME** | `preview` | `cname.trqsh.uz` | Auto / 300s |
+   | **TXT** | `_trqsh-challenge.preview` | `trqsh-verify=9a8bc430e1f7` | Auto / 300s |
+
+   <Aside type="tip">
+   If using Cloudflare DNS, ensure the proxy status is set to **DNS Only** (grey cloud) during initial verification.
+   </Aside>
+
+3. **Verify Domain Ownership**<br />
+   In the desktop app's **Domains** screen, choose **Verify** for `preview.example.com` and wait for DNS propagation. The domain then shows as verified (`[OK] Domain 'preview.example.com' verified successfully`).
+
+4. **Launch Tunnel with Custom Domain**<br />
+   In the **New tunnel** dialog's advanced options, set **Custom domain** to `preview.example.com`.
+
+5. **Automatic TLS Provisioning**<br />
+   On first connection, the trqsh edge server automatically requests and provisions a trusted TLS certificate from Let's Encrypt via ACME challenge. Your custom domain is now live with HTTPS!
+
+</Steps>
+
+---
+
+## Troubleshooting DNS Verification
+
+- **Propagation Delay**: DNS changes can take from 2 to 60 minutes to propagate globally depending on your registrar's TTL.
+- **Apex Domains**: If configuring root/apex domains (e.g. `example.com` without `preview.`), check if your DNS provider supports **CNAME Flattening** or **ALIAS/ANAME** records.

@@ -1,22 +1,17 @@
 import type { MetadataRoute } from "next";
 import { changelogCheckedOn } from "@/lib/changelog";
-import { docsNav } from "@/lib/docs-nav";
 import { policyLinks, policyUpdatedOn } from "@/lib/policy-meta";
 import { absoluteUrl } from "@/lib/seo";
+import { docsNav } from "@/lib/docs-nav";
 
 export const dynamic = "force-static";
 
-// Every public, indexable page, as its canonical URL. Left out on purpose:
-// /upgrade (noindex) and the installer and OpenAPI downloads (not pages).
-//
-// `lastModified` is set only where the page shows its own date. A build-time
-// stamp on every URL would say nothing about the content and teach crawlers to
-// ignore the field.
+// Every public, indexable page on the apex/www origin, as its canonical URL.
+// Include the local guides so the website works as one self-contained app.
 const pages: { path: string; lastModified?: string }[] = [
   { path: "/" },
   { path: "/docs" },
-  // Guides and references, straight from the docs navigation.
-  ...docsNav.flatMap((group) => group.items).map((item) => ({ path: `/docs/${item.slug}` })),
+  ...docsNav.flatMap(group => group.items.map(item => ({ path: `/docs/${item.slug}` }))),
   { path: "/download" },
   { path: "/pricing" },
   { path: "/changelog", lastModified: changelogCheckedOn },

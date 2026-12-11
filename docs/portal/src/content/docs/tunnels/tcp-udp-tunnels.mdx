@@ -1,0 +1,60 @@
+---
+title: TCP & UDP Services
+description: Forward raw TCP streams and UDP datagrams for databases, SSH, and game servers.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Not everything runs on HTTP. When you need to expose a PostgreSQL database, an SSH bastion, a Redis cluster, or a multiplayer game server, **trqsh** provides raw Layer 4 **TCP** and **UDP** tunneling.
+
+---
+
+## TCP Tunnels
+
+TCP tunnels forward raw bidirectional byte streams without inspecting or modifying application layer payloads.
+
+### Starting a TCP Tunnel
+
+In the desktop app, choose **New tunnel**, protocol **TCP**, and the local address — e.g. `5432` for PostgreSQL or `22` for SSH. The tunnel card shows the allocated edge endpoint:
+
+```text
+Tunnel status: ONLINE
+Forwarding:    tcp://edge.trqsh.uz:14820 -> 127.0.0.1:5432
+```
+
+### Connecting to Your Remote TCP Tunnel
+
+Once the edge allocates a public port (e.g., `14820`), external clients connect directly using standard tooling:
+
+```bash
+# Connect to PostgreSQL
+psql -h edge.trqsh.uz -p 14820 -U myuser -d mydb
+
+# Connect via SSH
+ssh user@edge.trqsh.uz -p 18942
+```
+
+---
+
+## UDP Tunnels
+
+UDP is essential for low-latency datagram workloads such as DNS servers, WebRTC relays, and multiplayer gaming.
+
+### Starting a UDP Tunnel
+
+Choose protocol **UDP** in the **New tunnel** dialog and enter the local port (e.g. `9987`). The tunnel card shows:
+
+Output:
+```text
+Tunnel status: ONLINE
+Forwarding:    udp://edge.trqsh.uz:12401 -> 127.0.0.1:9987
+Transport:     QUIC Datagram Framing
+```
+
+---
+
+## Network & Port Allocation Rules
+
+1. **Dynamic Edge Ports**: For security and collision avoidance, the edge allocates random available ports in the range `10000 - 20000`.
+2. **Entitlements**: Raw TCP/UDP tunnels require a verified account to prevent network abuse (Free plans include 1 concurrent TCP tunnel; Pro plans include higher allowances).
+3. **Bandwidth Considerations**: Raw TCP/UDP bypasses the HTTP inspector, minimizing CPU and memory overhead for heavy data transfer.

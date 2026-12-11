@@ -35,7 +35,7 @@ export function StatTile({
         <span className="eyebrow">{label}</span>
         {Icon && <Icon className="h-4 w-4 text-muted" />}
       </div>
-      <div className="mt-4 text-[1.75rem] font-semibold leading-none tracking-[-0.045em]">
+      <div className="app-stat-value mt-4 text-[1.75rem] font-semibold leading-none tracking-[-0.045em]">
         <Value value={value} />
       </div>
       {sub && <div className="mt-2.5 text-xs text-secondary">{sub}</div>}
@@ -66,7 +66,7 @@ export function MeterTile({
     <Card spotlight className={cn("rise p-5", className)} style={style}>
       <span className="eyebrow">{label}</span>
       <div className="mt-4 flex items-baseline justify-between gap-2">
-        <span className="text-[1.75rem] font-semibold leading-none tracking-[-0.045em]">
+        <span className="app-stat-value text-[1.75rem] font-semibold leading-none tracking-[-0.045em]">
           <Value value={used} />
         </span>
         <span className="text-xs text-secondary tabular">of {limitLabel}</span>

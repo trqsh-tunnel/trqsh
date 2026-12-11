@@ -1,0 +1,135 @@
+---
+title: Architecture Deep Dive
+description: An in-depth technical analysis of trqsh's distributed networking, multiplexing protocols, and session welding.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+**trqsh** is engineered as a decoupled distributed system separating the **control plane** (identity, entitlements, DNS validation) from the **data plane** (high-throughput multiplexed packet forwarding).
+
+---
+
+## High-Level Topology
+
+```
++-------------------------------------------------------------------------+
+| WORKSTATION (Developer Machine)                                         |
+|                                                                         |
+|  +--------------------+        +-------------------------------------+  |
+|  | Local App Server   |        | trqsh Agent (cmd/trqsh)             |  |
+|  | (e.g. :3000, :5432)|<------>|  * QUIC/yamux client session        |  |
+|  +--------------------+        |  * Local Inspector (:4040)          |  |
+|                                |  * Loopback REST API (:4040)        |  |
+|                                +-------------------------------------+  |
++---------------------------------------------------|---------------------+
+                                                    |
+                                    Encrypted Stream (QUIC / TLS-TCP)
+                                    Port 4443
+                                                    |
++---------------------------------------------------|---------------------+
+| trqsh CLOUD EDGE INFRASTRUCTURE                   v                     |
+|                                                                         |
+|  +-------------------------------------------------------------------+  |
+|  | trqshd Edge Gateway (cmd/trqshd)                                  |  |
+|  |  * Public Ingress (:80, :443 HTTPS, :10000+ TCP/UDP)              |  |
+|  |  * QUIC / Yamux Session Listener (:4443)                          |  |
+|  |  * SNI / Subdomain Ingress Router                                 |  |
+|  |  * Connection Welder (Pairs public client to agent stream)        |  |
+|  +---------------------------|---------------------------------------+  |
+|                              |                                          |
+|                              v                                          |
+|               +-----------------------------+                           |
+|               | Redis (Session Registry)    |                           |
+|               | Key: domain:subdomain       |                           |
+|               | Value: Session ID + Node    |                           |
+|               +-----------------------------+                           |
+|                              ^                                          |
+|                              | Validate Bindings                        |
+|  +---------------------------|---------------------------------------+  |
+|  | trqshapi Control Plane (cmd/trqshapi)                             |  |
+|  |  * REST API & Swagger (:8081)                                     |  |
+|  |  * Device OAuth & API Keys                                        |  |
+|  |  * Domain TXT / CNAME Verification                                |  |
+|  +---------------------------|---------------------------------------+  |
+|                              |                                          |
+|                              v                                          |
+|               +-----------------------------+                           |
+|               | PostgreSQL (Primary Data)   |                           |
+|               | Users, Plans, Domains, Keys |                           |
+|               +-----------------------------+                           |
++-------------------------------------------------------------------------+
+```
+
+---
+
+## 1. The Two Communication Planes
+
+### The Control Plane (`trqshapi`)
+The control plane is an HTTP REST service backed by PostgreSQL. It operates asynchronously from the active tunnel data path:
+- **Authentication**: Validates API keys and issues JWT session tokens during browser/device approval.
+- **Resource Entitlements**: Verifies account tiers (Free vs Pro vs Team), checking maximum allowed tunnels, bandwidth caps, and custom domain ownership.
+- **DNS Verification**: Validates DNS TXT and CNAME records when users configure custom domains (e.g., `api.example.com`).
+
+### The Data Plane (`trqshd`)
+The edge ingress is a high-performance Go daemon running at the network perimeter:
+- **Listener Ports**:
+  - `4443 UDP`: High-speed QUIC listener for incoming agent tunnels.
+  - `4443 TCP`: Fallback TLS listener running **yamux** multiplexing.
+  - `80 / 443 TCP`: Public HTTP/HTTPS ingress points.
+  - Dynamic port range (`10000-20000 TCP/UDP`): Assigned for raw non-HTTP protocols.
+- **Zero-Storage Throughput**: The edge daemon never writes tunnel payload data to disk or databases; payloads stream purely in memory.
+
+---
+
+## 2. Packet Flow: How Connection "Welding" Works
+
+When a public visitor opens your assigned tunnel URL (e.g., `https://my-app.trqsh.uz`), the following sequence occurs in milliseconds:
+
+<Steps>
+
+1. **DNS Resolution & TLS Termination**:<br />
+   The visitor's browser resolves `*.trqsh.uz` to the edge IP. The edge server terminates TLS via automatic wildcard or custom SNI certificates.
+
+2. **Host / Subdomain Extraction**:<br />
+   The edge router extracts the `Host` header (for HTTP) or SNI extension (for TLS). For example, it extracts `my-app`.
+
+3. **Redis Session Lookup**:<br />
+   The edge queries the local Redis cache: `GET tunnel:my-app.trqsh.uz`. Redis returns the unique `session_id` of the connected agent.
+
+4. **Multiplexed Virtual Stream Creation**:<br />
+   The edge opens a new virtual stream over the existing persistent QUIC connection established by the agent on port 4443.
+
+5. **Bidirectional Socket Welding**:<br />
+   The edge welds the public browser connection and the agent's virtual stream using zero-copy memory buffers.
+
+6. **Workstation Local Proxy**:<br />
+   The agent workstation receives the new stream, opens a standard TCP socket to `127.0.0.1:3000`, and streams the HTTP request and response bytes back.
+
+</Steps>
+
+---
+
+## 3. Transport Multiplexing: QUIC vs TCP Yamux
+
+TRQSH employs a dual-transport strategy to navigate corporate network constraints:
+
+```mermaid
+flowchart TD
+    Start["Agent Starts Tunnel"] --> TryQUIC{"Connect over UDP 4443 (QUIC)?"}
+    TryQUIC -->|Success| UseQUIC["Run on QUIC Protocol<br/>* Zero Head-of-Line Blocking<br/>* 0-RTT Connection Resumption<br/>* Fast packet loss recovery"]
+    TryQUIC -->|UDP Blocked / Timeout| FallbackTCP["Fallback to TCP 4443 (TLS)"]
+    FallbackTCP --> UseYamux["Run on Yamux Protocol<br/>* Multiplexes streams over single TCP socket<br/>* Compatible with strict corporate firewalls"]
+```
+
+### Why QUIC is the Primary Transport
+Under standard TCP, if a single packet is dropped, the entire connection stalls until the lost packet is retransmitted (head-of-line blocking).
+
+With **QUIC**, streams are independent. If an image download drops a packet, other API requests on the same tunnel continue streaming without delay.
+
+---
+
+## 4. Protocol Buffers & Control Messages
+
+Control messages exchanged between agent and edge (e.g., tunnel binding requests, health heartbeats, teardown signals) are serialized using strongly-typed **Protocol Buffers** (`proto/tunnel.proto`).
+
+This ensures that version mismatches between agent builds and edge clusters are detected and handled gracefully without protocol corruption.

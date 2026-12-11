@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-// Neutral light/dark RGB tokens match the marketing site (web/site).
+// Paper, ink and marker colors shared with the public website.
 const rgb = (v: string) => `rgb(var(${v}) / <alpha-value>)`;
 
 const config: Config = {
@@ -61,6 +61,7 @@ const config: Config = {
           "sans-serif",
         ],
         mono: [
+          '"Martian Mono"',
           '"SFMono-Regular"',
           "Consolas",
           '"Liberation Mono"',

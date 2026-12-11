@@ -1,0 +1,59 @@
+---
+title: QUIC & Multiplexing Protocols
+description: Deep-dive into QUIC stream allocation, ALPN negotiation, and yamux TCP fallback.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The key technical innovation of **trqsh** is its dual-protocol transport layer. While legacy tools rely solely on TCP-based stream multiplexers (which suffer severe head-of-line blocking under packet loss), trqsh implements **QUIC-first transport with automatic TCP fallback**.
+
+---
+
+## 1. QUIC Transport (UDP 4443)
+
+QUIC runs over UDP and integrates TLS 1.3 directly into its transport handshake.
+
+### Protocol Characteristics
+- **ALPN Identifier**: `trqsh-quic/v1`
+- **Zero Head-of-Line Blocking**: Each HTTP request or TCP connection through the tunnel is assigned an independent 64-bit stream ID. If an image upload drops packets, other streams remain completely unaffected.
+- **Connection Migration**: If a developer switches from Wi-Fi to a mobile hotspot, the connection identifier allows the session to resume without terminating active tunnels.
+- **Congestion Control**: Uses standard BBR / Cubic congestion control for optimal throughput over high-latency WAN links.
+
+```
+Agent                                                       Edge (trqshd)
+  |                                                              |
+  |--- Initial QUIC Packet + TLS 1.3 ClientHello (0-RTT) ------->|
+  |<-- ServerHello + Handshake Finished (Encrypted) -------------|
+  |                                                              |
+  |=== Persistent Multi-Stream Channel Established (UDP 4443) ===|
+  |                                                              |
+  |--- Control Message (Register Tunnel: subdomain="api") ------>|
+  |<-- Bind Ack (Public URL assigned) ---------------------------|
+```
+
+---
+
+## 2. Fallback Transport: Yamux over TLS (TCP 4443)
+
+In some corporate offices, universities, or hotel networks, outbound UDP traffic is heavily restricted or dropped by deep-packet inspection (DPI) firewalls.
+
+When the agent detects UDP timeout, it automatically initiates a fallback:
+
+1. Opens a standard TCP connection to edge port `4443`.
+2. Establishes a TLS 1.3 encrypted channel using ALPN `trqsh-tcp/v1`.
+3. Initializes **HashiCorp Yamux** (Yet Another Multiplexer) over the TLS socket.
+4. Multiplexes logical streams across the single underlying TCP connection.
+
+<Aside type="note">
+This fallback is completely transparent: developers will only notice the transport status indicator in the desktop app's status bar changing from `QUIC` to `TCP/yamux`.
+</Aside>
+
+---
+
+## 3. Keepalive & Dead Peer Detection
+
+To prevent intermediate NAT routers and stateful firewalls from silently dropping idle connections:
+
+- The agent transmits lightweight heartbeat frames every **25 seconds**.
+- If the edge fails to receive heartbeats for **60 seconds**, the session is marked stale and evicted from the Redis registry.
+- The agent automatically initiates exponential backoff reconnection if the edge becomes unreachable.

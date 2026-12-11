@@ -16,6 +16,6 @@ export function safeDashboardNextPath(path: string): string {
 // handles the same action through its client-side RSC redirect flow.
 export function dashboardRedirectURL(path: string): string {
   if (!dashboardBasePath) return path;
-  const origin = new URL(process.env.TRQSH_API_URL || "https://trqsh.uz").origin;
+  const origin = new URL(process.env.TRQSH_DASHBOARD_URL || process.env.TRQSH_API_URL || "https://trqsh.uz").origin;
   return `${origin}${dashboardPath(path)}`;
 }

@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 
-// Marketing and documentation share a monochrome palette in app/globals.css.
+// Marketing and documentation share the concept palette in app/globals.css.
 const rgb = (v: string) => `rgb(var(${v}) / <alpha-value>)`;
 
 const config: Config = {
@@ -55,13 +55,11 @@ const config: Config = {
       },
       fontFamily: {
         sans: [
-          "system-ui",
-          "-apple-system",
-          '"Segoe UI"',
-          "Roboto",
+          '"Shantell Sans"',
           "sans-serif",
         ],
         mono: [
+          '"Martian Mono"',
           '"SFMono-Regular"',
           "Consolas",
           '"Liberation Mono"',

@@ -1,0 +1,56 @@
+---
+title: Edge Ingress Architecture (trqshd)
+description: Explore the internals, network ports, and design of the trqshd edge ingress gateway.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**`trqshd`** is the high-performance edge server binary in the TRQSH platform (`cmd/trqshd`). It resides on public cloud infrastructure and is responsible for bridging inbound internet traffic with active developer workstation sessions.
+
+---
+
+## Edge Gateway Responsibilities
+
+1. **Dual Network Listeners**: Accepts persistent QUIC/UDP and TLS/TCP multiplexed control connections from developer agents on port `4443`.
+2. **Public Ingress Gateway**: Listens on public HTTP (port `80`) and HTTPS (port `443`), terminating TLS using dynamic SNI certificates.
+3. **Layer 4 TCP/UDP Port Pool**: Listens on dynamic assigned ports (e.g. `10000-20000`) for raw protocol tunneling.
+4. **Redis-Backed Session Registry**: Coordinates active tunnel lookups across multiple clustered edge nodes.
+5. **Zero-Persistence Data Forwarding**: All traffic is streamed in memory; the edge never persists request or response bodies.
+
+---
+
+## Network Port Allocation
+
+When running `trqshd` in self-hosted or cloud environments, ensure the following network ports are open in security groups and firewalls:
+
+| Port | Protocol | Scope | Purpose |
+| :--- | :---: | :--- | :--- |
+| `80` | TCP | Public Internet | Inbound HTTP traffic & ACME HTTP-01 challenges. |
+| `443` | TCP | Public Internet | Inbound public HTTPS traffic. |
+| `4443` | UDP | Public Internet | **Primary QUIC transport** for agent tunnel sessions. |
+| `4443` | TCP | Public Internet | **Fallback TLS transport** (yamux) for agent sessions. |
+| `10000-20000` | TCP / UDP | Public Internet | Dynamic port range for raw TCP/UDP tunnels. |
+| `9090` | TCP | Internal VPC | Prometheus metrics & healthcheck endpoint (`/healthz`). |
+
+---
+
+## Clustering & Horizontal Scalability
+
+In large-scale production deployments, multiple `trqshd` instances run behind Anycast IPs or an external layer 4 load balancer (such as AWS NLB or Cloudflare Spectrum):
+
+```
+                       [ Anycast / Cloudflare / NLB ]
+                                     |
+               +---------------------+---------------------+
+               |                                           |
+               v                                           v
+       [ trqshd Node 1 ]                           [ trqshd Node 2 ]
+               |                                           |
+               +---------------------+---------------------+
+                                     |
+                                     v
+                       [ Shared Redis Cluster ]
+                     (Active Session Registry)
+```
+
+Because session metadata is kept synchronized in a shared Redis cluster, agents can connect to any geographically proximate edge node while incoming public traffic routes accurately.

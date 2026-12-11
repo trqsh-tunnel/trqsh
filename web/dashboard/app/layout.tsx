@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { themeBootScript } from "@/lib/theme";
 import "./globals.css";
+import "./concept.css";
 
 export const metadata: Metadata = {
   title: "trqsh Dashboard",

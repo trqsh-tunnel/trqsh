@@ -1,0 +1,33 @@
+---
+title: Cloud Web Dashboard
+description: Manage tunnels, access keys, team permissions, and usage limits via the web console.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **trqsh Cloud Dashboard** is the browser-based administration console located at `https://trqsh.uz/dashboard` (or `http://localhost:3005` in self-hosted setups).
+
+It provides an intuitive visual interface for developers and team leads to manage resources without touching configuration files.
+
+---
+
+## Dashboard Capabilities
+
+### 1. Active Tunnel Monitor
+- Displays all currently connected agent sessions across your team.
+- Shows real-time public URLs, local forward destinations, edge regions, and active connection count.
+- Allows administrators to forcibly disconnect stale sessions with one click.
+
+### 2. Domain & DNS Manager
+- Visual step-by-step wizard for configuring custom domains.
+- Displays live DNS propagation status checks for `CNAME` and `TXT` records.
+- Shows TLS certificate expiration dates and renewal statuses.
+
+### 3. API Key & Security Center
+- Generate new secret tokens with descriptive labels (e.g. `Staging-CI-Runner` or `Developer-Laptop`).
+- Restrict keys with read-only or tunnel-only permissions.
+- Audit logs tracking which IP addresses and agents authenticated recently.
+
+### 4. Usage & Quotas
+- Visual graphs tracking total bandwidth consumed, peak concurrent tunnels, and active requests per minute.
+- Automatic alerts when usage approaches subscription thresholds.
