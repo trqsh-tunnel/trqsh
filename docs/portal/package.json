@@ -1,0 +1,17 @@
+{
+  "name": "trqsh-docs-portal",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Professional documentation portal for the trqsh tunneling ecosystem",
+  "scripts": {
+    "dev": "astro dev --port 4321",
+    "start": "astro dev --port 4321",
+    "build": "astro build",
+    "preview": "astro preview --port 4321"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.42.8",
+    "astro": "^7.4.4",
+    "sharp": "^0.35.5"
+  }
+}

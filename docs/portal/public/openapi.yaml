@@ -1,0 +1,433 @@
+openapi: 3.1.0
+info:
+  title: trqsh Control API
+  version: "1.0.0"
+  description: >
+    Control plane for trqsh: accounts, API keys, reserved subdomains, custom
+    domains, usage, and plans. Authenticated with a Bearer JWT (dashboard) or an
+    API key (programmatic). These endpoints manage cloud resources; starting or
+    stopping a local tunnel uses the separate loopback agent API.
+servers:
+  - url: https://api.trqsh.uz/v1
+  - url: http://localhost:8080/v1
+security:
+  - bearerAuth: []
+paths:
+  /auth/signup:
+    post:
+      summary: Create an account (dev/email flow)
+      description: Test-only endpoint, disabled by default. Requires explicit TRQSH_DEV_AUTH=1 in development and is always forbidden in production. Public accounts use GitHub or Google with a verified email.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupRequest' }
+      responses:
+        "200": { description: Account created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        "403": { description: Email-only authentication is disabled }
+        "409": { description: User already exists }
+  /auth/login:
+    post:
+      summary: Log in (dev/email flow)
+      description: Test-only email login, disabled by default. Explicit development opt-in is required; production always rejects it. Use GitHub/Google OAuth or device approval.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignupRequest' }
+      responses:
+        "200": { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } } }
+        "401": { description: No such user }
+        "403": { description: Development authentication is disabled }
+  /auth/logout:
+    post:
+      summary: Clear browser session cookies and revoke the supplied refresh token
+      description: Reads the refresh token from the browser cookie or JSON body. Existing short-lived access tokens expire normally. Does not revoke API keys.
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: { type: string, description: "Refresh token to revoke; optional when the browser cookie is present" }
+      responses:
+        "200": { description: Signed out, content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [ok] } } } } } }
+  /auth/refresh:
+    post:
+      summary: Exchange a refresh token for a new token pair
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { refresh_token: { type: string } } } } }
+      responses:
+        "200": { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }
+  /auth/providers:
+    get:
+      summary: List configured public sign-in providers
+      description: Available in production; returns only provider names and no credentials or internal status.
+      security: []
+      responses:
+        "200":
+          description: Configured OAuth providers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  providers: { type: array, items: { type: string, enum: [github, google] } }
+  /auth/oauth/{provider}:
+    get:
+      summary: Begin an OAuth flow (github|google)
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [github, google] } }
+      responses:
+        "302": { description: Redirect to the provider }
+  /auth/oauth/{provider}/callback:
+    get:
+      summary: Complete a browser-bound OAuth flow with PKCE
+      description: Requires verified provider email and a stable provider ID. Redirects to the dashboard with a short-lived single-use exchange code; never returns tokens in a browser URL.
+      security: []
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+        - { name: code, in: query, required: true, schema: { type: string } }
+        - { name: state, in: query, required: true, schema: { type: string } }
+      responses:
+        "302": { description: Dashboard exchange or sign-in error redirect }
+        "400": { description: Invalid browser state or PKCE binding }
+  /auth/device/code:
+    post:
+      summary: Start a device-authorization flow (CLI/GUI login)
+      security: []
+      responses:
+        "200":
+          description: Device + user codes
+          content: { application/json: { schema: { $ref: '#/components/schemas/DeviceCode' } } }
+  /auth/device/approve:
+    post:
+      summary: Approve a device user code (browser, authenticated)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { user_code: { type: string } } } } }
+      responses:
+        "200": { description: Approved }
+        "400": { description: "invalid_device_code (never issued, or already approved) | expired_token. No API key is created." }
+  /auth/device/token:
+    post:
+      summary: Poll for the device API key
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { device_code: { type: string } } } } }
+      responses:
+        "200": { description: API key, content: { application/json: { schema: { type: object, properties: { api_key: { type: string } } } } } }
+        "400": { description: authorization_pending | expired_token | invalid_device_code }
+  /account:
+    get:
+      summary: The authenticated user and their orgs
+      description: User profile for a dashboard JWT. API-key callers should use /me because they identify an organization rather than a user subject.
+      responses:
+        "200": { description: Account }
+        "404": { description: User profile not found for this principal }
+  /me:
+    get:
+      summary: Profile, organization, effective plan and usage for a JWT or API key
+      description: API-key callers receive the organization owner's profile. Expired paid grants use the effective Free plan.
+      responses:
+        "200":
+          description: Account snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { type: object }
+                  org: { type: object }
+                  plan: { type: string }
+                  plan_expires_at: { type: [string, "null"], format: date-time }
+                  via_api_key: { type: boolean }
+                  usage: { type: object }
+                  limits: { type: object }
+  /api-keys:
+    get:
+      summary: List API keys (prefixes only)
+      responses: { "200": { description: Keys } }
+    post:
+      summary: Create an API key (plaintext returned once)
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { name: { type: string } } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/CreatedAPIKey' } } } }
+  /api-keys/{id}:
+    delete:
+      summary: Revoke an API key
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses: { "204": { description: Revoked } }
+  /subdomains:
+    get: { summary: List reserved subdomains, responses: { "200": { description: OK } } }
+    post:
+      summary: Reserve a subdomain (subject to plan limits)
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { subdomain: { type: string } } } } }
+      responses:
+        "201": { description: Reserved }
+        "403": { description: Plan limit reached }
+        "409": { description: Subdomain already taken }
+  /subdomains/{id}:
+    delete:
+      summary: Release a reserved subdomain
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses: { "204": { description: Released } }
+  /domains:
+    get: { summary: List custom domains, responses: { "200": { description: OK } } }
+    post:
+      summary: Add a custom domain (returns DNS verification instructions)
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { domain: { type: string } } } } }
+      responses:
+        "201": { description: Added }
+        "403": { description: Plan does not allow custom domains }
+  /domains/{id}/verify:
+    post:
+      summary: Verify a custom domain via DNS TXT
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: Verified }
+        "400": { description: DNS record not found yet }
+  /usage:
+    get: { summary: Usage for the active org (last 30 days), responses: { "200": { description: OK } } }
+  /usage/history:
+    get:
+      summary: Usage time series for the active org (bucket=hour|day, days=N), for dashboard graphs
+      parameters:
+        - { name: bucket, in: query, schema: { type: string, enum: [hour, day] } }
+        - { name: days, in: query, schema: { type: integer } }
+      responses: { "200": { description: OK } }
+  /orgs:
+    get: { summary: Orgs the caller belongs to, responses: { "200": { description: OK } } }
+  /tunnels:
+    get:
+      summary: Live (active) tunnel sessions for the organization
+      description: Read-only list reported by the edge, capped at 200 sessions. This endpoint does not create or stop a local tunnel.
+      responses: { "200": { description: OK } }
+  /tunnels/history:
+    get:
+      summary: Paginated tunnel-session history for the org (active + closed)
+      parameters:
+        - { name: active, in: query, description: "Use true to return active sessions only", schema: { type: boolean } }
+        - { name: limit, in: query, description: "Page size, capped at 200", schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: offset, in: query, description: "Number of sessions to skip", schema: { type: integer, minimum: 0, default: 0 } }
+      responses: { "200": { description: OK } }
+  /plans:
+    get:
+      summary: The plan/quota catalog
+      responses: { "200": { description: OK } }
+  /plans/public:
+    get:
+      summary: The plan/quota catalog, unauthenticated (build-time consumption by the marketing site)
+      security: []
+      responses: { "200": { description: OK } }
+  /regions:
+    get:
+      summary: The edge PoP catalog (code, city, endpoint) for region selection
+      security: []
+      responses: { "200": { description: OK } }
+  /geo:
+    get:
+      summary: Detect the caller's country and recommend the nearest edge region
+      security: []
+      parameters:
+        - { name: ip, in: query, description: "Override IP (dev only)", schema: { type: string } }
+      responses: { "200": { description: OK } }
+  /remote/sessions:
+    post:
+      summary: Start a /qr remote-control pairing session (CLI console, authenticated)
+      responses:
+        "201":
+          description: Pairing code + viewer URL
+          content: { application/json: { schema: { $ref: '#/components/schemas/RemoteSession' } } }
+        "429": { description: The org already has the maximum number of live pairing sessions }
+  /remote/sessions/{code}/agent:
+    get:
+      summary: Console (agent) side event stream — inbound commands/presence/ended (SSE)
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "text/event-stream of RemoteEvent frames" }
+        "404": { description: No such session, or not owned by the caller's org }
+  /remote/sessions/{code}/publish:
+    post:
+      summary: Console (agent) side — publish transcript lines or a state snapshot to viewers
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RemoteEvent' } } }
+      responses:
+        "204": { description: Delivered (fanned out to any connected viewers) }
+        "404": { description: No such session, or not owned by the caller's org }
+  /remote/sessions/{code}/end:
+    post:
+      summary: Console (agent) side — end the pairing early
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Ended; viewers see a final "ended" event }
+        "404": { description: No such session, or not owned by the caller's org }
+  /remote/sessions/{code}/viewer:
+    get:
+      summary: Phone/browser side event stream — transcript/state/presence/ended (SSE, public)
+      description: >
+        No login: the code itself, embedded in the QR/link the console shows, is the
+        capability (matched case-insensitively, dashes optional). Replays recent
+        transcript + the last known state on connect.
+      security: []
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "text/event-stream of RemoteEvent frames" }
+        "404": { description: No such session, or it has expired/ended }
+        "429": { description: The session already has the maximum number of viewers, or has just ended }
+  /remote/sessions/{code}/command:
+    post:
+      summary: Phone/browser side — send a command to the paired console (public)
+      security: []
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 240 } } } } }
+      responses:
+        "204": { description: Delivered to the attached console }
+        "400": { description: Text is empty, over 240 bytes, or contains control characters }
+        "404": { description: No such session, or it has expired/ended }
+        "409": { description: No console is currently attached to this session }
+  /billing/checkout:
+    post:
+      summary: Create a Stripe Checkout Session to subscribe to / change plan (Part 07)
+      description: Optional operator-enabled Stripe integration. The hosted website may use a manual contact-based upgrade flow instead.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan]
+              properties:
+                plan: { type: string, enum: [pro, team, payg] }
+                cadence: { type: string, enum: [monthly, annual, metered], default: monthly }
+      responses:
+        "200": { description: Checkout URL, content: { application/json: { schema: { type: object, properties: { url: { type: string }, session_id: { type: string } } } } } }
+        "400": { description: Unknown/non-billable plan or no price configured }
+        "503": { description: Stripe not configured }
+  /billing/portal:
+    post:
+      summary: Create a Stripe Customer-Portal session (manage/cancel/invoices)
+      responses:
+        "200": { description: Portal URL, content: { application/json: { schema: { type: object, properties: { url: { type: string } } } } } }
+        "400": { description: No subscription to manage yet }
+        "503": { description: Stripe not configured }
+  /billing/subscription:
+    get:
+      summary: The caller org's current plan + subscription
+      responses:
+        "200":
+          description: Subscription state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plan: { type: string }
+                  billing_enabled: { type: boolean }
+                  subscription: { $ref: '#/components/schemas/Subscription' }
+  /billing/webhooks:
+    post:
+      summary: Stripe webhook receiver (public; Stripe-Signature verified). Source of truth for plan state.
+      security: []
+      parameters:
+        - { name: Stripe-Signature, in: header, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Processed (or duplicate ignored) }
+        "400": { description: Invalid signature or payload }
+        "503": { description: Webhook secret not configured }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT-or-APIKey }
+  schemas:
+    SignupRequest:
+      type: object
+      required: [email]
+      properties: { email: { type: string, format: email }, name: { type: string } }
+    Tokens:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer }
+        token_type: { type: string }
+    AuthResponse:
+      type: object
+      properties:
+        user: { type: object }
+        org: { type: object }
+        tokens: { $ref: '#/components/schemas/Tokens' }
+    DeviceCode:
+      type: object
+      properties:
+        device_code: { type: string }
+        user_code: { type: string }
+        verification_uri: { type: string }
+        verification_uri_complete: { type: string }
+        interval: { type: integer }
+        expires_in: { type: integer }
+    CreatedAPIKey:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        prefix: { type: string }
+        api_key: { type: string, description: "Plaintext, shown once" }
+    Subscription:
+      type: object
+      properties:
+        id: { type: string }
+        org_id: { type: string }
+        stripe_subscription_id: { type: string }
+        stripe_customer_id: { type: string }
+        plan: { type: string, enum: [free, pro, team, payg] }
+        status: { type: string, enum: [active, trialing, past_due, canceled, incomplete] }
+        current_period_end: { type: string, format: date-time }
+        cancel_at_period_end: { type: boolean }
+    RemoteSession:
+      type: object
+      properties:
+        code: { type: string, description: "Pairing code — also the viewer URL's capability token" }
+        url: { type: string, description: "https://qr.<base>/<code>" }
+        expires_at: { type: string, format: date-time }
+    RemoteEvent:
+      type: object
+      description: One envelope shape for both the agent and viewer streams; fields present depend on type.
+      properties:
+        type: { type: string, enum: [lines, state, command, presence, ended] }
+        lines: { type: array, items: { type: string } }
+        state:
+          type: object
+          properties:
+            online: { type: boolean }
+            edge: { type: string }
+            tunnels:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  public_url: { type: string }
+                  local_addr: { type: string }
+                  status: { type: string }
+                  requests: { type: integer }
+        command: { type: string }
+        connected: { type: boolean }

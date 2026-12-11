@@ -1,0 +1,53 @@
+---
+title: Reserved Subdomains
+description: Claim and retain permanent subdomains on *.trqsh.uz for predictable webhook endpoints.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+By default, starting an HTTP tunnel in the desktop app generates a random public hostname (e.g., `https://rapid-fox-482.trqsh.uz`).
+
+While great for quick tests, third-party webhook providers (like Stripe, Twilio, and GitHub) require a fixed URL. If the URL changes every time you restart your tunnel, you would have to reconfigure your webhook endpoints constantly.
+
+**Reserved Subdomains** solve this by locking in a permanent prefix on `*.trqsh.uz`.
+
+---
+
+## Requesting a Reserved Subdomain
+
+Set **Reserved subdomain** in the **New tunnel** dialog's advanced options (e.g. `mycompany-dev` for a tunnel to port 3000):
+
+If the subdomain is claimed by your account:
+```text
+Tunnel status: ONLINE
+Forwarding:    https://mycompany-dev.trqsh.uz -> http://127.0.0.1:3000
+```
+
+---
+
+## Subdomain Ownership & Collision Handling
+
+1. **First-Come, First-Served**: Subdomains are reserved on your account upon first successful bind or through the [Cloud Dashboard](/control-api/dashboard/).
+2. **Account Reservation**: Once claimed, other users attempting to bind `mycompany-dev` will receive an authorization error:
+   ```text
+   [ERR 403] Subdomain 'mycompany-dev' is reserved by another account.
+   ```
+3. **Automatic Release**:
+   - On **Free accounts**, subdomains that remain unused for 30 consecutive days are automatically released back to the public pool.
+   - On **Pro / Team accounts**, reserved subdomains remain locked indefinitely until explicitly deleted.
+
+---
+
+## Reserving via Configuration File
+
+To always use your reserved subdomain automatically:
+
+```yaml
+tunnels:
+  webhook_receiver:
+    proto: http
+    addr: 3000
+    subdomain: "mycompany-dev"
+```
+
+Saved definitions like this (from the CLI era) live in `~/.trqsh/trqsh.yml`, which the bundled agent still reads; for new tunnels, create them in the desktop app with the same fields (proto, addr, subdomain) instead.

@@ -1,0 +1,57 @@
+---
+title: Introduction to trqsh
+description: Understand what trqsh is, why it was created, and how it transforms developer tunneling.
+---
+
+import { Tabs, TabItem, Badge } from '@astrojs/starlight/components';
+
+**trqsh** is an open-source, production-ready tunneling platform that exposes local development servers (HTTP, TCP, and UDP) to the public internet through secure, multiplexed edge tunnels.
+
+Whether you are testing mobile webhooks from Stripe or GitHub, sharing work with teammates across the globe, or debugging microservices behind corporate NATs, **trqsh** provides stable public URLs with zero router port forwarding.
+
+---
+
+## Why trqsh?
+
+Modern web development requires testing in real network environments: authenticating OAuth callbacks, receiving external webhooks, and previewing apps on actual mobile devices. Historically, developers relied on proprietary, expensive SaaS tools or fragile open-source scripts.
+
+**trqsh** bridges this gap with an enterprise-grade, fully open-source (Apache-2.0) architecture:
+
+- **QUIC-First High-Speed Transport**: Communicates over UDP 4443 with TLS 1.3 by default. If UDP is restricted by corporate firewalls, it automatically falls back to TLS-over-TCP with yamux multiplexing.
+- **Desktop Workspace**: A native app for sign-in, tunnel management, port detection, and live traffic inspection — closing the window parks it in the tray with tunnels running.
+- **Full Protocol Breadth**: Supports HTTP/HTTPS, WebSockets, raw TCP (PostgreSQL, MySQL, SSH), and UDP (gaming, DNS, streaming).
+- **Built-in Traffic Inspector**: Captures incoming HTTP requests locally with full headers and payloads, allowing instant one-click request replay.
+- **Complete Self-Hostability**: The agent (`trqsh`), edge ingress (`trqshd`), control plane (`trqshapi`), and web portals are 100% open source.
+
+---
+
+## Comparison: trqsh vs Alternatives
+
+| Capability | trqsh | ngrok | cloudflared | Localtunnel |
+| :--- | :---: | :---: | :---: | :---: |
+| **Open Source** | <Badge text="Apache 2.0" variant="success" /> | Proprietary | Apache 2.0 | MIT |
+| **Transport Protocol** | **QUIC (UDP) + TCP yamux** | TLS-over-TCP | QUIC / HTTP/2 | HTTP/1.1 |
+| **Protocols Supported** | **HTTP, TCP, UDP** | HTTP, TCP, TLS | HTTP, TCP, SSH | HTTP only |
+| **Desktop App** | <Badge text="Native Tauri app" variant="success" /> | Text screen | None (logs only) | None |
+| **Local Inspector & Replay** | **Built-in (:4040)** | Built-in (:4040) | None | None |
+| **QR Remote Pairing** | <Badge text="Built-in" variant="success" /> | None | None | None |
+| **Self-Hosting Stack** | **Full Docker & Helm** | No (Enterprise only)| Cloudflare-dependent| Abandoned |
+
+---
+
+## Core System Terminology
+
+To navigate the documentation effectively, understand these key components:
+
+1. **Agent (`trqsh`)**: The client application running on your workstation. It connects to the edge, establishes multiplexed virtual streams, and proxies traffic directly to your `localhost` ports.
+2. **Edge Ingress (`trqshd`)**: The public-facing gateway deployed in the cloud. It terminates incoming internet traffic (`https://*.trqsh.uz`), looks up the active tunnel session in Redis, and "welds" the public socket to the agent's multiplexed stream.
+3. **Control API (`trqshapi`)**: The cloud coordination plane. It handles user accounts, OAuth device code flows, API key generation, custom domain DNS verification, and usage quota limits.
+4. **Local Inspector**: An embedded HTTP server and web UI running directly on the agent at `http://127.0.0.1:4040`, allowing developers to inspect request payloads, response statuses, and replay requests.
+
+---
+
+## Next Steps
+
+- Check out the [Architecture Deep Dive](/getting-started/architecture/) to understand packet flows and session multiplexing.
+- Follow the [Installation Guide](/getting-started/installation/) to install the CLI on Windows, macOS, or Linux.
+- Run your first tunnel in 5 minutes with the [Quickstart](/getting-started/quickstart/).

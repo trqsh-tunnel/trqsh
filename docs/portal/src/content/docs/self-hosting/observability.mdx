@@ -1,0 +1,45 @@
+---
+title: Observability & Metrics
+description: Monitor trqsh cluster health, active connections, and latency using Prometheus and Grafana.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Enterprise deployments require real-time visibility into traffic throughput, error rates, and active tunnel sessions. **trqsh** exposes native Prometheus metrics and OpenTelemetry (OTel) traces.
+
+---
+
+## Metrics Endpoints
+
+Both `trqshd` (edge) and `trqshapi` (control plane) expose standard Prometheus scraping endpoints:
+
+- **Edge Metrics**: `http://127.0.0.1:9090/metrics`
+- **Control API Metrics**: `http://127.0.0.1:8081/metrics`
+- **Liveness Probe**: `http://127.0.0.1:9090/healthz`
+- **Readiness Probe**: `http://127.0.0.1:9090/readyz`
+
+---
+
+## Core Prometheus Metrics
+
+| Metric Name | Type | Description |
+| :--- | :---: | :--- |
+| `trqsh_active_sessions_total` | Gauge | Number of developer agents currently connected to this edge node. |
+| `trqsh_virtual_streams_total` | Gauge | Active concurrent multiplexed streams. |
+| `trqsh_traffic_bytes_received_total` | Counter | Total inbound bytes forwarded from the public internet. |
+| `trqsh_traffic_bytes_sent_total` | Counter | Total outbound bytes streamed back to public clients. |
+| `trqsh_welding_duration_seconds` | Histogram | Request latency distribution between edge socket and workstation stream. |
+| `trqsh_redis_lookup_errors_total` | Counter | Failed route resolution queries against Redis. |
+
+---
+
+## Starting the Observability Profile
+
+To launch Prometheus, Grafana, and an OpenTelemetry Collector alongside the local stack:
+
+```bash
+docker compose -f deploy/docker-compose.dev.yml --profile observability up -d
+```
+
+- **Prometheus UI**: `http://localhost:9090`
+- **Grafana Dashboard**: `http://localhost:3001` (preloaded with TRQSH cluster dashboards)

@@ -71,11 +71,11 @@ changing development environment values; rebuild after build-time changes.
 - **Billing** — the billing screen embeds Stripe: plan cards open **Checkout** and
   "Manage billing" opens the **Customer Portal** (both via Server Actions). Plan changes
   land through the webhook, so the UI reflects them on the next load.
-- **Design** — neutral white/black palettes in `app/globals.css` + `tailwind.config.ts`
-  match the marketing site. The login and dashboard theme controls share the site's
-  `localStorage.theme` preference on the same origin, synchronize across tabs, and
-  follow the system setting until a preference is saved. A head script applies the
-  palette before the first paint, including when application JavaScript is delayed.
+- **Design** — cream paper, navy ink, yellow highlights, handwritten headings and
+  the trqsh mascot in `app/concept.css`, layered over the existing interaction
+  styles. Shared cards, controls, tables, empty states and dialogs carry the
+  same visual language. Login and dashboard theme controls persist explicit
+  light/dark/system choices; a head script applies the preference before paint.
 - **Workspace UI** — the signed-in shell reuses the site's motion vocabulary (the
   `--ease-*` tokens, spring and expo curves, spotlight borders, the drawn-check copy button,
   the circular theme reveal). Navigation is a sidebar (a drawer below `lg`) with a gliding hover
@@ -85,19 +85,13 @@ changing development environment values; rebuild after build-time changes.
   first through `useConfirm()` (`components/confirm.tsx`); both, and the palette, are mounted
   once in `components/providers.tsx`. Dialogs and drawers are native `<dialog>` elements, so
   focus trapping and Escape come from the browser. The tunnels page re-fetches every 10 s while
-  the tab is visible (`components/live-refresh.tsx`). Status is never colour alone: the palette
-  is monochrome, so states use shape (dashed, hollow, hatched). `prefers-reduced-motion` turns
+  the tab is visible (`components/live-refresh.tsx`). Status is never colour alone: states also use shape (dashed, hollow, hatched). `prefers-reduced-motion` turns
   every animation and transition off, and figures render as plain text.
-- **Login** — an animated ASCII horizon adapts the supplied GradientASCII shader
-  to the shared neutral palette. It covers the complete viewport behind the
-  header, content, and footer. Hovering adds a local glow and decodes nearby
-  characters; form controls stay clear of pointer effects. Motion pauses in hidden
-  tabs and respects reduced motion. Render buffers and frame rates are capped
-  on phones. An ASCII fallback
-  remains visible if WebGL is unavailable. Only configured GitHub/Google OAuth
-  providers appear; return destinations and existing error states are preserved.
-  Public navigation defaults to `https://trqsh.uz`; an optional build-time
-  `NEXT_PUBLIC_TRQSH_SITE_URL` changes the home, docs and legal links.
+- **Login** — a responsive illustrated welcome and outlined provider card use
+  the shared paper-and-ink design. Only configured GitHub/Google OAuth providers
+  appear; return destinations and existing error states are preserved. Motion
+  respects reduced-motion preferences. Public links default to `https://trqsh.uz`;
+  `NEXT_PUBLIC_TRQSH_SITE_URL` configures home, docs and legal destinations.
 
 ## Development commands
 
@@ -160,3 +154,16 @@ Secure on the public HTTPS origin even while the local API uses dev auth.
 ---
 
 [Project overview](../../README.md) · [Dashboard user guide](../../docs/content/dashboard.md) · [API contract](../../docs/openapi.yaml) · [License](../../LICENSE)
+
+## Website concept design
+
+The dashboard, login, device approval and remote pairing use the website's cream
+paper, navy ink, yellow accents, bundled fonts and trqsh mascot. Shared controls,
+forms, tables, dialogs, navigation, empty states and errors use the same palette;
+light and dark preferences remain available. Authentication and account actions
+continue to use the configured control API.
+
+For the combined local preview, run `pnpm dev` from `web/site` and open
+`http://localhost:2001/dashboard/login`. It mounts this app under `/dashboard`
+behind the same port as the public website, without Docker or a backend server.
+The standalone dashboard commands above and production deployment are unchanged.

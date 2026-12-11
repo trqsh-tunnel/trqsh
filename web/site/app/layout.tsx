@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { site } from "@/lib/site";
 import { SiteHeader } from "@/components/site-header";
-import { themeBootScript } from "@/lib/theme";
+import { IllustrationDefs } from "@/components/illustrations";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.siteUrl),
@@ -51,7 +51,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport = {
-  colorScheme: "light dark",
+  colorScheme: "light",
 };
 
 export default function RootLayout({
@@ -60,11 +60,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en">
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+        <link rel="preload" href="/fonts/shantell-sans.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/fonts/newsreader.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen antialiased">
+        <IllustrationDefs />
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>

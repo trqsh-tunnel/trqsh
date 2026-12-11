@@ -1,0 +1,67 @@
+---
+title: Agent Command Reference
+description: What the bundled agent binary actually exposes now that distribution is desktop-only (plan/13).
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="caution">
+The standalone CLI is **no longer distributed** (desktop-only distribution, plan/13): no direct `trqsh http …` subcommands, no npm/PyPI installs, no shell installers. End users run the **desktop app**, which bundles the agent and spawns it internally. This page documents the bundled binary as it ships today; older CLI builds still behave as their release notes describe.
+</Aside>
+
+## What the shipped binary exposes
+
+The desktop app bundles the Go agent (`trqsh`, as a Tauri sidecar) and spawns exactly one hidden subcommand:
+
+```text
+trqsh daemon     # headless agent: loopback control API on 127.0.0.1:4041 (not for hand use)
+trqsh --version  # prints the bundled agent version
+trqsh --help     # flags below
+```
+
+Bare `trqsh` (any arguments) prints a short migration message pointing at the desktop app and exits — unless `TRQSH_ENABLE_TUI=1` is set, which re-enables the legacy interactive console for contributors building from source.
+
+## Agent flags (apply to `daemon`)
+
+These are the real persistent flags of the current binary:
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--config` | `~/.trqsh/trqsh.yml` | Config file path. |
+| `--server` | (config/`trqsh.uz:4443`) | Edge server (`host:port` or `wss://` URL). |
+| `--region` | `auto` | Preferred region (`auto\|us\|eu\|ap`). |
+| `--transport` | `auto` | Transport (`auto\|quic\|tcp\|websocket`). |
+| `--insecure` | `false` | Skip TLS verification (dev only). |
+| `--log` | `text` | Log format (`text\|json`). |
+| `--inspector-addr` | (config) | Inspector listen address override. |
+| `--control-addr` | `127.0.0.1:4041` | Loopback control API listen address (the desktop app talks here). |
+
+In the desktop app these are settings, not flags: server/region/transport live in the agent config file and the app's Settings.
+
+## Environment variables
+
+Every config field can be overridden from the environment (verified against `internal/agent/config.go`):
+
+| Environment variable | Config field |
+| :--- | :--- |
+| `TRQSH_CONFIG` | Config file path |
+| `TRQSH_API_KEY` | Account API key |
+| `TRQSH_API_URL` | Control API base URL (default `https://api.trqsh.uz`) |
+| `TRQSH_SERVER` | Edge server address |
+| `TRQSH_REGION` | Preferred region |
+| `TRQSH_TRANSPORT` | Transport preference |
+| `TRQSH_LOG_LEVEL` | Log level |
+| `TRQSH_INSPECTOR_ADDR` | Inspector listen address |
+| `TRQSH_CONTROL_ADDR` | Loopback control API address |
+| `TRQSH_INSECURE` | Skip TLS verification (`1` = on) |
+| `TRQSH_ENABLE_TUI` | `1` re-enables the legacy console in local builds (dev only) |
+
+## Tunnel options, wherever you start them
+
+HTTP/TCP/UDP options (`--subdomain`, `--domain`, `--auth`, host-header/scheme overrides) are no longer CLI flags in shipped builds — they are fields of the tunnel definition, set in the desktop app's **New tunnel** dialog (or the [local control API](/agent/local-api/), which the app itself uses). See [HTTP Tunnels](/tunnels/http-tunnels/) and [TCP & UDP Tunnels](/tunnels/tcp-udp-tunnels/).
+
+## Exit behaviour
+
+- `trqsh` (console disabled): prints the migration message, exits `0`.
+- `trqsh daemon`: runs until `SIGINT`/`SIGTERM`, then shuts tunnels down cleanly.
+- `--version` / `--help`: print and exit `0`.

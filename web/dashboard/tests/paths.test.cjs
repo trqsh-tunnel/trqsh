@@ -24,3 +24,9 @@ test("OAuth destinations preserve device approvals and encoded paths", () => {
     assert.equal(safeDashboardNextPath(value), value);
   }
 });
+
+test("a mounted dashboard redirects back to its own public origin", () => {
+  const local = { exports: {}, URL, process: { env: { NEXT_PUBLIC_TRQSH_DASHBOARD_BASE_PATH: "/dashboard", TRQSH_DASHBOARD_URL: "http://localhost:2001/dashboard", TRQSH_API_URL: "https://api.trqsh.uz" } } };
+  vm.runInNewContext(result.outputText, local);
+  assert.equal(local.exports.dashboardRedirectURL("/session/expired"), "http://localhost:2001/dashboard/session/expired");
+});

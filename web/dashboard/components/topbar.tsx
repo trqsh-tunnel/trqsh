@@ -24,7 +24,7 @@ export function Topbar({
   usage: SidebarUsage | null;
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-page/80 backdrop-blur-xl">
+    <header className="app-topbar sticky top-0 z-30 border-b border-border bg-page/80 backdrop-blur-xl">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
         <MobileNav header={<OrgChip org={org} />} footer={<SidebarFooter org={org} usage={usage} />} />
         <PageTitle orgName={org.name} />

@@ -1,80 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
 import { ERRORS, errorAnchor } from "@/lib/errors";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { DocsBreadcrumb } from "@/components/docs-breadcrumb";
-import { cn } from "@/lib/utils";
-import { Fragment } from "react";
+import { GuideSearch } from "@/components/guide-search";
+import { Boby } from "@/components/illustrations";
+import { JsonLd } from "@/components/json-ld";
+import { breadcrumbList, docsTrail } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Error reference",
-  description:
-    "Every trqsh error code, what it means, and how to fix it. The CLI, desktop app, and dashboard deep-link here.",
-};
+export const metadata: Metadata = { title: "Error reference", description: "Understand trqsh error codes and find clear fixes for authentication, tunnel quotas, domains and connection issues." };
 
 export default function ErrorsPage() {
-  return (
-    <div className="py-10">
-      <DocsBreadcrumb slug="errors" />
-      <header className="docs-article-header max-w-3xl">
-        <div className="docs-page-meta"><span>Reference</span><span>Errors & recovery</span></div>
-        <h1>Error reference</h1>
-        <p className="docs-lead">
-          These are stable tunnel/edge error codes. Use the specific fix below, then verify the
-          affected part of the connection. Control API HTTP errors can instead return a plain
-          message in an error field; they do not all use this code taxonomy.
-        </p>
-        <Link href="/docs/troubleshooting" className="mt-4 inline-block text-sm font-medium underline underline-offset-4">
-          Follow the diagnostic checklist
-        </Link>
-      </header>
-
-      <div className="mb-8 flex flex-wrap gap-2">
-        {ERRORS.map((e) => (
-          <a
-            key={e.code}
-            href={`#${errorAnchor(e.code)}`}
-            className="rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-xs text-secondary transition-colors hover:border-border-strong hover:text-foreground"
-          >
-            {e.code}
-          </a>
-        ))}
-      </div>
-
-      <div className="flex flex-col gap-4">
-        {ERRORS.map((e) => (
-          <section
-            key={e.code}
-            id={errorAnchor(e.code)}
-            className="scroll-mt-24 border-t border-border py-6"
-          >
-            <div className="flex flex-wrap items-center gap-3">
-              <code className="rounded-md bg-accent px-2 py-1 font-mono text-sm font-medium text-primary">
-                {e.code}
-              </code>
-              <h2 className="text-base font-semibold text-foreground">{e.title}</h2>
-              {e.upgrade && <Badge variant="warning">Plan limit</Badge>}
-            </div>
-            <p className="mt-3 text-sm text-secondary">{e.detail}</p>
-            <p className="mt-2 text-sm text-foreground">
-              <span className="font-medium">Fix:</span> <InlineCode text={e.fix} />
-            </p>
-            {e.upgrade && (
-              <Link href="/pricing" className={cn(buttonVariants({ variant: "subtle", size: "sm" }), "mt-4")}>
-                Compare plans <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            )}
-          </section>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function InlineCode({ text }: { text: string }) {
-  return text.split(/(`[^`]+`)/g).map((part, index) => part.startsWith("`")
-    ? <code key={index} className="break-words rounded bg-accent px-1 font-mono text-xs">{part.slice(1, -1)}</code>
-    : <Fragment key={index}>{part}</Fragment>);
+  return <div className="shell docs-page">
+    <JsonLd data={breadcrumbList(docsTrail("Error reference", "errors"))} />
+    <p className="docs-breadcrumb"><Link href="/docs">Docs</Link> / Reference</p>
+    <div className="docs-title-row"><h1 className="concept-heading">Error reference</h1><GuideSearch /></div>
+    <p className="docs-introduction">A clear explanation and a next step for each tunnel error.</p>
+    <div className="error-list">{ERRORS.map(error => <section id={errorAnchor(error.code)} key={error.code} className="sketch-card">
+      <code>{error.code}</code><h2>{error.title}</h2><p>{error.detail}</p><p>{error.fix}</p>{error.upgrade && <p><Link href="/pricing">Compare plans →</Link></p>}
+    </section>)}</div>
+    <aside className="boby-note quiet-note"><Boby width={44} height={36} /><p>Still stuck? Check the <Link href="/docs/troubleshooting">troubleshooting guide</Link>.</p></aside>
+  </div>;
 }

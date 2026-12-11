@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 // The palette is monochrome, so status reads through shape as well as ink:
 // solid is strongest, dashed is pending, tinted is calm.
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+  "app-badge inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
   {
     variants: {
       variant: {

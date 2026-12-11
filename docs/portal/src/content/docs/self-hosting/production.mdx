@@ -1,0 +1,70 @@
+---
+title: Production Deployment
+description: Deploy a high-availability, self-hosted trqsh cluster with SSL termination and DNS.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Deploying **trqsh** in production allows organizations to run a completely private, zero-trust tunneling infrastructure on their own AWS, GCP, Azure, or bare-metal servers.
+
+---
+
+## Architecture Requirements
+
+- **Linux Server**: Ubuntu 22.04+ or Debian 12 with a public static IPv4.
+- **Hardware Specs**: Minimum 2 vCPU, 4 GB RAM, 20 GB SSD.
+- **Domain Configuration**:
+  - `A` record: `trqsh.example.com` -> `<server_public_ip>`
+  - Wildcard `A` record: `*.trqsh.example.com` -> `<server_public_ip>`
+- **Firewall Ports Open**:
+  - `80/tcp` (HTTP / ACME challenges)
+  - `443/tcp` (HTTPS Ingress)
+  - `4443/udp` (QUIC Agent Sessions)
+  - `4443/tcp` (Yamux Fallback Sessions)
+  - `10000-20000/tcp+udp` (Raw protocol tunnel range)
+
+---
+
+## Deployment with Docker Compose Production
+
+The repository provides a hardened production configuration in `deploy/docker-compose.prod.yml`.
+
+<Steps>
+
+1. **Configure Environment Variables**:<br />
+   Copy the production environment template:
+   ```bash
+   cp deploy/.env.prod.example deploy/.env.prod
+   ```
+
+2. **Edit Required Settings**:<br />
+   Update `deploy/.env.prod` with your domain and database credentials:
+   ```ini
+   TRQSH_BASE_DOMAIN=trqsh.example.com
+   TRQSH_API_URL=https://api.trqsh.example.com
+   POSTGRES_PASSWORD=generate_a_secure_password_here
+   REDIS_PASSWORD=generate_a_redis_password_here
+   JWT_SECRET=generate_a_64_character_random_hex_string
+   ACME_EMAIL=admin@example.com
+   ```
+
+3. **Deploy the Production Containers**:<br />
+   ```bash
+   docker compose -f deploy/docker-compose.prod.yml up -d
+   ```
+
+4. **Verify Health**:<br />
+   Check that all services are healthy and running:
+   ```bash
+   docker compose -f deploy/docker-compose.prod.yml ps
+   ```
+
+</Steps>
+
+---
+
+## Production Security Hardening
+
+- **Database Isolation**: Keep PostgreSQL and Redis on an internal Docker bridge network or private VPC; never publish database ports `5432` or `6379` to public interfaces.
+- **Rate Limiting**: Configure rate limiting on `/v1/auth/device/code` to mitigate denial-of-service brute-force attacks.
+- **Automated Backups**: Schedule daily automated snapshots of the PostgreSQL database volume (`trqsh_pg_data`).

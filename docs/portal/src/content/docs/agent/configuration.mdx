@@ -1,0 +1,82 @@
+---
+title: Configuration File Spec
+description: Complete schema and configuration options for ~/.trqsh/trqsh.yml.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The **trqsh** agent stores persistent settings, authentication tokens, and named tunnel definitions in a YAML configuration file.
+
+By default, the configuration file is located at:
+- **Windows**: `%USERPROFILE%\.trqsh\trqsh.yml`
+- **macOS / Linux**: `~/.trqsh/trqsh.yml`
+
+---
+
+## Complete Annotated Example
+
+```yaml
+version: "1"
+
+# Authentication credentials
+api_key: "trqsh_live_xxxxxxxxxxxxxxxxxxxxxxxx"
+
+# Cloud endpoints (defaults to official trqsh cloud)
+api_url: "https://api.trqsh.uz"
+edge_addr: "edge.trqsh.uz:4443"
+
+# Network & transport configuration
+transport:
+  prefer_quic: true         # Set false to force TLS-over-TCP fallback
+  connect_timeout: "10s"
+  keepalive_interval: "30s"
+
+# Local Request Inspector
+inspector:
+  enabled: true
+  port: 4040                # Web UI & Loopback REST API port
+  bind: "127.0.0.1"
+  max_requests: 500         # Circular buffer capacity in memory
+  capture_body_limit: 1048576 # 1 MB maximum payload capture
+
+# Logging settings
+log:
+  level: "info"             # debug | info | warn | error
+  file: ""                  # Path to file, or empty for stdout
+
+# Pre-configured tunnel profiles
+tunnels:
+  web:
+    proto: "http"
+    addr: 3000
+    subdomain: "my-web-app"
+    inspect: true
+
+  api:
+    proto: "http"
+    addr: 8080
+    domain: "api.mycompany.com"
+    auth: "developer:secretPass"
+    host_header: "rewrite"
+
+  postgres:
+    proto: "tcp"
+    addr: 5432
+```
+
+---
+
+## Starting Named Tunnel Profiles
+
+Saved definitions in `~/.trqsh/trqsh.yml` are still read by the bundled agent. In the desktop app, create tunnels from the **New tunnel** dialog with the same fields (name, proto, addr, subdomain/domain, auth) rather than typing flags; legacy CLI builds additionally accepted `trqsh start <name>` from a shell or `/start <name>` in the console.
+
+---
+
+## Configuration Precedence
+
+When conflicting settings are detected, trqsh resolves values using the following priority order (highest to lowest):
+
+1. **Agent Flags** (bundled binary: `--server`, `--region`, `--transport`, `--config`, … — see [Agent Reference](/agent/cli-reference/))
+2. **Environment Variables** (e.g. `TRQSH_API_KEY="..."`)
+3. **YAML Configuration File** (`~/.trqsh/trqsh.yml`)
+4. **Built-in System Defaults**

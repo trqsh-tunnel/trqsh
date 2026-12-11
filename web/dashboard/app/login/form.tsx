@@ -1,13 +1,11 @@
-import { AppWindow, ArrowRight, ArrowUpRight, Github, Globe, Radio, ScanLine } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { ArrowRight, ArrowUpRight, Github, ShieldCheck } from "lucide-react";
 import { dashboardPath } from "@/lib/paths";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { LoginBackground } from "@/components/login-background";
+import { LoginIllustration } from "@/components/login-illustration";
 import "./login.css";
 
 const SITE = process.env.NEXT_PUBLIC_TRQSH_SITE_URL || "https://trqsh.uz";
-const TUNNEL_DOMAIN = process.env.NEXT_PUBLIC_TRQSH_BASE_DOMAIN || "trqsh.uz";
 
 function GoogleMark() {
   return (
@@ -17,108 +15,35 @@ function GoogleMark() {
   );
 }
 
-export function LoginForm({ next, providers, error }: {
-  next: string;
-  providers: string[];
-  error?: string;
-}) {
-  return (
-    <div className="login-page">
-      <LoginBackground />
-      <a href="#sign-in" className="login-skip-link">Skip to sign in</a>
-      <header className="login-header">
-        <div className="login-shell login-header-inner">
-          <a href={SITE} aria-label="trqsh home"><Logo /></a>
-          <div className="login-header-actions">
-            <a href={`${SITE}/docs`} className="login-docs-link">
-              Docs <ArrowUpRight aria-hidden="true" />
-            </a>
-            <ThemeToggle />
-          </div>
+export function LoginForm({ next, providers, error }: { next: string; providers: string[]; error?: string }) {
+  return <div className="login-page">
+    <a href="#sign-in" className="skip-link">Skip to sign in</a>
+    <header className="login-header login-shell">
+      <a href={SITE} aria-label="trqsh home"><Logo /></a>
+      <nav className="login-header-actions" aria-label="Sign-in navigation"><a href={`${SITE}/docs`}>Docs <ArrowUpRight size={15} aria-hidden="true" /></a><a href={SITE}>Back to the website</a><ThemeToggle /></nav>
+    </header>
+    <main className="login-main login-shell">
+      <section className="login-story" aria-labelledby="product-heading">
+        <p className="login-eyebrow">LOCAL WORK. OPEN POSSIBILITIES.</p>
+        <h2 id="product-heading">A little local.<br /> A lot possible.</h2>
+        <p className="login-story-description">The idea is yours. The link is on us. Share your work, catch a webhook, and make something wonderful.</p>
+        <LoginIllustration />
+      </section>
+      <section id="sign-in" tabIndex={-1} className="login-auth" aria-labelledby="login-heading">
+        <div className="login-card-tab" aria-hidden="true">make yourself at home</div>
+        <p className="login-eyebrow">YOUR TRQSH WORKSPACE</p>
+        <h1 id="login-heading">Welcome back.</h1>
+        <p className="login-auth-description">Your tunnels, domains, and bright ideas.<br />Right where you left them.</p>
+        <div className="login-providers" aria-label="Sign-in providers">
+          {providers.includes("github") && <a href={`${dashboardPath("/login/oauth/github")}?next=${encodeURIComponent(next)}`} className="login-provider login-provider-primary"><Github aria-hidden="true" /><span>Continue with GitHub</span><ArrowRight aria-hidden="true" /></a>}
+          {providers.includes("google") && <a href={`${dashboardPath("/login/oauth/google")}?next=${encodeURIComponent(next)}`} className="login-provider"><GoogleMark /><span>Continue with Google</span><ArrowRight aria-hidden="true" /></a>}
         </div>
-      </header>
-
-      <main className="login-main">
-        <div className="login-shell login-content">
-          <section className="login-story" aria-labelledby="product-heading">
-            <p className="login-eyebrow"><span className="login-eyebrow-line" />Local work. Global reach.</p>
-            <h2 id="product-heading" className="login-product-heading">
-              Your localhost.<br /><span>Now everywhere.</span>
-            </h2>
-            <p className="login-story-description">
-              Bring your local services online. Share a preview, receive a
-              webhook, or connect a device. Start with one tunnel.
-            </p>
-
-            <div className="login-command" aria-label="Example connection">
-              <div className="login-command-heading"><AppWindow aria-hidden="true" /> One tunnel. A public URL.</div>
-              <div className="login-command-line">
-                <code>New tunnel — http://localhost:3000</code><span className="login-command-caret" aria-hidden="true" />
-              </div>
-              <div className="login-example-route">
-                <code>localhost:3000</code><ArrowRight aria-hidden="true" /><code>your-app.{TUNNEL_DOMAIN}</code>
-              </div>
-              <span className="login-command-signal" aria-hidden="true" />
-            </div>
-
-            <ul className="login-capabilities">
-              <li><Globe aria-hidden="true" /> Share previews</li>
-              <li><Radio aria-hidden="true" /> Receive webhooks</li>
-              <li><ScanLine aria-hidden="true" /> Inspect requests</li>
-            </ul>
-          </section>
-
-          <section id="sign-in" tabIndex={-1} aria-labelledby="login-heading" className="login-auth">
-            <div className="login-auth-content">
-              <p className="login-eyebrow">Your workspace</p>
-              <h1 id="login-heading">Sign in to trqsh</h1>
-              <p className="login-auth-description">Your tunnels, domains, and requests. All in one place.</p>
-
-              {providers.length > 0 && (
-                <div className="login-providers" aria-label="Sign-in providers">
-                  {providers.includes("github") && (
-                    <a
-                      href={`${dashboardPath("/login/oauth/github")}?next=${encodeURIComponent(next)}`}
-                      className={buttonVariants({ className: "login-provider login-provider-primary" })}
-                    >
-                      <Github aria-hidden="true" /><span>Continue with GitHub</span><ArrowRight className="login-provider-arrow" aria-hidden="true" />
-                    </a>
-                  )}
-                  {providers.includes("google") && (
-                    <a
-                      href={`${dashboardPath("/login/oauth/google")}?next=${encodeURIComponent(next)}`}
-                      className={buttonVariants({ variant: providers.includes("github") ? "outline" : "default", className: "login-provider" })}
-                    >
-                      <GoogleMark /><span>Continue with Google</span><ArrowRight className="login-provider-arrow" aria-hidden="true" />
-                    </a>
-                  )}
-                </div>
-              )}
-              {error && <p role="alert" className="login-notice login-error">{error}</p>}
-              {providers.length === 0 && (
-                <p role="status" className="login-notice">Sign-in is temporarily unavailable. Please try again later.</p>
-              )}
-              <p className="login-account-note">
-                Use a verified email address with GitHub or Google.<br />
-                New here? Your first sign-in creates your account.
-              </p>
-              <div className="login-quickstart">
-                <span>Getting started?</span>
-                <a href={`${SITE}/docs/quickstart`}>Read the quickstart <ArrowUpRight aria-hidden="true" /></a>
-              </div>
-            </div>
-          </section>
-        </div>
-      </main>
-
-      <footer className="login-footer">
-        <div className="login-shell login-footer-inner">
-          <p>Your localhost, live on the internet.</p>
-          <nav aria-label="Legal">
-            <a href={`${SITE}/terms`}>Terms</a><a href={`${SITE}/privacy`}>Privacy</a>
-          </nav>
-        </div>
-      </footer>
-    </div>
-  );
+        {error && <p role="alert" className="login-notice login-error">{error}</p>}
+        {providers.length === 0 && <div className="login-notice" role="status"><strong>Sign-in is taking a little break.</strong><p>Please try again in a moment.</p><a href={dashboardPath("/login")}>Try again <ArrowRight size={14} aria-hidden="true" /></a></div>}
+        <div className="login-account-note"><ShieldCheck size={17} aria-hidden="true" /><p>Use a verified GitHub or Google account.<br />Your first sign-in creates your free workspace.</p></div>
+        <div className="login-quickstart"><span>New around here?</span><a href={`${SITE}/docs/quickstart`}>Meet your first tunnel <ArrowUpRight size={15} aria-hidden="true" /></a></div>
+      </section>
+    </main>
+    <footer className="login-footer login-shell"><div><span>© {new Date().getFullYear()} trqsh</span><p>A small app. A world of possibilities.</p></div><nav aria-label="Legal"><a href={`${SITE}/terms`}>Terms</a><a href={`${SITE}/privacy`}>Privacy</a><a href={`${SITE}/cookies`}>Cookies</a></nav></footer>
+  </div>;
 }

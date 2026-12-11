@@ -5,6 +5,7 @@ import { Nav } from "@/components/nav";
 import { PlanBadge } from "@/components/plan-badge";
 import { Progress } from "@/components/ui/progress";
 import { buttonVariants } from "@/components/ui/button";
+import { DOCS_URL } from "@/components/nav-config";
 import type { Org } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +20,7 @@ export function OrgChip({ org }: { org: Org }) {
   return (
     <Link
       href="/settings"
-      className="group mx-3 flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 transition-[border-color,background-color] duration-200 hover:border-border-strong hover:bg-accent/60"
+      className="organization-switch group mx-3 flex items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 transition-[border-color,background-color] duration-200 hover:border-border-strong hover:bg-accent/60"
     >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-foreground text-sm font-bold text-page transition-transform duration-500 [transition-timing-function:var(--ease-spring)] group-hover:-rotate-6 group-hover:scale-105">
         {(org.name || "?").charAt(0).toUpperCase()}
@@ -61,6 +62,7 @@ export function SidebarFooter({
           </p>
         </Link>
       )}
+      <a href={DOCS_URL} className="sidebar-help">Need a hand? Read the docs <ArrowUpRight size={13} aria-hidden="true" /></a>
       {org.plan === "free" && (
         <Link href="/billing" className={buttonVariants({ size: "sm", className: "w-full" })}>
           Upgrade plan <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -72,7 +74,7 @@ export function SidebarFooter({
 
 export function Sidebar({ org, usage }: { org: Org; usage: SidebarUsage | null }) {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-border bg-surface/60 lg:flex">
+    <aside className="app-sidebar sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-border bg-surface/60 lg:flex">
       <Link href="/" aria-label="trqsh overview" className="flex h-16 shrink-0 items-center px-5">
         <Logo />
       </Link>

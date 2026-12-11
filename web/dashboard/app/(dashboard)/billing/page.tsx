@@ -13,7 +13,7 @@ import { formatBytes, formatPrice } from "@/lib/format";
 import { cn, stagger } from "@/lib/utils";
 
 const RANK: Record<string, number> = { free: 0, pro: 1, team: 2, payg: 1 };
-const SITE = process.env.TRQSH_SITE_URL || "https://trqsh.uz";
+const SITE = process.env.NEXT_PUBLIC_TRQSH_SITE_URL || process.env.TRQSH_SITE_URL || "https://trqsh.uz";
 
 function fmtDate(s?: string | null): string {
   if (!s) return "";
@@ -143,7 +143,7 @@ function PlanCard({
           {current && <Badge variant="good">Current</Badge>}
         </div>
         <div className="mt-3">
-          <span className="text-4xl font-semibold tracking-[-0.055em] text-foreground">{formatPrice(monthlyCents)}</span>
+          <span className="app-price text-4xl font-semibold tracking-[-0.055em] text-foreground">{formatPrice(monthlyCents)}</span>
           {monthlyCents > 0 && <span className="text-sm text-muted"> /mo</span>}
           {cadence === "annual" && plan.price_annual_cents > 0 && (
             <span className="mt-1 block text-xs text-muted">billed {formatPrice(plan.price_annual_cents)}/yr</span>

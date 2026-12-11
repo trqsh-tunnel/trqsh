@@ -1,0 +1,75 @@
+---
+title: Webhooks & CI/CD Pipelines
+description: Test external webhook integrations and automate headless tunnels in GitHub Actions and GitLab CI.
+---
+
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+One of the most powerful use cases for **trqsh** is end-to-end integration testing in automated CI/CD environments. You can run automated tests against live payment gateways (Stripe, PayPal) or OAuth providers without deploying to staging servers.
+
+---
+
+## 1. Webhook Testing Workflow
+
+```
++----------------+          +-------------------+          +------------------+
+| Stripe /       | -------->| trqsh Edge        | -------->| Local Workstation|
+| GitHub Webhook |  HTTPS   | *.trqsh.uz        |   QUIC   | Webhook Handler  |
++----------------+          +-------------------+          +------------------+
+                                                                    |
+                                                            Inspect & Replay
+                                                            (Port 4040)
+```
+
+1. Start your local webhook receiver on port 3000.
+2. Launch a tunnel from the desktop app (**New tunnel** → your local port, subdomain `stripe-dev-test`):
+3. Set your Stripe Webhook endpoint in the Stripe Dashboard to:
+   `https://stripe-dev-test.trqsh.uz/api/webhooks/stripe`
+4. Trigger test events from Stripe. Inspect payload signatures, response status codes, and latency in real time at `http://127.0.0.1:4040`.
+
+---
+
+## 2. Headless Automation in GitHub Actions
+
+<Aside type="caution">
+Ephemeral CI tunnels depended on the distributed CLI (`install.sh` + `trqsh http …`), which is retired under desktop-only distribution (plan/13) — `https://trqsh.uz/install.sh` now serves only a deprecation notice, and that recipe no longer works as written. Until a headless agent distribution returns, test webhooks against a tunnel started from your desktop app, or build the agent from source in CI (`go build ./cmd/trqsh` from a checkout of `trqsh-tunnel/trqsh`) and drive its loopback control API. In the workflow below the tunnel steps are commented out accordingly; the test step shape is unchanged:
+</Aside>
+
+```yaml
+name: End-to-End Webhook Test
+
+on: [push, pull_request]
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies and start local server
+        run: |
+          npm ci
+          npm run start &
+          npx wait-on http://localhost:3000
+
+      # Formerly: install the CLI via install.sh and start an ephemeral tunnel
+      # (`trqsh http 3000 --subdomain ci-<run_id> --non-interactive`). Retired
+      # with CLI distribution — see the note above before adapting this job.
+
+      - name: Run Test Suite against Public Endpoint
+        run: |
+          npm run test:e2e -- --target="https://ci-${{ github.run_id }}.trqsh.uz"
+```
+
+---
+
+## Best Practices for CI Environments
+
+1. **Use Ephemeral Subdomains**: Incorporate `${{ github.run_id }}` or commit SHAs in the subdomain name to avoid collisions when parallel workflow jobs run simultaneously.
+2. **Store API Key in Secrets**: Never commit raw API keys to repository code. Always configure `TRQSH_API_KEY` as an encrypted repository secret.

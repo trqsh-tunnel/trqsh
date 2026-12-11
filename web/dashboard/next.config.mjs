@@ -1,6 +1,10 @@
+import { fileURLToPath } from "node:url";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  outputFileTracingRoot: fileURLToPath(new URL(".", import.meta.url)),
+  devIndicators: false,
   output: "standalone",
   ...(process.env.TRQSH_BUILD_CPUS
     ? { experimental: { cpus: Number(process.env.TRQSH_BUILD_CPUS) } }

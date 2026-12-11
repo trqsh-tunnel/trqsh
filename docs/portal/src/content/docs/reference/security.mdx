@@ -1,0 +1,48 @@
+---
+title: Security & Zero-Knowledge Model
+description: Detailed examination of encryption boundaries, credential isolation, and payload privacy.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Security is paramount when exposing developer workstations to the public internet. This document details the cryptographic boundaries and data protection policies implemented in **trqsh**.
+
+---
+
+## Encryption Boundaries
+
+```
+[ Public Client ]  --- TLS 1.3 (HTTPS) ---> [ trqshd Edge ]
+                                                  |
+                                             TLS 1.3 / QUIC
+                                             (mTLS / Token)
+                                                  |
+                                                  v
+[ Local App ]      <--- Loopback (HTTP) --- [ trqsh Agent ]
+```
+
+### 1. Inbound Public Traffic
+- Public visitors connect to `trqshd` over modern **TLS 1.3** (with TLS 1.2 compatibility).
+- Edge servers use modern cipher suites (`TLS_AES_128_GCM_SHA256`, `TLS_CHACHA20_POLY1305_SHA256`).
+
+### 2. Edge-to-Agent Tunnel Transport
+- The control and data multiplexing channel between the agent on your workstation and the edge server on port `4443` is encrypted with **TLS 1.3** (over QUIC or TCP).
+- Every stream within this tunnel is authenticated via session tokens negotiated during handshake.
+
+### 3. Agent-to-Localhost
+- By default, the agent forwards packets to `127.0.0.1` over plain HTTP/TCP. If your local app uses self-signed HTTPS, set `--scheme https`.
+
+---
+
+## Data Privacy & Zero Retention Policy
+
+1. **No Cloud Payload Storage**: Neither the edge gateway nor the control API stores, logs, or inspects the bodies of your HTTP requests or WebSocket messages. Traffic is streamed strictly in volatile memory.
+2. **Local-Only Inspector**: All request inspection data displayed at `http://127.0.0.1:4040` resides in the developer's workstation RAM. It is never uploaded to the cloud.
+3. **No Code Execution**: The agent cannot execute remote shell commands or access filesystem paths outside its working directory.
+
+---
+
+## Credential Storage
+
+- Local API keys and tokens are stored in `~/.trqsh/trqsh.yml` with strict operating system user file permissions (`0600` on POSIX systems, user ACLs on Windows).
+- If your device is lost or stolen, you can invalidate all active sessions immediately from the [Cloud Dashboard](/control-api/dashboard/).

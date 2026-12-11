@@ -1,0 +1,70 @@
+---
+title: Authentication & Tokens
+description: Learn how trqsh authenticates CLI agents, users, and automated services.
+---
+
+import { Tabs, TabItem, Steps, Aside } from '@astrojs/starlight/components';
+
+Security is built into every layer of the TRQSH platform. The Control API (`cmd/trqshapi`) supports two primary authentication mechanisms: **Browser Device Authorization Flow** for human developers, and **Bearer API Keys** for automated CI/CD and servers.
+
+---
+
+## 1. Browser Device Flow (OAuth 2.0 RFC 8628)
+
+The device authorization flow allows command-line agents on headless or personal machines to authenticate securely without entering passwords in the terminal.
+
+```
+Developer Workstation                               Browser / Cloud API
+  |                                                          |
+  |--- POST /v1/auth/device/code --------------------------->|
+  |<-- Device Code + User Code + Verification URL -----------|
+  |                                                          |
+  |  [User opens https://trqsh.uz/device and enters code]    |
+  |                                                          |
+  |--- Poll /v1/auth/device/token (every 5s) --------------->|
+  |    (Status: pending)                                     |
+  |                                                          |
+  |    [User clicks "Approve" in web dashboard]              |
+  |                                                          |
+  |<-- 200 OK (Returns API Key & Account Identity) ----------|
+```
+
+### Initiating in the Desktop App:
+Choose **Sign in with browser** on the app's login screen. Upon completion, the agent securely saves the returned API key in `~/.trqsh/trqsh.yml` (the same file legacy CLI installs used).
+
+---
+
+## 2. API Keys for Automation
+
+For servers, Docker containers, and CI/CD pipelines, generate a persistent API Key from the [Cloud Dashboard](/control-api/dashboard/) or via the API.
+
+### Environment Variable Usage:
+Set `TRQSH_API_KEY` in the environment of the bundled agent (or paste the key in the desktop app under **Use an API key instead**); the agent authenticates with it when connecting:
+
+```bash
+export TRQSH_API_KEY="trqsh_live_a1b2c3d4e5f6g7h8i9j0"
+```
+
+### Direct Header in HTTP Calls:
+When calling the Control REST API directly:
+```http
+GET /v1/account HTTP/1.1
+Host: api.trqsh.uz
+Authorization: Bearer trqsh_live_a1b2c3d4e5f6g7h8i9j0
+Content-Type: application/json
+```
+
+---
+
+## 3. Key Rotation & Revocation
+
+If an API key is inadvertently leaked or compromised:
+
+<Steps>
+
+1. Open the **trqsh Cloud Dashboard** at `https://trqsh.uz/dashboard`.
+2. Navigate to **Settings → API Keys**.
+3. Locate the compromised key and click **Revoke**.
+4. The Control API immediately marks the key invalid in PostgreSQL and instructs active edge nodes to disconnect any running sessions using that key within 5 seconds.
+
+</Steps>

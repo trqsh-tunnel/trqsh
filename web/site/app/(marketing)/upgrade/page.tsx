@@ -56,7 +56,7 @@ export default async function UpgradePage({
   ];
 
   return (
-    <div className="mx-auto max-w-content px-4 py-16 sm:px-6">
+    <div className="shell simple-page">
       <div className="mx-auto max-w-xl">
         <Link
           href="/pricing"
@@ -68,7 +68,7 @@ export default async function UpgradePage({
 
         <header className="mb-8">
           <p className="eyebrow mb-4">Your next step</p>
-          <h1 className="text-4xl font-semibold tracking-[-0.045em] text-foreground">
+          <h1 className="page-heading text-foreground">
             Upgrade to {name}
           </h1>
           <p className="mt-3 text-secondary">
@@ -99,7 +99,7 @@ export default async function UpgradePage({
           href={tgWithText}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 font-medium text-primary-foreground transition-opacity hover:opacity-90"
+          className="sketch-button yellow flex w-full items-center justify-center gap-2"
         >
           <Send className="h-4 w-4" aria-hidden="true" />
           Continue on Telegram

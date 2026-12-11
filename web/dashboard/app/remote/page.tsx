@@ -28,7 +28,7 @@ export default function RemoteLandingPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-page px-4">
+    <main className="connection-page flex min-h-screen items-center justify-center bg-page px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
@@ -38,7 +38,7 @@ export default function RemoteLandingPage() {
           <p className="mt-1 text-sm text-secondary">Enter the code shown by /qr in your console.</p>
         </div>
 
-        <form onSubmit={onSubmit} className="rounded-lg border border-border bg-surface p-6 shadow-sm">
+        <form onSubmit={onSubmit} className="connection-card rounded-lg border border-border bg-surface p-6 shadow-sm">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="pair_code" className="text-sm font-medium">
               Pairing code

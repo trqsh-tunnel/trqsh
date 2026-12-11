@@ -1,0 +1,55 @@
+---
+title: Error Diagnostics & Resolution
+description: Comprehensive directory of trqsh error codes, root causes, and step-by-step troubleshooting.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+When a tunnel encounters network interruptions, upstream app crashes, or authorization issues, **trqsh** returns standardized error codes. Use this reference to diagnose and resolve issues quickly.
+
+---
+
+## Error Codes Directory
+
+| Error Code | HTTP Status | Meaning | Immediate Action |
+| :--- | :---: | :--- | :--- |
+| `ERR_TUNNEL_NOT_FOUND` | `404` | No active tunnel is registered for this subdomain or hostname. | Verify that your agent is currently running and that the subdomain matches. |
+| `ERR_AGENT_OFFLINE` | `502` | The tunnel is registered in Redis, but the agent disconnected unexpectedly. | Check workstation internet connectivity or restart the agent CLI. |
+| `ERR_UPSTREAM_REFUSED` | `502` | The edge connected to the agent, but the agent could not connect to `localhost:port`. | Ensure your local app (e.g. Node, Python) is actually running and listening on the specified port. |
+| `ERR_UPSTREAM_TIMEOUT` | `504` | Your local server took longer than 30 seconds to send a response. | Check for unhandled exceptions, database deadlocks, or long-running queries on your local app. |
+| `ERR_AUTH_REQUIRED` | `401` | Basic authentication is enabled on this tunnel and was either missing or invalid. | Supply valid Basic-auth credentials (set on the tunnel in the desktop app) in the browser prompt or Authorization header. |
+| `ERR_QUOTA_EXCEEDED` | `429` | Account plan limit reached (e.g. maximum concurrent tunnels or bandwidth cap). | Check the app's Account screen or upgrade tier in the cloud dashboard. |
+| `ERR_SUBDOMAIN_RESERVED` | `403` | Requested subdomain is claimed by a different account. | Choose a unique subdomain or verify you are signed in with the owning account. |
+| `ERR_CUSTOM_DOMAIN_UNVERIFIED` | `400` | DNS CNAME or TXT challenge records are missing or failed verification. | Check DNS records using `dig` or `nslookup` and re-run domain verification. |
+
+---
+
+## Detailed Diagnostic Sequences
+
+### 1. Diagnosing `ERR_UPSTREAM_REFUSED`
+
+This is the most common error encountered during local development. It means trqsh is functioning properly, but your local application is not responding on the target port:
+
+1. **Verify Local Port Binding**:
+   Test if your service is responding directly on your machine:
+   ```bash
+   curl -I http://127.0.0.1:3000
+   ```
+2. **Check IPv4 vs IPv6 Binding**:
+   Some modern frameworks (such as Node 18+) bind to IPv6 `::1` by default rather than IPv4 `127.0.0.1`.
+   Ensure your app is configured to listen on `0.0.0.0` or `127.0.0.1`.
+3. **Check the detected ports**:
+   Open the desktop app's **New tunnel** dialog — it scans and lists all currently listening ports on your workstation.
+
+---
+
+### 2. Diagnosing QUIC Handshake Timeouts
+
+If the agent reports:
+```text
+[WARN] QUIC handshake timeout (UDP 4443). Falling back to TLS-over-TCP...
+```
+
+- This indicates your network router or corporate VPN is blocking outbound UDP traffic on port `4443`.
+- **trqsh automatically switches to TCP/yamux transport**, so your tunnels will continue to work normally.
+- If you wish to enable high-speed QUIC, configure your firewall to permit outbound UDP packets to destination port `4443`.

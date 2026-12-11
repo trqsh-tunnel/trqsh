@@ -1,0 +1,54 @@
+---
+title: Installation Guide
+description: Install the trqsh desktop app on Windows, macOS or Linux — no terminal required.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+Install the **trqsh desktop app**. It bundles the tunnel agent inside a native installer for Windows, macOS and Linux — no Node.js, Python or terminal needed. The standalone CLI is retired (desktop-only distribution): its `install.sh`/`install.ps1` scripts, npm and PyPI packages are no longer published, and those URLs now only explain the move. Existing CLI installs keep working for now, and the app reuses the same `~/.trqsh` sign-in and config.
+
+## 1. Download the installer
+
+Open [trqsh.uz/download](https://trqsh.uz/download) — it detects your OS and links the right installer from the current `desktop-v*` release:
+
+| Operating system | Installer |
+| :--- | :--- |
+| Windows x64 | `trqsh_<version>_x64-setup.exe` (or the `.msi`) |
+| macOS (Apple Silicon + Intel) | `trqsh_<version>_universal.dmg` |
+| Linux x64 | AppImage, `.deb` or `.rpm` |
+
+<Aside type="caution">
+Current gaps: ARM64-Windows and ARM64-Linux native installers are not published yet — see the [release page](https://github.com/trqsh-tunnel/trqsh/releases) for the full asset list (verify any download against its `checksums.txt`). Builds are unsigned previews unless the release notes say otherwise: Windows may warn about an unknown publisher — choose **More info → Run anyway**; on macOS, right-click the app → **Open** the first time.
+</Aside>
+
+## 2. Sign in and start a tunnel
+
+<Steps>
+
+1. Launch **trqsh** from your applications menu or system tray.
+2. Sign in with GitHub or Google inside the app (or use **Use an API key instead**).
+3. Choose **New tunnel**, pick a detected local port or enter one (e.g. `3000`), and copy the public URL from the tunnel card.
+
+</Steps>
+
+Closing the window parks trqsh in the tray with tunnels still running; quit from the tray menu or the in-app Quit.
+
+## 3. Update
+
+Download the new installer from [trqsh.uz/download](https://trqsh.uz/download) (or use the app's update check) and run it over the old install. Your data in `~/.trqsh` is untouched.
+
+## 4. Uninstall
+
+<Steps>
+
+1. Remove the app with your OS installer/uninstaller.
+2. To also erase local sign-in, config and cache, delete the `~/.trqsh` folder.
+
+</Steps>
+
+That does not delete your cloud account — manage keys, domains and billing in the [dashboard](https://app.trqsh.uz).
+
+<Aside type="tip">
+Coming from the CLI? Everything carries over — sign-in, saved tunnels and config.
+`/http 3000` → **New tunnel**; `/pin traffic` → the **Inspector** screen; `/down` → tray **Quit**.
+</Aside>

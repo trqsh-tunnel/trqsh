@@ -1,0 +1,111 @@
+---
+title: Full Stack Docker Compose
+description: Spin up the entire trqsh platform locally with a single Docker Compose command.
+---
+
+import { Steps, Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+One of the greatest strengths of **trqsh** is that you can run the entire cloud platform locally for development, offline testing, or private enterprise hosting.
+
+---
+
+## The Local Architecture
+
+Running the local Compose stack spins up 7 synchronized services:
+
+```
++--------------------------------------------------------------------------+
+| TRQSH DOCKER COMPOSE NETWORK                                             |
+|                                                                          |
+|  +--------------------+        +--------------------+                    |
+|  | PostgreSQL (:5432) |        | Redis (:6379)      |                    |
+|  +---------^----------+        +---------^----------+                    |
+|            |                             |                               |
+|  +---------+----------+        +---------+----------+                    |
+|  | trqshapi (:8081)   |        | trqshd Edge        |                    |
+|  | (Control Plane)    |        | (:80, :443, :4443) |                    |
+|  +---------^----------+        +---------^----------+                    |
+|            |                             |                               |
+|  +---------+----------+                  |                               |
+|  | Web Dashboard      |                  |                               |
+|  | (:3005)            |                  |                               |
+|  +--------------------+                  |                               |
+|                                          |                               |
+|  +--------------------+                  |                               |
+|  | Marketing / Docs   |                  |                               |
+|  | (:3004)            |                  |                               |
+|  +--------------------+                  v                               |
+|                         External Agent Connection (127.0.0.1:4443)       |
++--------------------------------------------------------------------------+
+```
+
+---
+
+## Starting the Stack
+
+<Steps>
+
+1. **Clone the Repository**:
+   ```bash
+   git clone https://github.com/trqsh-tunnel/trqsh.git
+   cd trqsh
+   ```
+
+2. **Launch with Docker Compose**:
+   Run the persistent development stack:
+   ```bash
+   docker compose -p trqsh-local \
+     -f deploy/docker-compose.dev.yml \
+     -f deploy/docker-compose.local.yml \
+     --profile web up -d --build --wait
+   ```
+
+3. **Verify Service Health**:
+   Once running, the following endpoints are published to `localhost`:
+
+   | Service | Local URL | Description |
+   | :--- | :--- | :--- |
+   | **Documentation & Site** | `http://localhost:3004` | Public landing page and guides. |
+   | **Web Dashboard** | `http://localhost:3005` | Account console and key manager. |
+   | **Control API / Swagger** | `http://localhost:8081` | REST API and interactive Swagger at `/docs`. |
+   | **Edge Agent Transport** | `127.0.0.1:4443` | QUIC (UDP) and TLS (TCP) tunnel listener. |
+   | **Edge Public HTTP** | `http://localhost:80` | Public tunnel ingress router. |
+   | **Mailhog (Email UI)** | `http://localhost:8025` | Inspects verification emails locally. |
+
+</Steps>
+
+---
+
+## Connecting a Local Agent to the Self-Hosted Stack
+
+Point the agent at this local Docker deployment instead of the official cloud with environment variables, then start tunnels from the desktop app — the bundled agent inherits its process environment:
+
+<Tabs>
+  <TabItem label="PowerShell">
+    ```powershell
+    $env:TRQSH_API_URL = "http://localhost:8081"
+    $env:TRQSH_SERVER = "127.0.0.1:4443"
+    # launch the desktop app (or, for contributors: pnpm tauri dev in desktop/)
+    ```
+  </TabItem>
+
+  <TabItem label="Bash / Zsh">
+    ```bash
+    export TRQSH_API_URL="http://localhost:8081"
+    export TRQSH_SERVER="127.0.0.1:4443"
+    # launch the desktop app (or, for contributors: pnpm tauri dev in desktop/)
+    ```
+  </TabItem>
+</Tabs>
+
+The tunnel will bind against `*.lvh.me` (which resolves automatically to `127.0.0.1`), allowing complete end-to-end testing without external network access!
+
+---
+
+## Stopping the Local Stack
+
+To stop containers while preserving database state and volumes:
+
+```bash
+docker compose -p trqsh-local -f deploy/docker-compose.dev.yml -f deploy/docker-compose.local.yml down
+```

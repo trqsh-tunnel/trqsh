@@ -1,0 +1,91 @@
+---
+title: Routing & Session Welding
+description: How trqshd resolves domains and welds public sockets to private workstation streams.
+---
+
+import { Steps } from '@astrojs/starlight/components';
+
+When an external client visits a public URL hosted by trqsh, the edge server must resolve which developer machine owns that tunnel, allocate a virtual stream, and bridge the two connections with minimal latency.
+
+---
+
+## 1. Domain & SNI Resolution
+
+When an incoming connection hits the edge on port 80 (HTTP) or 443 (HTTPS):
+
+1. **For HTTPS Connections**:
+   - The edge reads the **Server Name Indication (SNI)** extension during the TLS ClientHello before terminating encryption.
+   - Example SNI: `test-api.trqsh.uz` or `webhook.example.com`.
+   - The edge selects the appropriate certificate from its in-memory certificate cache (wildcard `*.trqsh.uz` or custom ACME certificate).
+
+2. **For Plain HTTP Connections**:
+   - The edge parses the initial HTTP request line and extracts the `Host` header.
+   - If HTTPS redirection is enabled, it returns `301 Moved Permanently` to `https://...`.
+
+---
+
+## 2. The Redis Session Registry
+
+All active tunnel mappings are registered in Redis. This allows edge nodes to remain stateless and share lookup tables.
+
+### Key Data Structures
+
+```text
+# 1. Routing Key: Maps hostname to active session ID
+KEY: "trqsh:route:test-api.trqsh.uz"
+TYPE: string
+VALUE: "sess_8f3a9e21"
+TTL: 90 seconds (refreshed by agent keepalives)
+
+# 2. Session Metadata: Stores node address, account ID, and protocol
+KEY: "trqsh:session:sess_8f3a9e21"
+TYPE: hash
+FIELDS:
+  account_id:  "acc_12345"
+  edge_node:   "edge-node-01.trqsh.internal"
+  protocol:    "http"
+  local_addr:  "127.0.0.1:3000"
+  created_at:  "1730462400"
+```
+
+---
+
+## 3. High-Throughput Connection Welding
+
+"Welding" is the process of joining two independent network streams:
+- **Left Socket**: The public browser / API client connected to `trqshd`.
+- **Right Socket**: A multiplexed virtual stream opened across the agent's persistent QUIC/yamux session.
+
+```
+Public Internet Client                         Workstation Local Server
+  (e.g., Browser)                                (e.g., localhost:3000)
+       |                                                    |
+       v                                                    v
+[ Public TCP Socket ]                                [ Local App Socket ]
+       |                                                    |
+       |                   +-----------------+              |
+       +==================>|  trqshd (Edge)  |<=============+
+       |   Zero-Copy Pipe  |  Welding Engine |  QUIC Stream
+       +<==================|  (sync.Pool)    |==============+
+                           +-----------------+
+```
+
+### Zero-Copy Memory Optimization
+In Go (`internal/server/weld.go`), welding uses allocated buffer pools (`sync.Pool`) to avoid garbage collection pressure under tens of thousands of concurrent connections:
+
+```go
+// Bidirectional copy pipe with buffer pooling
+go func() {
+    buf := bufferPool.Get().([]byte)
+    defer bufferPool.Put(buf)
+    io.CopyBuffer(agentStream, publicConn, buf)
+}()
+
+go func() {
+    buf := bufferPool.Get().([]byte)
+    defer bufferPool.Put(buf)
+    io.CopyBuffer(publicConn, agentStream, buf)
+}()
+```
+
+Once both ends close or one side encounters an EOF, resources are recycled immediately.

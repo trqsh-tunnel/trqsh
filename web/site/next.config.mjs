@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 // Public origin, e.g. https://trqsh.uz. When it is a bare registrable domain,
 // the www host is sent here instead of serving a second copy of the site.
 const siteOrigin = new URL(process.env.TRQSH_SITE_URL || "https://trqsh.uz");
@@ -11,6 +13,8 @@ const wwwHost =
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  outputFileTracingRoot: fileURLToPath(new URL(".", import.meta.url)),
+  devIndicators: false,
   // Self-contained server build for Docker (.next/standalone/server.js).
   output: "standalone",
   ...(process.env.TRQSH_BUILD_CPUS

@@ -1,0 +1,90 @@
+---
+title: trqsh Documentation
+description: Your localhost, live on the internet. Enterprise developer tunneling with QUIC-first transport.
+template: splash
+hero:
+  tagline: Connect local HTTP, TCP, and UDP services to the internet through an authenticated agent with QUIC-first transport and automatic TCP fallback.
+  image:
+    file: ../../assets/logo.svg
+  actions:
+    - text: Quickstart (5 min)
+      link: /getting-started/quickstart/
+      icon: right-arrow
+      variant: primary
+    - text: Architecture Deep-Dive
+      link: /getting-started/architecture/
+      icon: external
+      variant: secondary
+    - text: Control API Explorer
+      link: /control-api/api-reference/
+      icon: puzzle
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<div align="center">
+  <div style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 9999px; background: rgba(0, 173, 216, 0.1); border: 1px solid rgba(0, 173, 216, 0.3); font-size: 0.85rem; font-weight: 600; color: #38bdf8; margin-top: -1rem; margin-bottom: 2rem;">
+    <span style="width: 8px; height: 8px; border-radius: 50%; background: #00add8; box-shadow: 0 0 10px #00add8; display: inline-block;"></span>
+    v1.0.0 Production Release · Open Source (Apache 2.0)
+  </div>
+</div>
+
+<div class="terminal-window">
+  <div class="terminal-header">
+    <div class="terminal-dots">
+      <div class="terminal-dot dot-red"></div>
+      <div class="terminal-dot dot-yellow"></div>
+      <div class="terminal-dot dot-green"></div>
+    </div>
+    <div class="terminal-title">trqsh desktop — tunnel live</div>
+  </div>
+  <div class="terminal-body">
+    <div class="term-muted">Signed in as <span class="term-white">otabek</span> (Pro Tier)</div>
+    <div style="margin-top: 8px;"><span class="term-cyan">New tunnel</span> — http://localhost:3000 · subdomain staging-api</div>
+    <div class="term-green">✔ Tunnel established successfully</div>
+    <div class="term-white" style="margin-left: 14px;">Public URL:  <span class="term-cyan" style="text-decoration: underline;">https://staging-api.trqsh.uz</span></div>
+    <div class="term-muted" style="margin-left: 14px;">Forwarding:  http://127.0.0.1:3000</div>
+    <div class="term-muted" style="margin-left: 14px;">Transport:   QUIC (UDP 4443) · Latency: 12ms · TLS 1.3</div>
+    <div style="margin-top: 8px;">Inspector — watching requests<span class="cursor-blink"></span></div>
+  </div>
+</div>
+
+## Quick Installation
+
+Download the **desktop app** for Windows, macOS or Linux from
+[trqsh.uz/download](https://trqsh.uz/download) — one native installer, no
+terminal, Node.js or Python required. Then sign in inside the app and start a
+tunnel. (The standalone CLI installers and npm/pip packages are retired;
+existing installs keep working, and `~/.trqsh` carries over.)
+
+---
+
+## Explore by Product
+
+<CardGrid stagger>
+  <Card title="Desktop App" icon="laptop">
+    Native workspace for tunnels, accounts and the request inspector — sign in, start a tunnel with one click, stay in the tray.
+    [Explore the Desktop App →](/desktop/overview/)
+  </Card>
+  <Card title="Edge Ingress (trqshd)" icon="random">
+    High-throughput edge router supporting QUIC (HTTP/3), yamux TCP fallback, dynamic SNI routing, and Redis session welding.
+    [Learn Edge Architecture →](/edge/overview/)
+  </Card>
+  <Card title="Control Plane (trqshapi)" icon="setting">
+    RESTful cloud control plane managing device OAuth flows, API keys, custom domains, DNS verification, and quotas.
+    [View API Reference →](/control-api/api-reference/)
+  </Card>
+  <Card title="Tunnels & Protocols" icon="bars">
+    Expose HTTP, WebSockets, raw TCP databases (Postgres/MySQL), and UDP game servers. Protect endpoints with Basic Auth.
+    [Configure Tunnels →](/tunnels/http-tunnels/)
+  </Card>
+  <Card title="Self-Hosting & DevOps" icon="document">
+    Deploy the full stack anywhere: multi-container Docker Compose, Kubernetes with Helm, systemd daemons, or single container.
+    [Self-Hosting Guide →](/self-hosting/docker-compose/)
+  </Card>
+  <Card title="Security & Inspector" icon="warning">
+    Local request/response capture with real-time replay, zero-knowledge payload privacy, and robust TLS 1.3 encryption boundaries.
+    [Review Security Model →](/reference/security/)
+  </Card>
+</CardGrid>

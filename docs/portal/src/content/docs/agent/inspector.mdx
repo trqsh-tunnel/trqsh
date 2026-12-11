@@ -1,0 +1,66 @@
+---
+title: Traffic Inspector & Replay
+description: Debug incoming webhooks and HTTP traffic locally with real-time inspection and replay.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+When developing webhooks (e.g., Stripe, Shopify, GitHub Actions) or debugging API requests, being able to inspect exact headers and request bodies is essential.
+
+**trqsh** includes a built-in, local **Traffic Inspector** running at `http://127.0.0.1:4040`.
+
+---
+
+## Key Capabilities
+
+1. **Zero-Cloud Privacy**: Captured HTTP request and response bytes are stored **exclusively in your local machine's RAM**. They are never transmitted to or stored in trqsh cloud servers.
+2. **One-Click Replay**: Repeat any webhook or API call with identical headers and body payloads directly to your local port without needing to trigger the third-party provider again.
+3. **Formatted Body Viewers**: Automatically formats and syntax-highlights JSON, XML, form-encoded data, and multipart file uploads.
+4. **Header & Timing Analysis**: Displays DNS timing, edge transit duration, and local application processing latency.
+
+---
+
+## Using the Web Inspector
+
+<Steps>
+
+1. **Open the Inspector**:<br />
+   While `trqsh` is running, open your web browser and navigate to:
+   `http://127.0.0.1:4040`
+
+2. **Send Traffic to Your Tunnel**:<br />
+   Send a request to your public URL (e.g. `https://your-subdomain.trqsh.uz/webhook`).
+
+3. **Inspect the Transaction**:<br />
+   Click on the captured entry in the left sidebar to view:
+   - **Request Tab**: HTTP method, URI, query parameters, headers, and payload.
+   - **Response Tab**: Response status code (e.g. `200 OK`, `500 Internal Error`), return headers, and response body.
+   - **Timing Tab**: Total round-trip time and transfer byte sizes.
+
+4. **Replay the Request**:<br />
+   Click the **Replay** button in the top right of the UI. The agent immediately resends the captured payload to `http://localhost:3000` and displays the fresh response.
+
+</Steps>
+
+---
+
+## Buffer Limits & Configuration
+
+To prevent memory leaks during heavy load testing, the inspector uses an in-memory ring buffer:
+
+- **Max Requests**: Default is `500` requests. When the buffer is full, the oldest request is dropped.
+- **Max Body Size**: Default is `1 MB` per payload. Larger payloads are truncated with a visual indicator.
+
+You can customize these parameters in `~/.trqsh/trqsh.yml`:
+
+```yaml
+inspector:
+  enabled: true
+  port: 4040
+  max_requests: 1000
+  capture_body_limit: 5242880 # 5 MB
+```
+
+<Aside type="tip">
+To disable request capturing entirely for production or high-throughput benchmarks, launch with `--inspect=false` or set `inspector.enabled: false`.
+</Aside>
