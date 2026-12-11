@@ -70,7 +70,10 @@ jobs:
           set -e
           case $code in
             0) ;;
-            75) echo "::warning::Deployment is not enabled on the host yet (see deploy/AUTO-DEPLOY.md)" ;;
+            75)
+              echo "::error::Nothing was deployed: deployment is not enabled on the host (see deploy/AUTO-DEPLOY.md)"
+              exit 75
+              ;;
             76) echo "::notice::$SHA was superseded by a newer main commit" ;;
             *) exit "$code" ;;
           esac

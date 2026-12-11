@@ -31,10 +31,12 @@ separate staging host for rehearsing risky changes first.
 CI/CD lives in [`../.github/workflows/`](../.github/workflows/) and
 [`../.goreleaser.yaml`](../.goreleaser.yaml).
 
-> **No automated deploy workflow.** Production runs on a single docker-compose VPS
-> (see [`PRODUCTION.md`](PRODUCTION.md)), not Kubernetes. The Helm chart under
-> `helm/trqsh` is kept and lint/template-tested in CI (`ci.yml`) for future
-> Kubernetes use, but no CI job runs `helm upgrade` against a cluster.
+Production runs on a single Docker Compose VPS. The **Images** workflow
+publishes images, then **Deploy** updates the configured host through a
+restricted SSH gateway once host deployment is enabled; see
+[`AUTO-DEPLOY.md`](AUTO-DEPLOY.md). The Helm chart under `helm/trqsh` is kept and
+lint/template-tested in CI (`ci.yml`) for future Kubernetes use, but no CI job
+runs `helm upgrade` against a cluster.
 
 ## Local (M1 in one command)
 
