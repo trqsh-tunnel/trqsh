@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Globe, Plus, Square } from "lucide-react";
+import {
+  Activity,
+  ArrowDownUp,
+  ExternalLink,
+  Plus,
+  Radio,
+  Square,
+} from "lucide-react";
 import { agent } from "@/lib/agent";
 import { bytes, count } from "@/lib/format";
 import { friendlyError } from "@/lib/errors";
 import type { Tunnel } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useNow, useWindowWidth } from "@/lib/hooks";
+import { useNow } from "@/lib/hooks";
 import { tunnelCurl } from "@/lib/curl";
 import { Sparkline } from "@/components/sparkline";
 import { useToast } from "@/components/ui/toast";
@@ -15,10 +22,17 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { Spinner } from "@/components/ui/spinner";
 import { CopyButton } from "@/components/copy-button";
 import { Stat } from "@/components/stat";
-import { Empty } from "@/components/empty";
+import { TunnelDrawing } from "@/components/brand";
+import { modKey } from "@/lib/hooks";
 
 const dotFor = (s: string): "online" | "connecting" | "error" | "offline" =>
-  s === "online" ? "online" : s === "connecting" ? "connecting" : s === "error" ? "error" : "offline";
+  s === "online"
+    ? "online"
+    : s === "connecting"
+      ? "connecting"
+      : s === "error"
+        ? "error"
+        : "offline";
 
 // Mirrors status-dot.tsx's own tone mapping, reused for the card's left-edge
 // accent bar so the two "this channel is live" signals agree with each other.
@@ -53,7 +67,8 @@ function TunnelCard({ t, onChanged }: { t: Tunnel; onChanged: () => void }) {
   // Uptime from the server-side created_at so it survives a window reload; the
   // client-timed fallback (firstSeen) is only used if the agent sent no stamp.
   const created = Date.parse(t.created_at);
-  const createdMs = Number.isFinite(created) && created > 0 ? created : firstSeen;
+  const createdMs =
+    Number.isFinite(created) && created > 0 ? created : firstSeen;
 
   // Sample request rate once per wall-clock second into a 30-point buffer.
   useEffect(() => {
@@ -81,7 +96,7 @@ function TunnelCard({ t, onChanged }: { t: Tunnel; onChanged: () => void }) {
   const status = dotFor(t.status);
 
   return (
-    <div className="card-hover relative flex flex-col overflow-hidden rounded-lg border border-border bg-surface p-4 pl-5">
+    <div className="tunnel-card card-hover relative flex flex-col overflow-hidden rounded-lg border border-border bg-surface p-4 pl-5">
       <span
         className={cn("absolute inset-y-0 left-0 w-[3px]", accentTone[status])}
         aria-hidden
@@ -90,13 +105,12 @@ function TunnelCard({ t, onChanged }: { t: Tunnel; onChanged: () => void }) {
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex items-center gap-2">
             <StatusDot status={status} />
-            <span className="truncate text-sm font-semibold">{t.name}</span>
+            <span className="tunnel-name truncate text-sm font-semibold">
+              {t.name || `${t.proto.toUpperCase()} tunnel`}
+            </span>
             <Badge tone="neutral" className="uppercase">
               {t.proto}
             </Badge>
-            <span className="tabular text-xs text-muted">
-              {t.status === "online" ? fmtUptime(now - createdMs) : t.status}
-            </span>
           </div>
           <div className="flex items-center gap-1.5">
             <a
@@ -111,7 +125,7 @@ function TunnelCard({ t, onChanged }: { t: Tunnel; onChanged: () => void }) {
               )}
               title={t.public_url}
             >
-              {t.public_url}
+              {t.public_url.replace(/^https?:\/\//, "")}
             </a>
             <CopyButton
               value={t.public_url}
@@ -130,12 +144,24 @@ function TunnelCard({ t, onChanged }: { t: Tunnel; onChanged: () => void }) {
               </Button>
             )}
           </div>
-          <p className="text-xs text-muted">
-            → <span className="selectable font-mono">{t.local_addr}</span>
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
+            <span>
+              → <span className="selectable font-mono">{t.local_addr}</span>
+            </span>
+            <span>
+              {t.status === "online"
+                ? `Online · ${fmtUptime(now - createdMs)}`
+                : t.status}
+            </span>
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-2">
-          <Button variant="secondary" size="sm" onClick={stop} disabled={stopping}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={stop}
+            disabled={stopping}
+          >
             {stopping ? <Spinner /> : <Square className="size-3.5" />}
             Stop
           </Button>
@@ -170,7 +196,9 @@ function TunnelCard({ t, onChanged }: { t: Tunnel; onChanged: () => void }) {
         <Stat
           className="px-3"
           label="Conns"
-          value={<span className="text-wire">{count(t.metrics.connections)}</span>}
+          value={
+            <span className="text-wire">{count(t.metrics.connections)}</span>
+          }
         />
         <Stat
           className="px-3"
@@ -180,7 +208,9 @@ function TunnelCard({ t, onChanged }: { t: Tunnel; onChanged: () => void }) {
         <Stat
           className="pl-3"
           label="Out"
-          value={<span className="text-wire">{bytes(t.metrics.bytes_out)}</span>}
+          value={
+            <span className="text-wire">{bytes(t.metrics.bytes_out)}</span>
+          }
         />
       </div>
     </div>
@@ -196,8 +226,6 @@ export function Tunnels({
   onNew: () => void;
   onChanged: () => void;
 }) {
-  const twoCol = useWindowWidth() >= 1040;
-
   const totals = tunnels.reduce(
     (acc, t) => ({
       requests: acc.requests + t.metrics.requests,
@@ -209,44 +237,75 @@ export function Tunnels({
 
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="tunnel-welcome">
         <div>
-          <h1 className="text-base font-semibold">Tunnels</h1>
-          <p className="text-xs text-muted">
-            {tunnels.length === 0
-              ? "No active tunnels"
-              : `${tunnels.length} active ${tunnels.length === 1 ? "tunnel" : "tunnels"}`}
+          <p className="eyebrow">YOUR LOCAL WORK, CONNECTED</p>
+          <h1>Tunnels</h1>
+          <p className="text-xs text-secondary">
+            A little local. A world of possibilities.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          {tunnels.length > 0 && (
-            <div className="tabular hidden items-center gap-3 font-mono text-xs text-wire sm:flex">
-              <span>{count(totals.requests)} req</span>
-              <span>↓ {bytes(totals.bytesIn)}</span>
-              <span>↑ {bytes(totals.bytesOut)}</span>
-            </div>
-          )}
-          <Button onClick={onNew}>
-            <Plus />
-            New tunnel
-          </Button>
+        <Button onClick={onNew}>
+          <Plus />
+          New tunnel
+        </Button>
+      </div>
+      <div className="workspace-summary" aria-label="Session overview">
+        <div className="summary-item">
+          <Radio />
+          <div>
+            <span>Active tunnels</span>
+            <strong>
+              {tunnels.filter((t) => t.status === "online").length}
+            </strong>
+          </div>
+        </div>
+        <div className="summary-item">
+          <Activity />
+          <div>
+            <span>Requests</span>
+            <strong>{count(totals.requests)}</strong>
+          </div>
+        </div>
+        <div className="summary-item">
+          <ArrowDownUp />
+          <div>
+            <span>Data transferred</span>
+            <strong>{bytes(totals.bytesIn + totals.bytesOut)}</strong>
+          </div>
         </div>
       </div>
-
       {tunnels.length === 0 ? (
-        <Empty
-          icon={Globe}
-          title="No tunnels running"
-          hint="Start a tunnel to expose a local port to the public internet with a secure HTTPS URL."
-          action={
-            <Button variant="secondary" onClick={onNew}>
+        <section className="first-tunnel">
+          <TunnelDrawing />
+          <div className="first-tunnel-copy">
+            <p className="eyebrow">FROM LOCALHOST, WITH LOVE</p>
+            <h2>
+              Your next idea.
+              <br />
+              One link away.
+            </h2>
+            <p>
+              Share a preview, catch a webhook, or reach your local services.
+              Start with the port your app is running on.
+            </p>
+            <Button onClick={onNew}>
               <Plus />
               Start your first tunnel
             </Button>
-          }
-        />
+            <small>
+              Or press <kbd>{modKey} N</kbd> · HTTP, TCP, UDP &amp; TLS
+            </small>
+          </div>
+        </section>
       ) : (
-        <div className={cn("grid gap-3", twoCol ? "grid-cols-2" : "grid-cols-1")}>
+        <div
+          className="grid gap-4"
+          style={{
+            gridTemplateColumns:
+              "repeat(auto-fit, minmax(min(100%, 350px), 1fr))",
+          }}
+        >
           {tunnels.map((t) => (
             <TunnelCard key={t.id} t={t} onChanged={onChanged} />
           ))}

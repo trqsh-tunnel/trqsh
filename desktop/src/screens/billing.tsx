@@ -1,176 +1,147 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpRight, Info, RefreshCw } from "lucide-react";
-import { cloud, host, agent, type HostInfo } from "@/lib/agent";
+import { ArrowUpRight, CreditCard, RefreshCw } from "lucide-react";
+import { agent, cloud } from "@/lib/agent";
+import { friendlyError } from "@/lib/errors";
 import { bytes, count } from "@/lib/format";
+import { UPGRADE_URL } from "@/lib/links";
 import type { Me } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { InlineAlert } from "@/components/ui/inline-alert";
+import { Meter } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Stat } from "@/components/stat";
 
-/** Illustrative $/GB used only to render a plausible "Overall cost" figure —
- *  trqsh doesn't meter usage-based billing today (Free is genuinely free;
- *  paid plans are flat-rate, sold manually). Every number this produces is
- *  tagged "Estimated" in the UI. Swap for a real GET /cloud/billing/* call
- *  once that endpoint exists — this file is the only place that needs to
- *  change; MonthSummary is already shaped for it. */
-const ESTIMATED_RATE_PER_GB = 0.08;
-function estimateCost(plan: string, bytesTotal: number): number {
-  if (plan === "free") return 0;
-  return (bytesTotal / 1024 ** 3) * ESTIMATED_RATE_PER_GB;
-}
-
-interface MonthSummary {
-  label: string;
-  bytesTotal: number;
-  requests: number;
-  /** True for the live current month (real data); false for history (mocked
-   *  below — there's no usage-history endpoint yet, see the module comment). */
-  live: boolean;
-}
-
-/** Placeholder history until a real GET /cloud/usage/history exists. Numbers
- *  are illustrative, not fabricated user data — clearly a fixed constant. */
-const MOCK_HISTORY: MonthSummary[] = [
-  { label: "Last month", bytesTotal: 41 * 1024 ** 3, requests: 128_400, live: false },
-  { label: monthLabel(-2), bytesTotal: 33 * 1024 ** 3, requests: 96_150, live: false },
-  { label: monthLabel(-3), bytesTotal: 12 * 1024 ** 3, requests: 40_820, live: false },
-];
-
-function monthLabel(offset: number): string {
-  const d = new Date();
-  d.setMonth(d.getMonth() + offset);
-  return d.toLocaleDateString(undefined, { month: "long" });
-}
-
-function MonthCard({
-  month,
-  plan,
-  loading,
-}: {
-  month: MonthSummary;
-  plan: string;
-  /** Only the live "This month" card can genuinely be loading — the mocked
-   *  history cards are constants and never pass this. */
-  loading?: boolean;
-}) {
-  const cost = estimateCost(plan, month.bytesTotal);
-  const estimated = plan !== "free";
-  return (
-    <Card className={month.live ? "border-primary/30 bg-primary/5" : undefined}>
-      <CardHeader className="flex-row items-center justify-between">
-        <CardTitle>{month.label}</CardTitle>
-        {month.live && <Badge tone="primary">Live</Badge>}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {loading ? (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              <Skeleton className="h-8" />
-              <Skeleton className="h-8" />
-            </div>
-            <div className="flex items-center justify-between border-t border-border pt-3">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-4 w-10" />
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              <Stat label="Traffic" value={<span className="text-wire">{bytes(month.bytesTotal)}</span>} />
-              <Stat label="Requests" value={<span className="text-wire">{count(month.requests)}</span>} />
-            </div>
-            <div className="flex items-center justify-between border-t border-border pt-3">
-              <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted">
-                Overall cost
-                {estimated && (
-                  <span title="Estimated from usage — trqsh doesn't meter usage-based billing yet.">
-                    <Info className="size-3" />
-                  </span>
-                )}
-              </span>
-              <span className="flex items-center gap-1.5">
-                {estimated && (
-                  <Badge tone="neutral" className="text-[10px]">
-                    Estimated
-                  </Badge>
-                )}
-                <span className="tabular text-sm font-semibold text-good">
-                  {cost === 0 ? "$0" : `$${cost.toFixed(2)}`}
-                </span>
-              </span>
-            </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
 export function Billing() {
   const [me, setMe] = useState<Me | null>(null);
-  const [env, setEnv] = useState<HostInfo | null>(null);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
     setLoading(true);
+    setError(null);
     cloud
       .me()
       .then(setMe)
-      .catch(() => {})
+      .catch((e) => setError(friendlyError(e)))
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => load(), [load]);
-  useEffect(() => {
-    host.env().then(setEnv).catch(() => {});
-  }, []);
-
-  const plan = (me?.plan || "free").toLowerCase();
-  const thisMonth: MonthSummary = {
-    label: "This month",
-    bytesTotal: me ? me.usage.bytes_in + me.usage.bytes_out : 0,
-    requests: me?.usage.requests ?? 0,
-    live: true,
-  };
-
+  const expired =
+    !!me?.plan_expires_at &&
+    new Date(me.plan_expires_at).getTime() < Date.now();
+  const traffic = me ? me.usage.bytes_in + me.usage.bytes_out : 0;
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-base font-semibold">Billing</h1>
-          <p className="text-sm text-muted">Your usage, month by month.</p>
+          <h1>Plan &amp; usage</h1>
+          <p className="text-xs text-secondary">
+            Your plan and actual usage, all in one place.
+          </p>
         </div>
-        <Button variant="ghost" size="sm" onClick={load} disabled={loading} title="Refresh">
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={load}
+          disabled={loading}
+          aria-label="Refresh plan and usage"
+        >
           <RefreshCw className={loading ? "animate-spin" : ""} />
+          Refresh
         </Button>
       </div>
-
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <MonthCard month={thisMonth} plan={plan} loading={loading && !me} />
-        {MOCK_HISTORY.map((m) => (
-          <MonthCard key={m.label} month={m} plan={plan} />
-        ))}
-      </div>
-
+      {error && (
+        <InlineAlert>{error} Your usage could not be refreshed.</InlineAlert>
+      )}
       <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium">
-              You're on the <span className="uppercase text-primary">{plan}</span> plan
-            </p>
-            <p className="text-xs text-muted">
-              {plan === "free"
-                ? "No billing — upgrade any time for more bandwidth and features."
-                : "Manage payment details and invoices from the dashboard."}
-            </p>
+        <CardContent className="flex flex-wrap items-center justify-between gap-5">
+          <div className="flex items-center gap-4">
+            <span className="flex size-12 items-center justify-center rounded-xl border border-border bg-accent">
+              <CreditCard size={23} />
+            </span>
+            <div>
+              <p className="eyebrow">YOUR CURRENT PLAN</p>
+              {me ? (
+                <div className="flex items-center gap-3">
+                  <h2 className="text-xl font-semibold capitalize">
+                    {me.plan}
+                  </h2>
+                  <Badge tone={expired ? "warning" : "good"}>
+                    {expired ? "Expired" : "Active"}
+                  </Badge>
+                </div>
+              ) : loading ? (
+                <Skeleton className="h-6 w-24" />
+              ) : (
+                <p className="text-sm text-muted">Plan unavailable</p>
+              )}
+            </div>
           </div>
+          <Button onClick={() => agent.openURL(UPGRADE_URL)}>
+            <ArrowUpRight />
+            Compare plans
+          </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Usage this month</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-6">
+          {me ? (
+            <>
+              <div className="grid grid-cols-3 gap-4">
+                <Stat label="Bandwidth used" value={bytes(traffic)} />
+                <Stat label="Requests" value={count(me.usage.requests)} />
+                <Stat
+                  label="Tunnel allowance"
+                  value={me.limits.max_concurrent_tunnels}
+                />
+              </div>
+              <Meter
+                label="Monthly bandwidth"
+                value={traffic}
+                max={me.limits.bandwidth_bytes_mo}
+                sublabel={`${bytes(traffic)} / ${bytes(me.limits.bandwidth_bytes_mo)}`}
+              />
+              {me.limits.requests_mo > 0 && (
+                <Meter
+                  label="Monthly requests"
+                  value={me.usage.requests}
+                  max={me.limits.requests_mo}
+                  sublabel={`${count(me.usage.requests)} / ${count(me.limits.requests_mo)}`}
+                />
+              )}
+            </>
+          ) : loading ? (
+            <>
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-2 w-full" />
+            </>
+          ) : (
+            <p className="text-sm text-secondary">
+              Connect to the control plane and refresh to see your monthly
+              usage.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Payments &amp; plan changes</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-4">
+          <p className="max-w-md text-xs leading-7 text-secondary">
+            Free is free. Paid plans have a fixed price. Contact us to upgrade
+            or ask about a payment.
+          </p>
           <Button
             variant="secondary"
-            onClick={() => agent.openURL(env?.billing_url ?? "https://app.trqsh.uz/billing")}
+            onClick={() => agent.openURL(UPGRADE_URL)}
           >
+            Manage your plan
             <ArrowUpRight />
-            Open billing
           </Button>
         </CardContent>
       </Card>

@@ -25,6 +25,7 @@ export function Tabs({
         className,
       )}
       role="tablist"
+      aria-label="Request details"
     >
       {tabs.map((t) => {
         const isActive = t.id === active;
@@ -33,6 +34,28 @@ export function Tabs({
             key={t.id}
             role="tab"
             aria-selected={isActive}
+            tabIndex={isActive ? 0 : -1}
+            onKeyDown={(e) => {
+              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
+                return;
+              e.preventDefault();
+              const index = tabs.findIndex((tab) => tab.id === t.id);
+              const next =
+                e.key === "Home"
+                  ? 0
+                  : e.key === "End"
+                    ? tabs.length - 1
+                    : (index +
+                        (e.key === "ArrowRight" ? 1 : -1) +
+                        tabs.length) %
+                      tabs.length;
+              onChange(tabs[next].id);
+              const buttons =
+                e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                  '[role="tab"]',
+                );
+              buttons?.[next]?.focus();
+            }}
             onClick={() => onChange(t.id)}
             className={cn(
               "flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors",
@@ -46,7 +69,9 @@ export function Tabs({
               <span
                 className={cn(
                   "tabular rounded-full px-1.5 text-[10px]",
-                  isActive ? "bg-primary/15 text-primary" : "bg-border/60 text-muted",
+                  isActive
+                    ? "bg-primary/15 text-primary"
+                    : "bg-border/60 text-muted",
                 )}
               >
                 {t.count}

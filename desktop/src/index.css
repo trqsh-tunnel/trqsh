@@ -2,57 +2,50 @@
 @tailwind components;
 @tailwind utilities;
 
-/* trqsh desktop design tokens — an "operator console" palette: a near-black
-   void with a faint green cast (not neutral gray — ties the whole neutral
-   scale to the brand hue), a signal-green primary for anything live/primary
-   ("this tunnel is up right now"), and a cobalt "wire" blue reserved for data
-   values/links (URLs, byte counts) so numbers read as distinct from chrome.
-   RGB channels so Tailwind opacity utilities work. Dark is the primary
-   surface (matches how this app is actually used — glanced at while coding);
-   light is a deliberately-derived counterpart, not an afterthought. */
+/* Shared cream, navy, yellow and teal palette; semantic status colors stay distinct. */
 :root {
-  --page: 246 248 246;
-  --surface: 253 254 252;
-  --surface-2: 240 243 241;
-  --foreground: 11 18 14;
-  --secondary-ink: 75 90 82;
-  --muted-ink: 126 140 133;
-  --border: 220 227 222;
-  --border-strong: 195 205 198;
-  --primary: 15 157 110;
-  --primary-foreground: 255 255 255;
-  --accent: 227 245 236;
-  --ring: 15 157 110;
-  --wire: 59 111 209;
-  --good: 15 157 110;
-  --warning: 201 138 30;
+  --page: 247 246 239;
+  --surface: 255 254 249;
+  --surface-2: 239 239 229;
+  --foreground: 27 35 71;
+  --secondary-ink: 77 85 109;
+  --muted-ink: 105 111 129;
+  --border: 220 221 210;
+  --border-strong: 180 185 180;
+  --primary: 27 35 71;
+  --primary-foreground: 255 254 249;
+  --accent: 225 238 230;
+  --ring: 32 118 111;
+  --wire: 34 102 133;
+  --good: 31 124 100;
+  --warning: 150 104 17;
   --serious: 217 122 61;
   --critical: 225 69 89;
-  --series-1: 15 157 110;
-  --series-2: 59 111 209;
+  --series-1: 57 155 141;
+  --series-2: 57 111 161;
   color-scheme: light;
 }
 
 .dark {
-  --page: 10 14 12;
-  --surface: 18 24 21;
-  --surface-2: 26 33 29;
-  --foreground: 237 242 239;
-  --secondary-ink: 160 173 166;
-  --muted-ink: 124 139 132;
-  --border: 36 46 41;
-  --border-strong: 52 66 59;
-  --primary: 52 211 153;
-  --primary-foreground: 6 20 15;
-  --accent: 22 38 30;
-  --ring: 52 211 153;
-  --wire: 91 141 239;
-  --good: 52 211 153;
-  --warning: 245 185 66;
+  --page: 21 27 46;
+  --surface: 29 37 59;
+  --surface-2: 25 32 52;
+  --foreground: 247 246 235;
+  --secondary-ink: 194 201 216;
+  --muted-ink: 154 165 188;
+  --border: 53 64 86;
+  --border-strong: 89 104 129;
+  --primary: 255 216 74;
+  --primary-foreground: 27 35 71;
+  --accent: 43 63 70;
+  --ring: 152 217 208;
+  --wire: 140 200 224;
+  --good: 126 216 188;
+  --warning: 245 199 103;
   --serious: 242 153 74;
   --critical: 243 91 107;
-  --series-1: 52 211 153;
-  --series-2: 91 141 239;
+  --series-1: 152 217 208;
+  --series-2: 140 180 224;
   color-scheme: dark;
 }
 
@@ -69,7 +62,12 @@
     margin: 0;
     background-color: rgb(var(--page));
     color: rgb(var(--foreground));
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family:
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      sans-serif;
     -webkit-font-smoothing: antialiased;
     overflow: hidden; /* the app manages its own scroll regions */
     user-select: none;

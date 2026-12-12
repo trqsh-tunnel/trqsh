@@ -265,7 +265,10 @@ export const agent: AgentAPI = {
   session: () => api<Session>("GET", "/session"),
   login: (token) => api<Session>("POST", "/login", { token }),
   oauthStart: () => api<DeviceStart>("POST", "/login/oauth/start"),
-  oauthPoll: (deviceCode) => api<OAuthPollResult>("POST", "/login/oauth/poll", { device_code: deviceCode }),
+  oauthPoll: (deviceCode) =>
+    api<OAuthPollResult>("POST", "/login/oauth/poll", {
+      device_code: deviceCode,
+    }),
   logout: () => api<void>("POST", "/logout"),
   status: () => api<Status>("GET", "/status"),
   startTunnel: (spec) => api<Tunnel>("POST", "/tunnels", spec),
@@ -383,20 +386,27 @@ export const cloud = {
   me: () => api<Me>("GET", "/cloud/me"),
   keys: {
     list: () => api<ApiKey[]>("GET", "/cloud/keys"),
-    create: (name: string) => api<CreatedApiKey>("POST", "/cloud/keys", { name }),
-    revoke: (id: string) => api<void>("DELETE", `/cloud/keys/${encodeURIComponent(id)}`),
+    create: (name: string) =>
+      api<CreatedApiKey>("POST", "/cloud/keys", { name }),
+    revoke: (id: string) =>
+      api<void>("DELETE", `/cloud/keys/${encodeURIComponent(id)}`),
   },
   subdomains: {
     list: () => api<ReservedSubdomain[]>("GET", "/cloud/subdomains"),
     reserve: (subdomain: string) =>
       api<ReservedSubdomain>("POST", "/cloud/subdomains", { subdomain }),
-    release: (id: string) => api<void>("DELETE", `/cloud/subdomains/${encodeURIComponent(id)}`),
+    release: (id: string) =>
+      api<void>("DELETE", `/cloud/subdomains/${encodeURIComponent(id)}`),
   },
   domains: {
     list: () => api<CustomDomain[]>("GET", "/cloud/domains"),
-    add: (domain: string) => api<AddedDomain>("POST", "/cloud/domains", { domain }),
+    add: (domain: string) =>
+      api<AddedDomain>("POST", "/cloud/domains", { domain }),
     verify: (id: string) =>
-      api<CustomDomain>("POST", `/cloud/domains/${encodeURIComponent(id)}/verify`),
+      api<CustomDomain>(
+        "POST",
+        `/cloud/domains/${encodeURIComponent(id)}/verify`,
+      ),
   },
 };
 
@@ -451,16 +461,16 @@ function realHost(): HostAPI {
       return invoke<HostInfo>("get_host_info");
     },
     async minimize() {
-      (await winApi()).minimize();
+      await (await winApi()).minimize();
     },
     async toggleMaximize() {
-      (await winApi()).toggleMaximize();
+      await (await winApi()).toggleMaximize();
     },
     async isMaximized() {
       return (await winApi()).isMaximized();
     },
     async hide() {
-      (await winApi()).hide();
+      await (await winApi()).hide();
     },
     async quit() {
       const { invoke } = await core();

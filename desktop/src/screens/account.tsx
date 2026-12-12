@@ -32,16 +32,29 @@ const planTone = (plan: string) =>
   plan === "free" ? "neutral" : plan === "pro" ? "primary" : "good";
 
 function fmtDate(d: Date): string {
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
 }
 
-export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[] }) {
+export function Account({
+  status,
+  tunnels,
+}: {
+  status: Status;
+  tunnels: Tunnel[];
+}) {
   const [env, setEnv] = useState<HostInfo | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    host.env().then(setEnv).catch(() => {});
+    host
+      .env()
+      .then(setEnv)
+      .catch(() => {});
   }, []);
 
   const load = useCallback(() => {
@@ -67,7 +80,8 @@ export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[]
 
   const plan = (me?.plan || status.plan || "free").toLowerCase();
   const isFree = plan === "free";
-  const limitBytes = me?.limits.bandwidth_bytes_mo || PLAN_LIMITS[plan] || PLAN_LIMITS.free;
+  const limitBytes =
+    me?.limits.bandwidth_bytes_mo || PLAN_LIMITS[plan] || PLAN_LIMITS.free;
   const usedBytes = me ? me.usage.bytes_in + me.usage.bytes_out : session.bytes;
   const monthRequests = me ? me.usage.requests : session.requests;
 
@@ -82,8 +96,12 @@ export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[]
       : `Active until ${fmtDate(expiresAt)}`;
 
   const user = me?.user;
-  const displayName = user?.name || user?.email || status.account_id || "Your account";
-  const initial = (user?.name || user?.email || "?").trim().charAt(0).toUpperCase();
+  const displayName =
+    user?.name || user?.email || status.account_id || "Your account";
+  const initial = (user?.name || user?.email || "?")
+    .trim()
+    .charAt(0)
+    .toUpperCase();
   // Only the very first fetch skeletons — a manual refresh keeps showing the
   // last-known data rather than blanking it out again.
   const firstLoad = loading && !me;
@@ -91,8 +109,19 @@ export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[]
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-base font-semibold">Account</h1>
-        <Button variant="ghost" size="sm" onClick={load} disabled={loading} title="Refresh">
+        <div>
+          <h1>Account</h1>
+          <p className="text-xs text-secondary">
+            Your profile, plan, and connection details.
+          </p>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={load}
+          disabled={loading}
+          title="Refresh"
+        >
           <RefreshCw className={loading ? "animate-spin" : ""} />
         </Button>
       </div>
@@ -124,7 +153,9 @@ export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[]
               )}
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{displayName}</p>
-                {user?.email && <p className="truncate text-sm text-muted">{user.email}</p>}
+                {user?.email && (
+                  <p className="truncate text-sm text-muted">{user.email}</p>
+                )}
               </div>
               {user?.oauth_provider && (
                 <Badge tone="neutral" className="capitalize">
@@ -157,9 +188,26 @@ export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[]
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-2">
-              <Stat label="Status" value={<span className={expired ? "text-critical" : ""}>{planNote}</span>} />
-              <Stat label="Account" value={<span className="font-mono text-xs">{me?.org.id || status.account_id || "—"}</span>} />
-              <Stat label="Transport" value={<span className="uppercase text-xs">{status.kind}</span>} />
+              <Stat
+                label="Status"
+                value={
+                  <span className={expired ? "text-critical" : ""}>
+                    {planNote}
+                  </span>
+                }
+              />
+              <Stat
+                label="Account"
+                value={
+                  <span className="font-mono text-xs">
+                    {me?.org.id || status.account_id || "—"}
+                  </span>
+                }
+              />
+              <Stat
+                label="Transport"
+                value={<span className="uppercase text-xs">{status.kind}</span>}
+              />
             </div>
           )}
         </CardContent>
@@ -183,9 +231,22 @@ export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[]
           ) : (
             <>
               <div className="grid grid-cols-3 gap-2">
-                <Stat label="Requests" value={<span className="text-wire">{count(monthRequests)}</span>} />
-                <Stat label="Used" value={<span className="text-wire">{bytes(usedBytes)}</span>} />
-                <Stat label="Session" value={<span className="text-wire">{bytes(session.bytes)}</span>} />
+                <Stat
+                  label="Requests"
+                  value={
+                    <span className="text-wire">{count(monthRequests)}</span>
+                  }
+                />
+                <Stat
+                  label="Used"
+                  value={<span className="text-wire">{bytes(usedBytes)}</span>}
+                />
+                <Stat
+                  label="Session"
+                  value={
+                    <span className="text-wire">{bytes(session.bytes)}</span>
+                  }
+                />
               </div>
               <Meter
                 value={usedBytes}
@@ -195,8 +256,8 @@ export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[]
               />
               {!me && !loading && (
                 <p className="text-xs text-muted">
-                  Couldn&apos;t reach the control plane — showing this session&apos;s totals. Check
-                  your connection and refresh.
+                  Couldn&apos;t reach the control plane — showing this
+                  session&apos;s totals. Check your connection and refresh.
                 </p>
               )}
             </>
@@ -214,13 +275,19 @@ export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[]
           <CardContent className="flex flex-col gap-4">
             <ul className="flex flex-col gap-1.5">
               {PRO_PERKS.map((p) => (
-                <li key={p} className="flex items-center gap-2 text-sm text-secondary">
+                <li
+                  key={p}
+                  className="flex items-center gap-2 text-sm text-secondary"
+                >
                   <Check className="size-3.5 shrink-0 text-good" />
                   {p}
                 </li>
               ))}
             </ul>
-            <Button onClick={() => agent.openURL(UPGRADE_URL)} className="self-start">
+            <Button
+              onClick={() => agent.openURL(UPGRADE_URL)}
+              className="self-start"
+            >
               <ArrowUpRight />
               Upgrade
             </Button>
@@ -228,7 +295,10 @@ export function Account({ status, tunnels }: { status: Status; tunnels: Tunnel[]
         </Card>
       ) : (
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => agent.openURL(UPGRADE_URL)}>
+          <Button
+            variant="secondary"
+            onClick={() => agent.openURL(UPGRADE_URL)}
+          >
             <ArrowUpRight />
             Change plan
           </Button>

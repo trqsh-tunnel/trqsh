@@ -19,7 +19,8 @@ export interface Command {
 
 function score(cmd: Command, q: string): number {
   if (!q) return 1;
-  const hay = `${cmd.label} ${cmd.group ?? ""} ${cmd.keywords ?? ""}`.toLowerCase();
+  const hay =
+    `${cmd.label} ${cmd.group ?? ""} ${cmd.keywords ?? ""}`.toLowerCase();
   const needle = q.toLowerCase();
   if (hay.includes(needle)) return 2;
   // subsequence match (fuzzy)
@@ -41,6 +42,11 @@ export function CommandPalette({
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const trigger = document.activeElement as HTMLElement | null;
+    return () => trigger?.focus();
+  }, [open]);
 
   const results = useMemo(() => {
     return commands
@@ -67,9 +73,12 @@ export function CommandPalette({
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        inputRef.current?.focus();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        setActive((a) => Math.min(a + 1, results.length - 1));
+        setActive((a) => Math.max(0, Math.min(a + 1, results.length - 1)));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         setActive((a) => Math.max(a - 1, 0));
@@ -87,7 +96,9 @@ export function CommandPalette({
   }, [open, results, active, onClose]);
 
   useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-idx="${active}"]`);
+    const el = listRef.current?.querySelector<HTMLElement>(
+      `[data-idx="${active}"]`,
+    );
     el?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
@@ -95,16 +106,29 @@ export function CommandPalette({
 
   return (
     <div className="fixed inset-0 z-[90] flex items-start justify-center p-4 pt-[12vh]">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} aria-hidden />
+      <div
+        className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+        onClick={onClose}
+        aria-hidden
+      />
       <div
         role="dialog"
         aria-modal
-        className="dialog-in relative z-10 flex w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
+        aria-label="Search commands"
+        className="palette-panel dialog-in relative z-10 flex w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
       >
         <div className="flex items-center gap-2 border-b border-border px-3">
           <Search className="size-4 shrink-0 text-muted" />
           <input
             ref={inputRef}
+            role="combobox"
+            aria-label="Search commands"
+            aria-expanded={open}
+            aria-controls="command-results"
+            aria-autocomplete="list"
+            aria-activedescendant={
+              results[active] ? `command-${results[active].id}` : undefined
+            }
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Type a command or search…"
@@ -115,9 +139,17 @@ export function CommandPalette({
           </kbd>
         </div>
 
-        <div ref={listRef} className="max-h-[min(60vh,22rem)] overflow-y-auto p-1.5">
+        <div
+          ref={listRef}
+          id="command-results"
+          role="listbox"
+          aria-label="Commands"
+          className="max-h-[min(60vh,22rem)] overflow-y-auto p-1.5"
+        >
           {results.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-muted">No matching commands</p>
+            <p className="px-3 py-6 text-center text-sm text-muted">
+              No matching commands
+            </p>
           ) : (
             results.map((cmd, i) => {
               const Icon = cmd.icon;
@@ -125,6 +157,10 @@ export function CommandPalette({
                 <button
                   key={cmd.id}
                   data-idx={i}
+                  id={`command-${cmd.id}`}
+                  role="option"
+                  aria-selected={i === active}
+                  tabIndex={-1}
                   onMouseMove={() => setActive(i)}
                   onClick={() => {
                     onClose();
@@ -132,7 +168,9 @@ export function CommandPalette({
                   }}
                   className={cn(
                     "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm transition-colors",
-                    i === active ? "bg-accent text-foreground" : "text-secondary",
+                    i === active
+                      ? "bg-accent text-foreground"
+                      : "text-secondary",
                   )}
                 >
                   {Icon && <Icon className="size-4 shrink-0 text-muted" />}

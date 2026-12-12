@@ -91,6 +91,14 @@ function inEditable(el: EventTarget | null): boolean {
 export function useHotkeys(keys: Hotkey[]) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const modal = document.querySelector('[role="dialog"]');
+      if (
+        modal &&
+        (modal.getAttribute("aria-label") !== "Search commands" ||
+          !matches(e, "mod+k"))
+      )
+        return;
       const editing = inEditable(e.target);
       for (const k of keys) {
         if (!k.allowInInput && editing) continue;

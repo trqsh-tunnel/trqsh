@@ -1,11 +1,11 @@
 # trqsh logo
 
-`trqsh-logo-source.png` is the canonical owner-supplied `trqsh.png`. Preserve its original PNG bytes when replacing the source.
+`trqsh-logo-source.png` is the canonical owner-supplied `trqsh.png`. Preserve its original bytes and transparency. Current SHA-256: `241beca68cc3fb16a1ea9b32a3f2289435e0b10c02f3f2de8922163ee737afc2`.
 
-`trqsh-logo-rounded.svg` embeds that PNG and clips only the outer canvas to a rounded square. The mark, color, position, and pixel content are unchanged. The corner radius is 12% of the canvas width, and the exterior corner areas are transparent.
+`trqsh-logo-rounded.svg` embeds the same PNG for repository Markdown compatibility. It preserves the supplied shape and transparent canvas without clipping or recoloring.
 
-The website and dashboard each use a 256px export at `public/trqsh-logo.png`. Their `components/logo.tsx` components import that PNG so Next.js supplies a versioned asset URL, including when the dashboard has a base path. Their `app/icon.svg` favicons embed the same export and round only the outer canvas. Refresh both exports and favicons whenever the source changes.
+The website, dashboard, documentation portal and desktop chrome share this logo. Browser icons live in each Next.js app's `app/icon.png` and `app/favicon.ico`; the documentation portal uses `public/favicon.ico`. Header images use versioned Next.js static imports.
 
-The main README and organization-profile draft use `assets/brand/trqsh-logo-rounded.svg` with a version query based on the source PNG's SHA-256 hash (currently `41c1715b161a`). Update that query when replacing the source so image caches load the new logo.
+Desktop launcher, installer, taskbar and tray icons are generated from this PNG with `pnpm -C desktop tauri icon ../assets/brand/trqsh-logo-source.png`. Commit only the desktop PNG, ICO and ICNS outputs under `desktop/src-tauri/icons`; the other generated mobile icons are not used.
 
-Logo/brand licensing and a trademark policy are part of the separate open-source release plan.
+The separate outlined mascot remains an illustration in tunnel diagrams. It is not the product logo.
