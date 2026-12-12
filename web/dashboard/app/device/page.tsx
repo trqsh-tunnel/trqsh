@@ -1,5 +1,5 @@
 import { ArrowRight, Github, MonitorSmartphone } from "lucide-react";
-import { getOAuthProviders } from "@/lib/api";
+import { api, getOAuthProviders, isUnauthorized } from "@/lib/api";
 import { getTokens } from "@/lib/session";
 import { dashboardPath } from "@/lib/paths";
 import { Logo } from "@/components/logo";
@@ -18,8 +18,19 @@ export default async function DevicePage({
 }) {
   const { code = "" } = await searchParams;
   const [{ access, refresh }, providers] = await Promise.all([getTokens(), getOAuthProviders()]);
-  // A refresh token alone is a live session: the API renews the access token.
-  const signedIn = !!(access || refresh);
+  // Cookie presence is only a hint: old or revoked tokens must not leave the
+  // user on an approval form that can only answer "unauthorized".
+  let signedIn = false;
+  let expired = false;
+  if (access || refresh) {
+    try {
+      await api.account();
+      signedIn = true;
+    } catch (error) {
+      if (!isUnauthorized(error)) throw error;
+      expired = true;
+    }
+  }
   const next = `/device${code ? `?code=${encodeURIComponent(code)}` : ""}`;
   // Same entry point as the login page, so the OAuth state is bound to this browser.
   const oauth = (provider: string) => `${dashboardPath(`/login/oauth/${provider}`)}?next=${encodeURIComponent(next)}`;
@@ -56,7 +67,9 @@ export default async function DevicePage({
             <DeviceApprove code={code} />
           ) : (
             <div className="flex flex-col gap-3">
-              <p className="mb-1 text-sm text-secondary">Sign in to approve this device.</p>
+              <p className="mb-1 text-sm text-secondary">
+                {expired ? "Your session expired. Sign in again to approve this device." : "Sign in to approve this device."}
+              </p>
               {providers.includes("github") && (
                 <a href={oauth("github")} className={buttonVariants({ className: "w-full" })}>
                   <Github className="h-4 w-4" aria-hidden="true" />
@@ -80,7 +93,7 @@ export default async function DevicePage({
                 </p>
               )}
               <a
-                href={dashboardPath(`/login?next=${encodeURIComponent(next)}`)}
+                href={dashboardPath(`${expired ? "/session/expired" : "/login"}?next=${encodeURIComponent(next)}`)}
                 className="group mt-1 inline-flex items-center justify-center gap-1.5 text-xs text-muted underline-offset-4 hover:text-foreground hover:underline"
               >
                 Other ways to sign in
