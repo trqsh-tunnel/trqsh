@@ -68,22 +68,11 @@ svg.lucide {
   flex-shrink: 0;
   pointer-events: none;
 }
-.brand img {
-  width: 32px;
-  height: 29px;
-  object-fit: contain;
-}
 .brand > span {
   font:
     750 23px/1 "Shantell Sans",
     sans-serif;
   letter-spacing: -1px;
-}
-.brand-period {
-  color: #298779;
-}
-.dark .brand-period {
-  color: #98d9d0;
 }
 .titlebar {
   height: 56px;
@@ -190,19 +179,6 @@ svg.lucide {
   align-items: center;
   gap: 10px;
   padding: 0 6px 26px;
-}
-.workspace-symbol {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 35px;
-  height: 35px;
-  border: 1px solid rgb(var(--border-strong));
-  border-radius: 11px;
-  background: rgb(var(--surface));
-}
-.workspace-symbol img {
-  width: 29px;
 }
 .sidebar-heading strong {
   display: block;
@@ -692,10 +668,6 @@ svg.lucide {
 .splash-screen .brand {
   gap: 12px;
 }
-.splash-screen .brand img {
-  width: 68px;
-  height: 65px;
-}
 .splash-screen .brand > span {
   font-size: 48px;
 }
@@ -759,9 +731,6 @@ svg.lucide {
   gap: 16px;
   padding: 40px;
   text-align: center;
-}
-.engine-error img {
-  width: 95px;
 }
 .engine-error h1 {
   font:
@@ -889,10 +858,6 @@ svg.lucide {
   .sidebar-heading {
     padding-left: 3px;
   }
-  .workspace-symbol {
-    width: 29px;
-    height: 29px;
-  }
   .sidebar-heading strong {
     font-size: 11px;
   }
@@ -931,10 +896,6 @@ svg.lucide {
 .tunnel-card .grid.grid-cols-4 .font-mono {
   font-size: 11px;
   white-space: nowrap;
-}
-.brand img {
-  width: 33px;
-  height: 33px;
 }
 
 .tunnel-form-actions {

@@ -1,5 +1,3 @@
-![trqsh — Localhost, online.](assets/readme-banner.svg)
-
 # trqsh · Distribution
 
 > **CLI distribution DISABLED 2026-12-11 (plan/13, desktop-only).** Everything in this

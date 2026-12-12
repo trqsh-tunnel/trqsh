@@ -28,7 +28,7 @@ pnpm preview
 ## Shared website design
 
 The portal uses the same cream paper, navy outlines, yellow highlights, trqsh
-mascot and locally bundled fonts as the website and dashboard. Both color themes
+text wordmark and locally bundled fonts as the website and dashboard. Both color themes
 and reduced-motion preferences are supported. Font licenses are included under
 `public/fonts`. CI builds this standalone app alongside the existing frontends.
 

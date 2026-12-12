@@ -13,7 +13,7 @@ const siteUrl = process.env.TRQSH_SITE_URL || "https://trqsh.uz";
 const docsUrl = process.env.TRQSH_DOCS_URL || "https://docs.trqsh.uz";
 // Latest desktop release (tags are desktop-v<version> on githubRepo) — drives
 // direct installer URLs in lib/downloads.ts. Independent of the frozen CLI stream.
-const desktopVersion = process.env.TRQSH_DESKTOP_VERSION || "0.3.2";
+const desktopVersion = process.env.TRQSH_DESKTOP_VERSION || "0.3.3";
 // Telegram handle (without @) users message to buy/upgrade a plan. There is no
 // self-serve checkout; the /upgrade page routes people here.
 const telegram = (process.env.TRQSH_TELEGRAM || "hamroqulovv").replace(

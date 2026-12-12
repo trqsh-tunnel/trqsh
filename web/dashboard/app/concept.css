@@ -78,3 +78,5 @@ a { text-underline-offset:3px; }
 .seg-thumb { background:#FFD84A;border-color:#1B2347;border-radius:15px 5px 14px 5px;box-shadow:none; }
 .seg-option { font-family:"Shantell Sans",sans-serif;font-size:13px;min-height:36px; }
 .seg-option.is-selected { color:#1B2347; }
+
+.app-wordmark.brand-compact > span { font-size: 14px; }

@@ -1,20 +1,9 @@
 import { cn } from "@/lib/utils";
 
-export function Brand({
-  compact = false,
-  className,
-}: {
-  compact?: boolean;
-  className?: string;
-}) {
+export function Brand({ className }: { className?: string }) {
   return (
     <div className={cn("brand", className)} aria-label="trqsh">
-      <img src="/brand/trqsh.png" alt="" draggable={false} />
-      {!compact && (
-        <span>
-          trqsh<span className="brand-period">.</span>
-        </span>
-      )}
+      <span>trqsh</span>
     </div>
   );
 }
@@ -74,7 +63,23 @@ export function TunnelDrawing({ className }: { className?: string }) {
       >
         hello, world.
       </text>
-      <image href="/brand/trqsh.svg" x="287" y="76" width="118" height="85" />
+      <g stroke="#1B2347" strokeWidth="2.5" strokeLinecap="round">
+        <rect x="286" y="82" width="128" height="74" rx="8" fill="#FFFEF9" />
+        <path d="M286 101H414" />
+        <circle cx="298" cy="92" r="2" fill="#98D9D0" />
+        <circle cx="307" cy="92" r="2" fill="#FFD84A" />
+      </g>
+      <text
+        x="350"
+        y="135"
+        textAnchor="middle"
+        fontFamily="Shantell Sans, sans-serif"
+        fontSize="22"
+        fontWeight="700"
+        fill="#1B2347"
+      >
+        trqsh
+      </text>
       <circle
         className="drawing-packet"
         r="4"

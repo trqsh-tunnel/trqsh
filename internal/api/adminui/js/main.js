@@ -62,7 +62,7 @@ function showLogin(message = "") {
   const card = el(
     "form",
     { class: "card login-card spotlight", novalidate: true },
-    el("div", { class: "brand" }, el("span", { class: "brand-mark" }, icon("terminal", "ico-lg")), "trqsh", el("span", { class: "badge" }, "admin")),
+    el("div", { class: "brand" }, "trqsh", el("span", { class: "badge" }, "admin")),
     el("div", {}, el("h1", {}, "Sign in"), el("p", { class: "muted" }, "Operator access to this deployment.")),
     err,
     el("div", { class: "login-form" }, el("div", { class: "field" }, el("label", { for: "u" }, "Username"), user), el("div", { class: "field" }, el("label", { for: "p" }, "Password"), pass), btn),
@@ -98,7 +98,7 @@ let view = null; // { main, crumbs, nav }
 let navAbort = 0;
 
 function buildShell() {
-  const nav = el("nav", { class: "sidebar", "aria-label": "Primary" }, el("a", { class: "brand", href: "#/" }, el("span", { class: "brand-mark" }, icon("terminal", "ico-lg")), "trqsh", el("span", { class: "badge" }, "admin")));
+  const nav = el("nav", { class: "sidebar", "aria-label": "Primary" }, el("a", { class: "brand", href: "#/" }, "trqsh", el("span", { class: "badge" }, "admin")));
   const links = new Map();
   for (const g of NAV) {
     const group = el("div", { class: "nav-group" }, el("div", { class: "nav-title" }, g.title));

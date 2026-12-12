@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { loginUrl, primaryNav, signupUrl } from "@/lib/site";
-import logo from "@/public/trqsh-logo.png";
 
 const navigation = [...primaryNav, { label: "Changelog", href: "/changelog" }];
 
@@ -44,7 +43,6 @@ export function SiteHeader() {
     <header className="site-header shell" ref={header}>
       <nav className="site-navigation" aria-label="Main navigation">
         <Link href="/" className="wordmark" aria-label="trqsh home">
-          <img src={logo.src} width={40} height={40} alt="" />
           <span>trqsh</span>
         </Link>
         <div className="desktop-navigation">

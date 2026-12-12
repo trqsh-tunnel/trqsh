@@ -63,9 +63,6 @@ export function ActivityRail({
   return (
     <aside className="workspace-sidebar">
       <div className="sidebar-heading">
-        <span className="workspace-symbol">
-          <img src="/brand/trqsh.png" alt="" />
-        </span>
         <div>
           <strong>My workspace</strong>
           <span>LOCAL → EVERYWHERE</span>

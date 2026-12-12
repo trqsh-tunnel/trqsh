@@ -115,7 +115,7 @@
 .mobile-navigation a + a { border-top: 1px dashed #CDD1C2; }
 .mobile-navigation a[aria-current="page"] { color: #2B44B8; }
 
-/* Home, with the concept artwork and Boby mascot. */
+/* Home, with technical tunnel artwork. */
 .home-hero { display: grid; grid-template-columns: 1fr 1.1fr; gap: 32px; align-items: center; margin-top: 16px; }
 .hero-copy { min-width: 0; }
 .hero-description { font-size: 20px; max-width: 34ch; margin: 20px 0 24px; }
@@ -131,14 +131,14 @@
 .tunnel-illustration { display: inline; vertical-align: baseline; width: 100%; height: auto; overflow: visible; }
 .tunnel-packet { offset-path: path("M110 262C110 346 190 354 300 354S505 346 505 262"); animation: tunnel-travel 4.5s ease-in-out infinite; }
 .illustration-cloud { animation: cloud-drift 7s ease-in-out infinite; }
-.boby-ink { fill: none; stroke: #1B2347; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
-.boby-greeting { display: none; }
+.endpoint-ink { fill: none; stroke: #1B2347; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.endpoint-prompt { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .boby-greeting { display: inline; }
-  .boby-speech .boby-ink { animation: var(--ink-motion) var(--ink-cycle) linear infinite both; }
+  .endpoint-prompt { display: inline; }
+  .endpoint-speech .endpoint-ink { animation: var(--ink-motion) var(--ink-cycle) linear infinite both; }
 }
-@keyframes boby-write { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes boby-erase { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1; } }
+@keyframes endpoint-write { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes endpoint-erase { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1; } }
 .hero-illustration[data-paused="true"] * { animation-play-state: paused !important; }
 .home-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; margin-top: 72px; }
 .home-feature { min-width: 0; padding: 8px 8px 0; }
@@ -155,9 +155,8 @@
 .billing-switch button[aria-pressed="true"] { background: #FFD84A; }
 .billing-switch button:focus-visible { outline-offset: -5px; }
 .sketch-card { position: relative; border: 3px solid #1B2347; border-radius: 28px 12px 34px 14px / 14px 30px 12px 28px; background: #FFFEF9; padding: 28px; }
-.pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; padding-top: 100px; }
+.pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; padding-top: 32px; }
 .plan-card { transition: transform 300ms var(--ease-out), box-shadow 300ms ease; }
-.plan-boby { position: absolute; right: 24px; bottom: calc(100% - 4px); transition: transform 400ms var(--ease-spring); transform-origin: center bottom; }
 .plan-card h2 { font-size: 40px; }
 .plan-price { margin: 10px 0 4px; }
 .plan-price strong { display: inline-block; font: 800 54px/1.05 "Shantell Sans", sans-serif; animation: price-appear 300ms var(--ease-out) both; }
@@ -170,7 +169,7 @@
 .payg-card p { margin: 0; max-width: 62ch; }
 .payg-card strong { font: 700 18px/1.05 "Shantell Sans", sans-serif; }
 
-/* Documentation: a readable guide, four steps, and small Boby notes. */
+/* Documentation: a readable guide, four steps, and helpful notes. */
 .docs-breadcrumb { margin: 12px 0 0; font: 500 13px "Martian Mono", monospace; }
 .docs-breadcrumb a { color: inherit; text-decoration: none; }
 .docs-title-row { display: flex; justify-content: space-between; align-items: end; gap: 48px; margin-top: 8px; }
@@ -189,9 +188,9 @@
 .step-body { min-width: 0; }
 .step-body h2 { font-size: 32px; }
 .step-body > p { margin: 8px 0 14px; }
-.boby-note { display: flex; gap: 8px; align-items: flex-start; }
-.boby-note > svg { flex: none; }
-.boby-note p { margin: 0; background: #FFFEF9; border: 2.5px solid #1B2347; border-radius: 18px 8px 18px 8px; padding: 10px 14px; font-size: 15px; line-height: 1.45; }
+.guide-note { display: flex; gap: 8px; align-items: flex-start; }
+.guide-note > svg { flex: none; }
+.guide-note p { margin: 0; background: #FFFEF9; border: 2.5px solid #1B2347; border-radius: 18px 8px 18px 8px; padding: 10px 14px; font-size: 15px; line-height: 1.45; }
 .docs-next { margin: 8px 0 0; border-top: 3px dashed #1B2347; padding-top: 20px; }
 .guide-layout { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 64px; margin-top: 36px; align-items: start; }
 .guide-contents { position: sticky; top: 28px; border-left: 3px dashed #1B2347; padding-left: 24px; }
@@ -304,7 +303,6 @@
 @media (hover: hover) {
   .sketch-button:hover { transform: translateY(-3px) rotate(-1deg); box-shadow: 3px 4px 0 #1B2347; color: #1B2347; }
   .plan-card:hover { transform: translateY(-5px); box-shadow: 4px 6px 0 #1B2347; }
-  .plan-card:hover .plan-boby { transform: rotate(7deg) translateY(-3px); }
   .home-feature > svg { transition: transform 350ms var(--ease-spring); }
   .home-feature:hover > svg { transform: translateY(-5px) rotate(-3deg); }
   .ui-button:hover { transform: translateY(-2px); }
@@ -325,7 +323,7 @@
   .plan-features { font-size: 16px; }
   .plan-description { min-height: 85px; }
   .quickstart-step { grid-template-columns: 44px minmax(0, 1fr); }
-  .boby-note { grid-column: 2; max-width: 380px; }
+  .guide-note { grid-column: 2; max-width: 380px; }
   .guide-layout { grid-template-columns: minmax(0, 1fr) 200px; gap: 36px; }
 }
 @media (max-width: 900px) {
@@ -379,7 +377,7 @@
   .step-body > p { font-size: 17px; }
   .command-strip { padding: 14px 16px; font-size: 12px; gap: 12px; }
   .command-secondary { margin-inline: 0; }
-  .boby-note { max-width: 100%; }
+  .guide-note { max-width: 100%; }
   .guide-layout { grid-template-columns: 1fr; gap: 24px; }
   .guide-contents { position: static; grid-row: 1; padding-left: 18px; }
   .guide-contents a { display: inline-block; margin: 4px 16px 4px 0; }
@@ -413,5 +411,5 @@
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .reveal-pending:not(.reveal-stage) { opacity: 1; transform: none; }
-  .sketch-button:hover, .plan-card:hover, .plan-card:hover .plan-boby, .home-feature:hover > svg { transform: none; }
+  .sketch-button:hover, .plan-card:hover, .home-feature:hover > svg { transform: none; }
 }

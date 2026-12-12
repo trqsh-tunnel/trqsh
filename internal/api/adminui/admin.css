@@ -186,8 +186,6 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
   border-right: 1px solid rgb(var(--border)); background: rgb(var(--page)); overflow-y: auto;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 14px; font-weight: 600; letter-spacing: -0.02em; font-size: 15px; }
-.brand-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: rgb(var(--primary)); color: rgb(var(--primary-foreground)); transition: transform 450ms var(--ease-spring); }
-.brand:hover .brand-mark { transform: rotate(-7deg) scale(1.05); }
 .brand .badge { height: 18px; padding: 0 7px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
 .nav-group { display: grid; gap: 2px; margin-top: 10px; }
 .nav-title { padding: 0 10px 4px; font: 500 10.5px/1 var(--mono); letter-spacing: 0.16em; text-transform: uppercase; color: rgb(var(--muted-ink)); }

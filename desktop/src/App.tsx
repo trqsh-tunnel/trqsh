@@ -698,7 +698,6 @@ function Shell() {
       <div className="flex h-full flex-col">
         {bar}
         <main className="engine-error">
-          <img src="/brand/trqsh.png" alt="trqsh" />
           <h1>Let’s reconnect.</h1>
           <p>
             We couldn’t reach the local tunnel engine. Try again in a moment, or

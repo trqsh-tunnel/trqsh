@@ -1,5 +1,3 @@
-![trqsh — Localhost, online.](../assets/readme-banner.svg)
-
 # trqsh · Scoop
 
 > **DISABLED 2026-12-11 (plan/13, desktop-only):** CLI distribution is off; this manifest is kept for re-enable only and is not published or linked. Get the desktop app at <https://trqsh.uz/download>.

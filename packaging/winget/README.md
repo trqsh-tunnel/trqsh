@@ -1,5 +1,3 @@
-![trqsh — Localhost, online.](../assets/readme-banner.svg)
-
 # trqsh · Windows Package Manager
 
 > **DISABLED 2026-12-11 (plan/13, desktop-only):** CLI distribution is off; these manifests are kept for re-enable only and are not published or linked. Get the desktop app at <https://trqsh.uz/download>.
