@@ -33,7 +33,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, ...props }, ref) => (
     <button
       ref={ref}
-      className={cn(buttonVariants({ variant, size }), className)}
+      className={cn("app-button", buttonVariants({ variant, size }), className)}
+      data-variant={variant ?? "default"}
       {...props}
     />
   ),

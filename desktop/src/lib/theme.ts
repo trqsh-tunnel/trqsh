@@ -1,6 +1,5 @@
-// Theme application. The desktop app has no server to persist a cookie (unlike
-// web/dashboard), so the choice lives in AppSettings (Go side) and is mirrored
-// to localStorage for an instant, flash-free apply on the next launch.
+// Desktop appearance is stored locally for an instant, flash-free apply on
+// the next launch. Settings and the title bar share this preference.
 
 export type Theme = "system" | "light" | "dark";
 

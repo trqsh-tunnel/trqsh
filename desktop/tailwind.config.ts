@@ -1,7 +1,6 @@
 import type { Config } from "tailwindcss";
 
-// Desktop's own "operator console" design tokens — RGB-channel CSS variables
-// in src/index.css. Independent from the other trqsh surfaces by design.
+// Shared trqsh palette, adapted for a readable desktop workspace.
 const rgb = (v: string) => `rgb(var(${v}) / <alpha-value>)`;
 
 const config: Config = {
@@ -44,10 +43,17 @@ const config: Config = {
       // `full` (pills/indicators/switch) stays Tailwind's default, unlisted.
       borderRadius: { lg: "0.75rem", xl: "1rem", md: "0.5rem", sm: "0.3rem" },
       fontFamily: {
-        sans: ["system-ui", "-apple-system", '"Segoe UI"', "Roboto", "sans-serif"],
+        sans: [
+          "system-ui",
+          "-apple-system",
+          '"Segoe UI"',
+          "Roboto",
+          "sans-serif",
+        ],
         // Data/URL text and the embedded terminal share this stack so they read
         // as one instrument voice, not the browser's undeclared mono default.
         mono: [
+          '"Martian Mono"',
           "ui-monospace",
           '"Cascadia Code"',
           '"SF Mono"',

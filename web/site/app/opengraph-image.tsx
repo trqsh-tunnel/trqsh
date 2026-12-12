@@ -1,69 +1,95 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { ImageResponse } from "next/og";
 import { site } from "@/lib/site";
 
-// The card shown when a trqsh link is shared. Black and white like the site.
 export const alt = `${site.name} — ${site.tagline}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default function OpenGraphImage() {
+export default async function OpenGraphImage() {
+  const logo = await readFile(
+    path.join(process.cwd(), "public/trqsh-logo.png"),
+  );
   return new ImageResponse(
     (
       <div
         style={{
           width: "100%",
           height: "100%",
+          background: "#F7F6EF",
+          color: "#1B2347",
+          padding: "54px 68px",
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          background: "#0c0c0e",
-          color: "#f5f5f7",
-          padding: "72px 80px",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
-          <div
-            style={{
-              width: 76,
-              height: 76,
-              borderRadius: 19,
-              background: "#f5f5f7",
-              color: "#0c0c0e",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: 40,
-              fontWeight: 700,
-            }}
-          >
-            {">_"}
-          </div>
-          <div style={{ fontSize: 60, fontWeight: 700, letterSpacing: -3 }}>{site.name}</div>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 92, fontWeight: 700, letterSpacing: -4, lineHeight: 1.05 }}>
-            Your localhost.
-          </div>
-          <div style={{ fontSize: 92, fontWeight: 700, letterSpacing: -4, lineHeight: 1.05, color: "#9d9da8" }}>
-            Now everywhere.
-          </div>
-        </div>
-
         <div
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 18,
-            fontSize: 30,
-            color: "#bebec6",
-            fontFamily: "monospace",
+            justifyContent: "space-between",
           }}
         >
-          <span style={{ color: "#6a6a71" }}>◆</span>
-          <span>New tunnel · localhost:3000</span>
-          <span style={{ color: "#6a6a71" }}>→</span>
-          <span>{`your-app.${site.tunnelDomain}`}</span>
+          <span style={{ fontSize: 48, fontWeight: 700, letterSpacing: -2 }}>
+            trqsh.
+          </span>
+          <span style={{ fontSize: 19, letterSpacing: 3, color: "#626B7D" }}>
+            LOCAL WORK. OPEN POSSIBILITIES.
+          </span>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 35,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              fontSize: 83,
+              fontWeight: 700,
+              letterSpacing: -4,
+              lineHeight: 1.08,
+            }}
+          >
+            <span>Run it here.</span>
+            <span>Share the link.</span>
+          </div>
+          <img
+            src={`data:image/png;base64,${logo.toString("base64")}`}
+            width={290}
+            height={290}
+            alt=""
+          />
+        </div>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            fontSize: 24,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              background: "#FFD84A",
+              border: "2px solid #1B2347",
+              borderRadius: 13,
+              padding: "17px 25px",
+              fontFamily: "monospace",
+            }}
+          >
+            $ trqsh http 3000
+          </div>
+          <span style={{ color: "#326E69" }}>
+            Your localhost, live on the internet.
+          </span>
         </div>
       </div>
     ),

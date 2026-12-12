@@ -17,7 +17,7 @@ export function Empty({
   return (
     <div
       className={cn(
-        "flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border-strong bg-surface/50 p-10 text-center",
+        "app-empty flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border border-border-strong bg-surface/50 p-10 text-center",
         className,
       )}
     >

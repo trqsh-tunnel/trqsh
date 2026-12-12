@@ -1,12 +1,19 @@
 import { useEffect, useState } from "react";
 import { Check, DownloadCloud, LogOut, QrCode } from "lucide-react";
-import { agent, host, type AppSettings, type HostInfo, type RemoteStart, type UpdateInfo } from "@/lib/agent";
-import { applyTheme, type Theme } from "@/lib/theme";
+import {
+  agent,
+  host,
+  type AppSettings,
+  type HostInfo,
+  type RemoteStart,
+  type UpdateInfo,
+} from "@/lib/agent";
+import { type Theme } from "@/lib/theme";
 import { friendlyError } from "@/lib/errors";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import type { Status } from "@/lib/types";
+
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Spinner } from "@/components/ui/spinner";
@@ -37,10 +44,18 @@ function Row({
 
 export function Settings({
   onDisconnect,
+  status,
+  theme,
+  onThemeChange,
+  onSettingsSaved,
   pairing,
   onPairingChange,
 }: {
   onDisconnect: () => void;
+  status: Status;
+  theme: Theme;
+  onThemeChange: (theme: Theme) => void;
+  onSettingsSaved: (settings: AppSettings) => void;
   pairing: RemoteStart | null;
   onPairingChange: (p: RemoteStart | null) => void;
 }) {
@@ -56,8 +71,14 @@ export function Settings({
   const [env, setEnv] = useState<HostInfo | null>(null);
 
   useEffect(() => {
-    agent.settings().then(setSettings).catch((e) => setLoadError(friendlyError(e)));
-    host.env().then(setEnv).catch(() => {});
+    agent
+      .settings()
+      .then((s) => setSettings({ ...s, theme }))
+      .catch((e) => setLoadError(friendlyError(e)));
+    host
+      .env()
+      .then(setEnv)
+      .catch(() => {});
   }, []);
 
   const version = env?.version ?? "0.1.0";
@@ -70,8 +91,9 @@ export function Settings({
     if (!settings) return;
     setSaving(true);
     try {
-      await agent.saveSettings(settings);
-      applyTheme(settings.theme);
+      await agent.saveSettings({ ...settings, theme });
+      onThemeChange(theme);
+      onSettingsSaved({ ...settings, theme });
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
       toast.success("Settings saved");
@@ -88,7 +110,9 @@ export function Settings({
       const info = await agent.checkUpdate();
       setUpdate(info);
       if (info.available) {
-        toast.info("Update available", { description: `Version ${info.version} is ready to download.` });
+        toast.info("Update available", {
+          description: `Version ${info.version} is ready to download.`,
+        });
       } else {
         toast.success("You're on the latest version");
       }
@@ -103,7 +127,9 @@ export function Settings({
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         {loadError ? (
-          <InlineAlert className="max-w-sm text-center">{loadError}</InlineAlert>
+          <InlineAlert className="max-w-sm text-center">
+            {loadError}
+          </InlineAlert>
         ) : (
           <Spinner className="size-5 text-muted" />
         )}
@@ -113,43 +139,30 @@ export function Settings({
 
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
-      <h1 className="text-base font-semibold">Settings</h1>
+      <div>
+        <h1 className="text-base font-semibold">Settings</h1>
+        <p className="text-xs text-secondary">
+          Your connection, appearance, and desktop preferences.
+        </p>
+      </div>
 
       <Card>
         <CardHeader>
           <CardTitle>Connection</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="server">Edge server</Label>
-            <Input
-              id="server"
-              value={settings.server}
-              onChange={(e) => patch({ server: e.target.value })}
-              className="font-mono"
-            />
-          </div>
-          <Row title="Transport" hint="QUIC is fastest; TCP maximizes compatibility.">
-            <div className="w-32">
-              <Select
-                id="transport"
-                value={settings.transport}
-                onChange={(e) => patch({ transport: e.target.value as AppSettings["transport"] })}
-              >
-                <option value="auto">Auto</option>
-                <option value="quic">QUIC</option>
-                <option value="tcp">TCP</option>
-              </Select>
-            </div>
-          </Row>
+        <CardContent>
           <Row
-            title="Allow insecure TLS"
-            hint="Skip certificate verification. Only for local/self-hosted edges."
+            title="Edge server"
+            hint="Your current connection to the trqsh network."
           >
-            <Switch
-              checked={settings.insecure}
-              onChange={(v) => patch({ insecure: v })}
-            />
+            <span className="selectable max-w-[50%] break-all text-right font-mono text-xs">
+              {status.edge || "Assigned when a tunnel starts"}
+            </span>
+          </Row>
+          <Row title="Transport" hint="QUIC with automatic TCP fallback.">
+            <span className="text-xs font-semibold">
+              {status.connected ? status.kind.toUpperCase() : "Automatic"}
+            </span>
           </Row>
         </CardContent>
       </Card>
@@ -162,11 +175,12 @@ export function Settings({
           <Row title="Theme">
             <div className="w-32">
               <Select
-                value={settings.theme}
+                aria-label="Theme"
+                value={theme}
                 onChange={(e) => {
                   const t = e.target.value as Theme;
                   patch({ theme: t });
-                  applyTheme(t);
+                  onThemeChange(t);
                 }}
               >
                 <option value="system">System</option>
@@ -175,14 +189,12 @@ export function Settings({
               </Select>
             </div>
           </Row>
-          <Row title="Start at login" hint="Launch trqsh when you sign in.">
+          <Row
+            title="Minimize to tray"
+            hint="Keep tunnels running in the background."
+          >
             <Switch
-              checked={settings.start_at_login}
-              onChange={(v) => patch({ start_at_login: v })}
-            />
-          </Row>
-          <Row title="Minimize to tray" hint="Keep tunnels running in the background.">
-            <Switch
+              label="Minimize to tray"
               checked={settings.minimize_to_tray}
               onChange={(v) => patch({ minimize_to_tray: v })}
             />
@@ -203,7 +215,11 @@ export function Settings({
                 : "Scan a QR code with your phone to monitor and control tunnels remotely."
             }
           >
-            <Button variant="secondary" size="sm" onClick={() => setPairingOpen(true)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPairingOpen(true)}
+            >
               <QrCode className="size-3.5" />
               {pairing ? "Show pairing code" : "Pair phone"}
             </Button>
@@ -237,7 +253,12 @@ export function Settings({
             title="Version"
             hint={`trqsh ${version}${env?.os ? ` · ${env.os}/${env.arch}` : ""}`}
           >
-            <Button variant="secondary" size="sm" onClick={checkUpdate} disabled={checking}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={checkUpdate}
+              disabled={checking}
+            >
               {checking ? <Spinner /> : <DownloadCloud className="size-3.5" />}
               Check for updates
             </Button>
@@ -259,7 +280,7 @@ export function Settings({
         </CardContent>
       </Card>
 
-      <div className="flex items-center justify-between">
+      <div className="settings-footer flex items-center justify-between">
         <Button
           variant="ghost"
           className="text-critical hover:bg-critical/10"

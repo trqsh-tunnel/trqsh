@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Rocket } from "lucide-react";
+import { ArrowRight, ChevronDown, Rocket } from "lucide-react";
 import { agent } from "@/lib/agent";
 import { friendlyError } from "@/lib/errors";
 import type { TunnelProto, TunnelSpec } from "@/lib/types";
@@ -96,13 +96,31 @@ export function StartTunnelDialog({
       open={open}
       onClose={close}
       title="New tunnel"
-      description="Expose a local port to the public internet."
+      description="Your app stays on your computer. We give it a public address."
     >
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <div className="grid grid-cols-[7rem_1fr] gap-3">
+        <div className="target-preview">
+          <div>
+            <span>YOUR COMPUTER</span>
+            <strong className="font-mono">{addr || "localhost:3000"}</strong>
+          </div>
+          <ArrowRight size={17} />
+          <div>
+            <span>THE INTERNET</span>
+            <strong>
+              Public{" "}
+              {isHTTP ? "HTTPS address" : `${proto.toUpperCase()} endpoint`}
+            </strong>
+          </div>
+        </div>
+        <div className="grid grid-cols-[1fr_1.2fr] gap-3">
           <div className="flex flex-col gap-1.5">
-            <Label>Protocol</Label>
-            <Select value={proto} onChange={(e) => setProto(e.target.value as TunnelProto)}>
+            <Label htmlFor="protocol">Protocol</Label>
+            <Select
+              id="protocol"
+              value={proto}
+              onChange={(e) => setProto(e.target.value as TunnelProto)}
+            >
               {PROTOS.map((p) => (
                 <option key={p.value} value={p.value}>
                   {p.label}
@@ -114,6 +132,7 @@ export function StartTunnelDialog({
             <Label htmlFor="addr">Local address</Label>
             <Input
               id="addr"
+              required
               autoFocus
               placeholder={isHTTP ? "3000 or localhost:3000" : "22"}
               value={addr}
@@ -126,13 +145,21 @@ export function StartTunnelDialog({
         <button
           type="button"
           onClick={() => setAdvanced((v) => !v)}
-          className="self-start text-xs text-primary hover:underline"
+          className="advanced-toggle"
+          aria-expanded={advanced}
+          aria-controls="tunnel-advanced"
         >
-          {advanced ? "Hide" : "Show"} advanced options
+          <span>
+            Advanced options <span className="text-muted">· optional</span>
+          </span>
+          <ChevronDown size={15} className={advanced ? "rotate-180" : ""} />
         </button>
 
         {advanced && (
-          <div className="flex flex-col gap-3 rounded-md border border-border bg-page/50 p-3">
+          <div
+            id="tunnel-advanced"
+            className="flex flex-col gap-3 rounded-md border border-border bg-page/50 p-3"
+          >
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="name">Name (optional)</Label>
               <Input
@@ -165,7 +192,9 @@ export function StartTunnelDialog({
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="hostheader">Host header rewrite (optional)</Label>
+                  <Label htmlFor="hostheader">
+                    Host header rewrite (optional)
+                  </Label>
                   <Input
                     id="hostheader"
                     placeholder="localhost:3000"
@@ -178,6 +207,8 @@ export function StartTunnelDialog({
                   <Label htmlFor="auth">Basic auth (user:pass, optional)</Label>
                   <Input
                     id="auth"
+                    type="password"
+                    autoComplete="new-password"
                     placeholder="user:secret"
                     value={basicAuth}
                     onChange={(e) => setBasicAuth(e.target.value)}
@@ -191,6 +222,8 @@ export function StartTunnelDialog({
                 <Input
                   id="rport"
                   type="number"
+                  min={1}
+                  max={65535}
                   placeholder="auto-assigned"
                   value={remotePort}
                   onChange={(e) => setRemotePort(e.target.value)}
@@ -203,8 +236,13 @@ export function StartTunnelDialog({
 
         {error && <InlineAlert>{error}</InlineAlert>}
 
-        <div className="mt-1 flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={close} disabled={busy}>
+        <div className="tunnel-form-actions mt-1 flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={close}
+            disabled={busy}
+          >
             Cancel
           </Button>
           <Button type="submit" disabled={busy || !addr.trim()}>

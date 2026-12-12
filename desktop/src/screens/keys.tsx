@@ -20,7 +20,11 @@ function fmtDate(s?: string | null): string {
   const d = new Date(s);
   return isNaN(d.getTime())
     ? "—"
-    : d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    : d.toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      });
 }
 
 /** API keys manager: list, create (shown once), and revoke keys for the org.
@@ -30,25 +34,34 @@ export function Keys() {
   const toast = useToast();
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [revokeTarget, setRevokeTarget] = useState<ApiKey | null>(null);
+  const [revoking, setRevoking] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
+    setLoadError(null);
     cloud.keys
       .list()
-      .then(setKeys)
-      .catch((e) => toast.error("Couldn't load keys", { description: friendlyError(e) }))
+      .then((value) => setKeys(value || []))
+      .catch((e) => setLoadError(friendlyError(e)))
       .finally(() => setLoading(false));
   }, [toast]);
   useEffect(() => load(), [load]);
 
   const revoke = async (id: string) => {
+    if (revoking) return;
+    setRevoking(true);
     try {
       await cloud.keys.revoke(id);
       toast.success("Key revoked");
+      setRevokeTarget(null);
       load();
     } catch (e) {
       toast.error("Couldn't revoke key", { description: friendlyError(e) });
+    } finally {
+      setRevoking(false);
     }
   };
 
@@ -59,10 +72,18 @@ export function Keys() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-base font-semibold">API keys</h1>
-          <p className="text-sm text-muted">Credentials your agents use to open tunnels.</p>
+          <p className="text-sm text-muted">
+            Secure connections start with the right key.
+          </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={load} disabled={loading} title="Refresh">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={load}
+            disabled={loading}
+            title="Refresh"
+          >
             <RefreshCw className={loading ? "animate-spin" : ""} />
           </Button>
           <Button size="sm" onClick={() => setDialogOpen(true)}>
@@ -72,6 +93,14 @@ export function Keys() {
         </div>
       </div>
 
+      {loadError && (
+        <InlineAlert>
+          {loadError}
+          <Button variant="ghost" size="sm" onClick={load}>
+            Try again
+          </Button>
+        </InlineAlert>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>Active keys</CardTitle>
@@ -82,7 +111,7 @@ export function Keys() {
               <Skeleton className="h-14" />
               <Skeleton className="h-14" />
             </div>
-          ) : active.length === 0 ? (
+          ) : active.length === 0 && !loadError ? (
             // Nested inside a Card already, so Empty's own dashed box/bg is
             // dropped — the surrounding panel border is enough framing.
             <Empty
@@ -108,8 +137,12 @@ export function Keys() {
                     <KeyRound className="size-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{k.name || "key"}</p>
-                    <p className="truncate font-mono text-xs text-muted">{k.prefix}…</p>
+                    <p className="truncate text-sm font-medium">
+                      {k.name || "key"}
+                    </p>
+                    <p className="truncate font-mono text-xs text-muted">
+                      {k.prefix}…
+                    </p>
                   </div>
                   <div className="hidden text-right text-xs text-muted sm:block">
                     <p>Created {fmtDate(k.created_at)}</p>
@@ -120,7 +153,8 @@ export function Keys() {
                     size="icon"
                     className="text-muted hover:text-critical"
                     title="Revoke key"
-                    onClick={() => revoke(k.id)}
+                    aria-label={`Revoke ${k.name || "API key"}`}
+                    onClick={() => setRevokeTarget(k)}
                   >
                     <Trash2 />
                   </Button>
@@ -136,6 +170,32 @@ export function Keys() {
         onClose={() => setDialogOpen(false)}
         onCreated={load}
       />
+      <Dialog
+        open={!!revokeTarget}
+        onClose={() => {
+          if (!revoking) setRevokeTarget(null);
+        }}
+        title="Revoke this key?"
+        description={`Connections using ${revokeTarget?.name || "this key"} will lose access. This cannot be undone.`}
+      >
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="secondary"
+            disabled={revoking}
+            onClick={() => setRevokeTarget(null)}
+          >
+            Keep key
+          </Button>
+          <Button
+            variant="danger"
+            disabled={revoking}
+            onClick={() => revokeTarget && revoke(revokeTarget.id)}
+          >
+            {revoking ? <Spinner /> : <Trash2 />}
+            {revoking ? "Revoking…" : "Revoke key"}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }
@@ -155,6 +215,7 @@ function NewKeyDialog({
   const [created, setCreated] = useState<CreatedApiKey | null>(null);
 
   const close = () => {
+    if (busy) return;
     if (created) onCreated();
     setName("");
     setCreated(null);
@@ -193,8 +254,14 @@ function NewKeyDialog({
             Store it somewhere safe — you won&apos;t be able to see it again.
           </InlineAlert>
           <div className="flex items-center gap-2 rounded-md border border-border bg-page p-2">
-            <code className="flex-1 truncate font-mono text-xs">{created.api_key}</code>
-            <CopyButton value={created.api_key} label="Copy" variant="secondary" />
+            <code className="selectable flex-1 truncate font-mono text-xs">
+              {created.api_key}
+            </code>
+            <CopyButton
+              value={created.api_key}
+              label="Copy"
+              variant="secondary"
+            />
           </div>
           <Button onClick={close} className="self-end">
             Done

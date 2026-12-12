@@ -6,11 +6,13 @@ export function Switch({
   onChange,
   disabled,
   id,
+  label,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
   id?: string;
+  label?: string;
 }) {
   return (
     <button
@@ -18,6 +20,7 @@ export function Switch({
       role="switch"
       id={id}
       aria-checked={checked}
+      aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(

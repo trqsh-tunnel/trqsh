@@ -19,7 +19,15 @@ import {
   User,
   X,
 } from "lucide-react";
-import { agent, host, waitForSession, type HostInfo, type RemoteStart, type UpdateInfo } from "@/lib/agent";
+import {
+  agent,
+  host,
+  waitForSession,
+  type AppSettings,
+  type HostInfo,
+  type RemoteStart,
+  type UpdateInfo,
+} from "@/lib/agent";
 import { friendlyError } from "@/lib/errors";
 import type { AgentEvent, CapturedRequest, Status, Tunnel } from "@/lib/types";
 import { applyTheme, storedTheme, type Theme } from "@/lib/theme";
@@ -28,7 +36,6 @@ import { ToastProvider, useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Titlebar } from "@/components/titlebar";
 import { ActivityRail, type Screen } from "@/components/activity-rail";
-import { StatusBar } from "@/components/status-bar";
 import { CommandPalette, type Command } from "@/components/command-palette";
 import { StartTunnelDialog } from "@/components/start-tunnel-dialog";
 import { TerminalPanel } from "@/components/terminal-panel";
@@ -65,6 +72,8 @@ export default function App() {
 function Shell() {
   const toast = useToast();
   const [booted, setBooted] = useState(false);
+  const [bootAttempt, setBootAttempt] = useState(0);
+  const [engineError, setEngineError] = useState<string | null>(null);
   const [authed, setAuthed] = useState(false);
   const [status, setStatus] = useState<Status>(emptyStatus);
   const [tunnels, setTunnels] = useState<Tunnel[]>([]);
@@ -82,15 +91,24 @@ function Shell() {
   const [terminalSessions, setTerminalSessions] = useState(0);
 
   const refreshTunnels = useCallback(() => {
-    agent.list().then(setTunnels).catch(() => {});
+    agent
+      .list()
+      .then(setTunnels)
+      .catch(() => {});
     // Keep the transport pill fresh: it flips to "connected" once a tunnel
     // brings the edge session up (connection is lazy).
-    agent.status().then(setStatus).catch(() => {});
+    agent
+      .status()
+      .then(setStatus)
+      .catch(() => {});
   }, []);
 
   const hydrate = useCallback(() => {
     refreshTunnels();
-    agent.recent().then(setCaptures).catch(() => {});
+    agent
+      .recent()
+      .then(setCaptures)
+      .catch(() => {});
   }, [refreshTunnels]);
 
   // Latest-value refs so the long-lived SSE handler (registered once) can
@@ -153,11 +171,19 @@ function Shell() {
             }
             let subdomain: string | undefined;
             for (let i = 0; i < args.length; i++) {
-              if ((args[i] === "--subdomain" || args[i] === "-s") && args[i + 1]) {
+              if (
+                (args[i] === "--subdomain" || args[i] === "-s") &&
+                args[i + 1]
+              ) {
                 subdomain = args[i + 1];
               }
             }
-            const t = await agent.startTunnel({ name: "", proto: "http", addr, subdomain });
+            const t = await agent.startTunnel({
+              name: "",
+              proto: "http",
+              addr,
+              subdomain,
+            });
             lines.push(`tunnel online: ${t.public_url}`);
             break;
           }
@@ -172,7 +198,10 @@ function Shell() {
               lines.push("all tunnels stopped");
             } else {
               const t = tls.find(
-                (x) => x.id === target || x.id.startsWith(target) || x.name === target,
+                (x) =>
+                  x.id === target ||
+                  x.id.startsWith(target) ||
+                  x.name === target,
               );
               if (!t) lines.push(`no tunnel matches ${target}`);
               else {
@@ -267,6 +296,7 @@ function Shell() {
       .settings()
       .then((s) => alive && setMinTray(s.minimize_to_tray))
       .catch(() => {});
+    setEngineError(null);
     waitForSession()
       .then((s) => {
         if (!alive) return;
@@ -291,12 +321,14 @@ function Shell() {
           }
         }
       })
-      .catch(() => {})
+      .catch((e) => {
+        if (alive) setEngineError(friendlyError(e));
+      })
       .finally(() => alive && setBooted(true));
     return () => {
       alive = false;
     };
-  }, [hydrate]);
+  }, [hydrate, bootAttempt]);
 
   // Single event stream from the Go agent core.
   useEffect(() => {
@@ -331,7 +363,9 @@ function Shell() {
           if (r.kind === "command" && r.command) {
             void executeRemoteCommand(r.command);
           } else if (r.kind === "presence") {
-            publishLines([r.connected ? "phone connected" : "phone disconnected"]);
+            publishLines([
+              r.connected ? "phone connected" : "phone disconnected",
+            ]);
           } else if (r.kind === "ended") {
             setPairing(null);
             toast.info("Pairing ended", {
@@ -379,14 +413,19 @@ function Shell() {
           if (!alive) return;
           const nextIds = new Set(next.map((t) => t.id));
           setCaptures((caps) =>
-            caps.filter((c) => !(known.has(c.tunnel_id) && !nextIds.has(c.tunnel_id))),
+            caps.filter(
+              (c) => !(known.has(c.tunnel_id) && !nextIds.has(c.tunnel_id)),
+            ),
           );
           known.clear();
           nextIds.forEach((id) => known.add(id));
           setTunnels(next);
         })
         .catch(() => {});
-      agent.status().then((s) => alive && setStatus(s)).catch(() => {});
+      agent
+        .status()
+        .then((s) => alive && setStatus(s))
+        .catch(() => {});
     };
     tick();
     const iv = setInterval(tick, 2000);
@@ -400,8 +439,19 @@ function Shell() {
     setThemeState(t);
     applyTheme(t);
   }, []);
+  useEffect(() => {
+    if (theme !== "system") return;
+    const query = matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => applyTheme("system");
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, [theme]);
+
   const toggleTheme = useCallback(
-    () => setTheme(theme === "dark" ? "light" : "dark"),
+    () =>
+      setTheme(
+        document.documentElement.classList.contains("dark") ? "light" : "dark",
+      ),
     [theme, setTheme],
   );
 
@@ -425,7 +475,9 @@ function Shell() {
       const u = await agent.checkUpdate();
       if (u.available) {
         setUpdate(u);
-        toast.info("Update available", { description: `Version ${u.version} is ready to download.` });
+        toast.info("Update available", {
+          description: `Version ${u.version} is ready to download.`,
+        });
       } else {
         toast.success("You're on the latest version");
       }
@@ -437,7 +489,11 @@ function Shell() {
   // Global keyboard shortcuts.
   const hotkeys = useMemo<Hotkey[]>(() => {
     const list: Hotkey[] = [
-      { combo: "mod+k", allowInInput: true, handler: () => setPaletteOpen((v) => !v) },
+      {
+        combo: "mod+k",
+        allowInInput: true,
+        handler: () => setPaletteOpen((v) => !v),
+      },
     ];
     if (authed) {
       list.push(
@@ -451,7 +507,11 @@ function Shell() {
         { combo: "mod+7", handler: () => setScreen("settings") },
         // Literal Ctrl on every platform (VS Code's own binding) — Cmd+`
         // is already macOS's window-cycling shortcut, so mod+` would collide.
-        { combo: "ctrl+`", allowInInput: true, handler: () => setTerminalOpen((v) => !v) },
+        {
+          combo: "ctrl+`",
+          allowInInput: true,
+          handler: () => setTerminalOpen((v) => !v),
+        },
       );
     }
     return list;
@@ -463,14 +523,63 @@ function Shell() {
     const cmds: Command[] = [];
     if (authed) {
       cmds.push(
-        { id: "new", label: "New tunnel", group: "Tunnel", icon: Plus, keywords: "start expose port", run: () => setNewOpen(true) },
-        { id: "go-tunnels", label: "Go to Tunnels", group: "Navigate", icon: Globe, run: () => setScreen("tunnels") },
-        { id: "go-inspector", label: "Go to Inspector", group: "Navigate", icon: Activity, run: () => setScreen("inspector") },
-        { id: "go-domains", label: "Go to Domains", group: "Navigate", icon: Network, run: () => setScreen("domains") },
-        { id: "go-keys", label: "Go to API keys", group: "Navigate", icon: KeyRound, run: () => setScreen("keys") },
-        { id: "go-billing", label: "Go to Billing", group: "Navigate", icon: CreditCard, run: () => setScreen("billing") },
-        { id: "go-account", label: "Go to Account", group: "Navigate", icon: User, run: () => setScreen("account") },
-        { id: "go-settings", label: "Go to Settings", group: "Navigate", icon: SettingsIcon, run: () => setScreen("settings") },
+        {
+          id: "new",
+          label: "New tunnel",
+          group: "Tunnel",
+          icon: Plus,
+          keywords: "start expose port",
+          run: () => setNewOpen(true),
+        },
+        {
+          id: "go-tunnels",
+          label: "Go to Tunnels",
+          group: "Navigate",
+          icon: Globe,
+          run: () => setScreen("tunnels"),
+        },
+        {
+          id: "go-inspector",
+          label: "Go to Inspector",
+          group: "Navigate",
+          icon: Activity,
+          run: () => setScreen("inspector"),
+        },
+        {
+          id: "go-domains",
+          label: "Go to Domains",
+          group: "Navigate",
+          icon: Network,
+          run: () => setScreen("domains"),
+        },
+        {
+          id: "go-keys",
+          label: "Go to API keys",
+          group: "Navigate",
+          icon: KeyRound,
+          run: () => setScreen("keys"),
+        },
+        {
+          id: "go-billing",
+          label: "Go to Billing",
+          group: "Navigate",
+          icon: CreditCard,
+          run: () => setScreen("billing"),
+        },
+        {
+          id: "go-account",
+          label: "Go to Account",
+          group: "Navigate",
+          icon: User,
+          run: () => setScreen("account"),
+        },
+        {
+          id: "go-settings",
+          label: "Go to Settings",
+          group: "Navigate",
+          icon: SettingsIcon,
+          run: () => setScreen("settings"),
+        },
         {
           id: "toggle-terminal",
           label: "Toggle terminal",
@@ -489,46 +598,79 @@ function Shell() {
           run: () => agent.openURL(web.public_url),
         });
       }
-      cmds.push({ id: "disconnect", label: "Disconnect", group: "Account", icon: LogOut, run: disconnect });
+      cmds.push({
+        id: "disconnect",
+        label: "Disconnect",
+        group: "Account",
+        icon: LogOut,
+        run: disconnect,
+      });
     }
     cmds.push(
-      { id: "theme", label: "Toggle light / dark theme", group: "App", icon: theme === "dark" ? Sun : Moon, run: toggleTheme },
-      { id: "update", label: "Check for updates", group: "App", icon: DownloadCloud, run: checkUpdate },
+      {
+        id: "theme",
+        label: "Toggle light / dark theme",
+        group: "App",
+        icon: theme === "dark" ? Sun : Moon,
+        run: toggleTheme,
+      },
+      {
+        id: "update",
+        label: "Check for updates",
+        group: "App",
+        icon: DownloadCloud,
+        run: checkUpdate,
+      },
     );
     if (env) {
       cmds.push(
-        { id: "dashboard", label: "Open dashboard", group: "App", icon: LayoutDashboard, run: () => agent.openURL(env.dashboard_url) },
-        { id: "docs", label: "Open documentation", group: "App", icon: BookOpen, run: () => agent.openURL(env.docs_url) },
+        {
+          id: "dashboard",
+          label: "Open dashboard",
+          group: "App",
+          icon: LayoutDashboard,
+          run: () => agent.openURL(env.dashboard_url),
+        },
+        {
+          id: "docs",
+          label: "Open documentation",
+          group: "App",
+          icon: BookOpen,
+          run: () => agent.openURL(env.docs_url),
+        },
       );
     }
-    cmds.push({ id: "quit", label: "Quit trqsh", group: "App", icon: Power, run: () => host.quit() });
+    cmds.push({
+      id: "quit",
+      label: "Quit trqsh",
+      group: "App",
+      icon: Power,
+      run: () => host.quit(),
+    });
     return cmds;
   }, [authed, tunnels, env, theme, disconnect, toggleTheme, checkUpdate]);
-
-  if (!booted) {
-    return <Splash />;
-  }
 
   const bar = (
     <Titlebar
       os={os}
       theme={theme}
       onToggleTheme={toggleTheme}
-      onOpenPalette={() => setPaletteOpen(true)}
       onClose={closeWindow}
     />
   );
-  const statusBar = (
-    <StatusBar status={status} tunnelCount={tunnels.length} version={env?.version ?? ""} />
-  );
   const palette = (
-    <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} commands={commands} />
+    <CommandPalette
+      open={paletteOpen}
+      onClose={() => setPaletteOpen(false)}
+      commands={commands}
+    />
   );
   const updateBanner = update?.available ? (
     <div className="flex items-center gap-3 border-b border-primary/30 bg-primary/10 px-4 py-2 text-sm">
       <DownloadCloud className="size-4 shrink-0 text-primary" />
       <span className="flex-1">
-        A new version is available — <span className="font-semibold">v{update.version}</span>
+        A new version is available —{" "}
+        <span className="font-semibold">v{update.version}</span>
       </span>
       <Button size="sm" onClick={() => agent.openURL(update.url)}>
         <DownloadCloud className="size-3.5" />
@@ -544,6 +686,40 @@ function Shell() {
     </div>
   ) : null;
 
+  if (!booted)
+    return (
+      <div className="flex h-full flex-col">
+        {bar}
+        <Splash />
+      </div>
+    );
+  if (engineError)
+    return (
+      <div className="flex h-full flex-col">
+        {bar}
+        <main className="engine-error">
+          <img src="/brand/trqsh.png" alt="trqsh" />
+          <h1>Let’s reconnect.</h1>
+          <p>
+            We couldn’t reach the local tunnel engine. Try again in a moment, or
+            restart the desktop app.
+          </p>
+          <Button
+            onClick={() => {
+              setBooted(false);
+              setBootAttempt((n) => n + 1);
+            }}
+          >
+            Retry connection
+          </Button>
+          <details>
+            <summary>Connection details</summary>
+            <p className="selectable">{engineError}</p>
+          </details>
+        </main>
+      </div>
+    );
+
   if (!authed) {
     return (
       <div className="flex h-full flex-col">
@@ -558,10 +734,13 @@ function Shell() {
             }
             setAuthed(true);
             hydrate();
-            agent.status().then(setStatus).catch(() => {});
+            agent
+              .status()
+              .then(setStatus)
+              .catch(() => {});
           }}
         />
-        {statusBar}
+
         {palette}
       </div>
     );
@@ -580,10 +759,20 @@ function Shell() {
           terminalLive={terminalSessions > 0}
           onToggleTerminal={() => setTerminalOpen((v) => !v)}
         />
-        <main className="flex flex-1 flex-col overflow-hidden">
-          <div key={screen} className="animate-screen flex flex-1 flex-col overflow-hidden">
+        <main
+          className="workspace-main flex min-w-0 flex-1 flex-col overflow-hidden"
+          aria-label="Workspace"
+        >
+          <div
+            key={screen}
+            className="animate-screen flex flex-1 flex-col overflow-hidden"
+          >
             {screen === "tunnels" && (
-              <Tunnels tunnels={tunnels} onNew={() => setNewOpen(true)} onChanged={refreshTunnels} />
+              <Tunnels
+                tunnels={tunnels}
+                onNew={() => setNewOpen(true)}
+                onChanged={refreshTunnels}
+              />
             )}
             {screen === "inspector" && (
               <Inspector
@@ -599,17 +788,30 @@ function Shell() {
             {screen === "domains" && <Domains />}
             {screen === "keys" && <Keys />}
             {screen === "billing" && <Billing />}
-            {screen === "account" && <Account status={status} tunnels={tunnels} />}
-            {screen === "settings" && <Settings
-                  onDisconnect={disconnect}
-                  pairing={pairing}
-                  onPairingChange={setPairing}
-                />}
+            {screen === "account" && (
+              <Account status={status} tunnels={tunnels} />
+            )}
+            {screen === "settings" && (
+              <Settings
+                onDisconnect={disconnect}
+                status={status}
+                theme={theme}
+                onThemeChange={setTheme}
+                onSettingsSaved={(s: AppSettings) =>
+                  setMinTray(s.minimize_to_tray)
+                }
+                pairing={pairing}
+                onPairingChange={setPairing}
+              />
+            )}
           </div>
-          <TerminalPanel open={terminalOpen} onSessionsChange={setTerminalSessions} />
+          <TerminalPanel
+            open={terminalOpen}
+            onSessionsChange={setTerminalSessions}
+          />
         </main>
       </div>
-      {statusBar}
+
       <StartTunnelDialog
         open={newOpen}
         onClose={() => setNewOpen(false)}

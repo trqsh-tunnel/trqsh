@@ -8,6 +8,11 @@ A native desktop client (**Tauri v2**: Rust shell + React/TypeScript UI) that dr
 trqsh agent from a GUI: sign in, start/stop tunnels, watch the live request inspector, and
 manage keys and domains. macOS / Windows / Linux.
 
+The workspace follows the website's cream, navy, yellow and teal palette in
+both light and dark themes. The owner-supplied logo is shared by the title bar,
+launcher, installer and tray. The title bar contains the brand, theme switch and
+window controls; command search remains available with `Ctrl/Cmd+K`.
+
 Part of the [trqsh monorepo](../README.md). The agent it wraps is the same Go binary built
 from [`cmd/trqsh`](../cmd/trqsh); the UI shares design tokens with
 [`web/dashboard`](../web/dashboard) and [`web/site`](../web/site).

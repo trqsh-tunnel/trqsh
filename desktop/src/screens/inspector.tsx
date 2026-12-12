@@ -1,18 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowLeft, Repeat, Trash2 } from "lucide-react";
-import { agent } from "@/lib/agent";
-import { friendlyError } from "@/lib/errors";
+import { Activity, ArrowLeft, Trash2 } from "lucide-react";
 import { bytes, clock, decodeBody, duration, statusTone } from "@/lib/format";
 import type { CapturedRequest } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { toCurl } from "@/lib/curl";
 import { useWindowWidth } from "@/lib/hooks";
-import { useToast } from "@/components/ui/toast";
 import { Tabs } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Spinner } from "@/components/ui/spinner";
 import { Empty } from "@/components/empty";
 import { CopyButton } from "@/components/copy-button";
 
@@ -68,15 +64,20 @@ function prettyBody(b64?: string): string {
 
 function HeaderTable({ headers }: { headers?: Record<string, string> }) {
   const entries = Object.entries(headers ?? {});
-  if (entries.length === 0) return <p className="text-xs text-muted">No headers</p>;
+  if (entries.length === 0)
+    return <p className="text-xs text-muted">No headers</p>;
   return (
     <div className="overflow-hidden rounded-md border border-border">
       <table className="w-full text-xs">
         <tbody>
           {entries.map(([k, v]) => (
             <tr key={k} className="border-b border-border last:border-0">
-              <td className="w-1/3 bg-page/50 px-2 py-1 align-top font-medium text-secondary">{k}</td>
-              <td className="selectable break-all px-2 py-1 font-mono text-foreground">{v}</td>
+              <td className="w-1/3 bg-page/50 px-2 py-1 align-top font-medium text-secondary">
+                {k}
+              </td>
+              <td className="selectable break-all px-2 py-1 font-mono text-foreground">
+                {v}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -91,7 +92,9 @@ function BodyBlock({ body }: { body?: string }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-medium uppercase tracking-wide text-secondary">Body</span>
+        <span className="text-[10px] font-medium uppercase tracking-wide text-secondary">
+          Body
+        </span>
         <CopyButton value={text} label="Copy" />
       </div>
       <pre className="selectable max-h-72 overflow-auto rounded-md border border-border bg-page/50 p-2 font-mono text-xs text-foreground">
@@ -101,23 +104,15 @@ function BodyBlock({ body }: { body?: string }) {
   );
 }
 
-function Detail({ req, onBack }: { req: CapturedRequest; onBack?: () => void }) {
-  const [replaying, setReplaying] = useState(false);
+function Detail({
+  req,
+  onBack,
+}: {
+  req: CapturedRequest;
+  onBack?: () => void;
+}) {
   const [tab, setTab] = useState<"request" | "response">("request");
-  const toast = useToast();
   const tone = statusTone(req.status);
-
-  const replay = async () => {
-    setReplaying(true);
-    try {
-      await agent.replay(req.id);
-      toast.success("Request replayed", { description: `${req.method} ${req.path}` });
-    } catch (e) {
-      toast.error("Replay failed", { description: friendlyError(e) });
-    } finally {
-      setReplaying(false);
-    }
-  };
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
@@ -126,15 +121,25 @@ function Detail({ req, onBack }: { req: CapturedRequest; onBack?: () => void }) 
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex items-center gap-2 text-sm">
               {onBack && (
-                <button onClick={onBack} className="text-muted hover:text-foreground" aria-label="Back">
+                <button
+                  onClick={onBack}
+                  className="text-muted hover:text-foreground"
+                  aria-label="Back"
+                >
                   <ArrowLeft className="size-4" />
                 </button>
               )}
-              <span className={cn("font-semibold", methodTone(req.method))}>{req.method}</span>
-              <span className="selectable break-all font-mono text-foreground">{req.path}</span>
+              <span className={cn("font-semibold", methodTone(req.method))}>
+                {req.method}
+              </span>
+              <span className="selectable break-all font-mono text-foreground">
+                {req.path}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-              <span className={cn("font-semibold", toneClass[tone])}>{req.status || "—"}</span>
+              <span className={cn("font-semibold", toneClass[tone])}>
+                {req.status || "—"}
+              </span>
               <span>{duration(req.duration_ms)}</span>
               <span>{clock(req.started_at)}</span>
               <span className="tabular">↓ {bytes(req.bytes_in)}</span>
@@ -143,10 +148,6 @@ function Detail({ req, onBack }: { req: CapturedRequest; onBack?: () => void }) 
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <CopyButton value={toCurl(req)} label="cURL" variant="secondary" />
-            <Button variant="secondary" size="sm" onClick={replay} disabled={replaying}>
-              {replaying ? <Spinner /> : <Repeat className="size-3.5" />}
-              Replay
-            </Button>
           </div>
         </div>
         <Tabs
@@ -203,14 +204,28 @@ function Row({
       {/* Mirrors the activity rail's own selection accent (commit 2) so "this
           is the selected item" reads the same way throughout the app. */}
       {active && (
-        <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden />
+        <span
+          className="absolute inset-y-0 left-0 w-0.5 bg-primary"
+          aria-hidden
+        />
       )}
-      <span className={cn("w-12 shrink-0 font-semibold", methodTone(c.method))}>{c.method}</span>
-      <span className="flex-1 truncate font-mono text-foreground">{c.path}</span>
-      <span className={cn("tabular w-8 shrink-0 text-right font-semibold", toneClass[tone])}>
+      <span className={cn("w-12 shrink-0 font-semibold", methodTone(c.method))}>
+        {c.method}
+      </span>
+      <span className="flex-1 truncate font-mono text-foreground">
+        {c.path}
+      </span>
+      <span
+        className={cn(
+          "tabular w-8 shrink-0 text-right font-semibold",
+          toneClass[tone],
+        )}
+      >
         {c.status || "—"}
       </span>
-      <span className="tabular w-14 shrink-0 text-right text-muted">{duration(c.duration_ms)}</span>
+      <span className="tabular w-14 shrink-0 text-right text-muted">
+        {duration(c.duration_ms)}
+      </span>
     </button>
   );
 }
@@ -233,7 +248,8 @@ export function Inspector({
     const q = query.trim().toLowerCase();
     return captures.filter((c) => {
       if (method !== "all" && c.method !== method) return false;
-      if (statusClass !== "all" && String(c.status).charAt(0) !== statusClass) return false;
+      if (statusClass !== "all" && String(c.status).charAt(0) !== statusClass)
+        return false;
       if (q) {
         const hay = `${c.method} ${c.path} ${c.host} ${c.status}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -249,14 +265,17 @@ export function Inspector({
   }, [wide, follow, filtered]);
 
   const selected =
-    filtered.find((c) => c.id === selectedId) ?? (wide ? filtered[0] ?? null : null);
+    filtered.find((c) => c.id === selectedId) ??
+    (wide ? (filtered[0] ?? null) : null);
 
   if (captures.length === 0) {
     return (
       <div className="flex flex-1 flex-col p-5">
         <div className="mb-4">
           <h1 className="text-base font-semibold">Inspector</h1>
-          <p className="text-xs text-muted">Live HTTP traffic through your tunnels</p>
+          <p className="text-xs text-muted">
+            Live HTTP traffic through your tunnels
+          </p>
         </div>
         <Empty
           icon={Activity}
@@ -267,16 +286,32 @@ export function Inspector({
     );
   }
 
+  const header = (
+    <div className="inspector-heading">
+      <div>
+        <h1>Inspector</h1>
+        <p>Every request tells a story. Take a closer look.</p>
+      </div>
+      <span className="inspector-count">{captures.length} captured</span>
+    </div>
+  );
+
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2 border-b border-border p-2.5">
       <Input
+        aria-label="Filter requests"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Filter by path, method, status…"
         className="h-8 min-w-40 flex-1 text-xs"
       />
       <div className="w-24">
-        <Select value={method} onChange={(e) => setMethod(e.target.value)} className="h-8 text-xs">
+        <Select
+          aria-label="HTTP method"
+          value={method}
+          onChange={(e) => setMethod(e.target.value)}
+          className="h-8 text-xs"
+        >
           {METHODS.map((m) => (
             <option key={m} value={m}>
               {m === "all" ? "All methods" : m}
@@ -286,6 +321,7 @@ export function Inspector({
       </div>
       <div className="w-24">
         <Select
+          aria-label="Response status"
           value={statusClass}
           onChange={(e) => setStatusClass(e.target.value)}
           className="h-8 text-xs"
@@ -302,11 +338,17 @@ export function Inspector({
         size="sm"
         onClick={() => setFollow((v) => !v)}
         title="Auto-select the newest request"
+        aria-pressed={follow}
       >
         <Activity className="size-3.5" />
         Follow
       </Button>
-      <Button variant="ghost" size="sm" onClick={onClear} title="Clear captured requests">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={onClear}
+        title="Clear captured requests"
+      >
         <Trash2 className="size-3.5" />
         Clear
       </Button>
@@ -318,16 +360,28 @@ export function Inspector({
       <div className="flex items-center justify-between px-3 py-1.5 text-[11px] text-muted">
         <span>
           {filtered.length}
-          {filtered.length !== captures.length ? ` / ${captures.length}` : ""} shown
+          {filtered.length !== captures.length
+            ? ` / ${captures.length}`
+            : ""}{" "}
+          shown
         </span>
       </div>
       {filtered.length === 0 ? (
-        <p className="px-3 py-8 text-center text-xs text-muted">No requests match your filters.</p>
+        <p className="px-3 py-8 text-center text-xs text-muted">
+          No requests match your filters.
+        </p>
       ) : (
         <ul className="min-h-0 flex-1 overflow-y-auto">
           {filtered.map((c) => (
             <li key={c.id}>
-              <Row c={c} active={selected?.id === c.id} onClick={() => setSelectedId(c.id)} />
+              <Row
+                c={c}
+                active={selected?.id === c.id}
+                onClick={() => {
+                  setFollow(false);
+                  setSelectedId(c.id);
+                }}
+              />
             </li>
           ))}
         </ul>
@@ -339,8 +393,13 @@ export function Inspector({
   if (!wide) {
     return (
       <div className="flex flex-1 flex-col overflow-hidden">
+        {header}
         {selected ? (
-          <Detail key={selected.id} req={selected} onBack={() => setSelectedId(null)} />
+          <Detail
+            key={selected.id}
+            req={selected}
+            onBack={() => setSelectedId(null)}
+          />
         ) : (
           <>
             {toolbar}
@@ -353,9 +412,12 @@ export function Inspector({
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
+      {header}
       {toolbar}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="flex w-2/5 min-w-[16rem] max-w-md flex-col border-r border-border">{list}</div>
+        <div className="flex w-2/5 min-w-[16rem] max-w-md flex-col border-r border-border">
+          {list}
+        </div>
         {selected ? (
           <Detail key={selected.id} req={selected} />
         ) : (
