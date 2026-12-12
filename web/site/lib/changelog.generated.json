@@ -1,11 +1,37 @@
 {
   "schemaVersion": 1,
-  "checkedOn": "2026-12-11",
+  "checkedOn": "2026-12-12",
   "sources": [
     "https://github.com/trqsh-tunnel/trqsh/releases",
     "frozen CLI entries preserved from previous snapshot (trqsh-tunnel/trqshcli, retired)"
   ],
   "releases": [
+    {
+      "id": "desktop-0.3.3",
+      "product": "desktop",
+      "version": "0.3.3",
+      "tag": "desktop-v0.3.3",
+      "name": "trqsh desktop v0.3.3",
+      "publishedAt": "2026-12-12T06:17:02Z",
+      "url": "https://github.com/trqsh-tunnel/trqsh/releases/tag/desktop-v0.3.3",
+      "repository": "trqsh-tunnel/trqsh",
+      "prerelease": false,
+      "preview": true,
+      "body": "This release brings the redesigned trqsh desktop workspace and wordmark-only branding.\n\n- Refreshed navigation, title bar, screens, and light/dark themes.\n- Removed the mascot and pictorial logo; app icons now contain only the handwritten trqsh name.\n- Simplified the title bar and removed the desktop badge, search box, and footer status strip. The command palette remains available with Ctrl/Cmd+K.\n- Website, dashboard, documentation, and repository branding use the same text-only identity.\n\nInstallers are available for Windows x64 (EXE/MSI), macOS universal (Apple Silicon and Intel), and Linux x64 (AppImage/DEB/RPM).\n\nThese are unsigned preview installers. Verify downloads against checksums.txt.\n\nAll PR checks and native builds passed in GitHub Actions."
+    },
+    {
+      "id": "desktop-0.3.2",
+      "product": "desktop",
+      "version": "0.3.2",
+      "tag": "desktop-v0.3.2",
+      "name": "trqsh desktop v0.3.2",
+      "publishedAt": "2026-12-11T11:24:50Z",
+      "url": "https://github.com/trqsh-tunnel/trqsh/releases/tag/desktop-v0.3.2",
+      "repository": "trqsh-tunnel/trqsh",
+      "prerelease": false,
+      "preview": true,
+      "body": "Unsigned preview build. Windows SmartScreen may warn 'unknown publisher' — click More info then Run anyway. macOS: right-click → Open the first time. Verify downloads against checksums.txt."
+    },
     {
       "id": "cli-0.2.7",
       "product": "cli",
