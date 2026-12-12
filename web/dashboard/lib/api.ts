@@ -171,7 +171,9 @@ async function refreshTokens(refresh: string): Promise<Tokens> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ refresh_token: refresh }),
   });
-  if (!res.ok) throw new ApiError(res.status, "session expired");
+  if (!res.ok) {
+    throw new ApiError(res.status, res.status === 401 ? "session expired" : "Could not renew your session. Please try again.");
+  }
   return (await res.json()) as Tokens;
 }
 
@@ -253,8 +255,10 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
         /* not in an action/route handler; use the new token for this request only */
       }
       res = await doFetch(tokens.access_token);
-    } catch {
-      /* fall through with the original 401 */
+    } catch (error) {
+      // A timeout, rate limit or outage is not an invalid session. Let callers
+      // offer a retry instead of clearing valid credentials on the original 401.
+      if (!isUnauthorized(error)) throw error;
     }
   }
   return parse<T>(res);

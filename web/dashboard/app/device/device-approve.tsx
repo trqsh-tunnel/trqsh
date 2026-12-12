@@ -12,6 +12,18 @@ import { dashboardPath } from "@/lib/paths";
 export function DeviceApprove({ code }: { code: string }) {
   const [state, action, pending] = useActionState<ApproveState, FormData>(approveDeviceAction, {});
 
+  if (state.signInUrl) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p role="alert" className="text-sm text-secondary">{state.error}</p>
+        <a href={state.signInUrl} className={buttonVariants({ className: "w-full" })}>
+          Sign in again <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </a>
+        <p className="text-xs text-muted">Your device code is saved. You can approve it after signing in.</p>
+      </div>
+    );
+  }
+
   if (state.ok) {
     return (
       <div role="status" className="rise-sm flex flex-col items-center gap-4 text-center">

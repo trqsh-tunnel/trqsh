@@ -1,11 +1,14 @@
 "use server";
 
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, isUnauthorized } from "@/lib/api";
 import { errorMessage } from "@/lib/action-result";
+import { clearTokens } from "@/lib/session";
+import { dashboardPath } from "@/lib/paths";
 
 export interface ApproveState {
   ok?: boolean;
   error?: string;
+  signInUrl?: string;
 }
 
 // The API answers with its internal error identifiers; people need sentences.
@@ -23,6 +26,14 @@ export async function approveDeviceAction(_prev: ApproveState, formData: FormDat
     await api.approveDevice(code);
     return { ok: true };
   } catch (e) {
+    if (isUnauthorized(e)) {
+      await clearTokens();
+      const next = `/device?code=${encodeURIComponent(code)}`;
+      return {
+        error: "Your session expired. Sign in again to approve this device.",
+        signInUrl: dashboardPath(`/login?error=expired&next=${encodeURIComponent(next)}`),
+      };
+    }
     const known = e instanceof ApiError ? DEVICE_ERRORS[e.message] : undefined;
     return { error: known ?? errorMessage(e, "Could not approve this device.") };
   }
