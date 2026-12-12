@@ -71,8 +71,7 @@ test("home-page structured data describes one organization and one website", () 
   assert.notEqual(organization["@id"], website["@id"]);
   assert.equal(organization.contactPoint.email, site.supportEmail);
 
-  assert.equal(organization.logo, `${origin}/trqsh-logo.png`);
-  assert.ok(fs.existsSync(path.join(root, "public", "trqsh-logo.png")), "the logo file exists");
+  assert.ok(!Object.hasOwn(organization, "logo"), "wordmark-only branding has no pictorial logo");
   assert.ok(organization.sameAs.length > 0);
   for (const url of organization.sameAs) assert.match(url, /^https:\/\//);
 

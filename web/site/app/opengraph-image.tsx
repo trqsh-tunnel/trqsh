@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { ImageResponse } from "next/og";
 import { site } from "@/lib/site";
 
@@ -8,9 +6,6 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 export default async function OpenGraphImage() {
-  const logo = await readFile(
-    path.join(process.cwd(), "public/trqsh-logo.png"),
-  );
   return new ImageResponse(
     (
       <div
@@ -33,7 +28,7 @@ export default async function OpenGraphImage() {
           }}
         >
           <span style={{ fontSize: 48, fontWeight: 700, letterSpacing: -2 }}>
-            trqsh.
+            trqsh
           </span>
           <span style={{ fontSize: 19, letterSpacing: 3, color: "#626B7D" }}>
             LOCAL WORK. OPEN POSSIBILITIES.
@@ -60,12 +55,6 @@ export default async function OpenGraphImage() {
             <span>Run it here.</span>
             <span>Share the link.</span>
           </div>
-          <img
-            src={`data:image/png;base64,${logo.toString("base64")}`}
-            width={290}
-            height={290}
-            alt=""
-          />
         </div>
         <div
           style={{

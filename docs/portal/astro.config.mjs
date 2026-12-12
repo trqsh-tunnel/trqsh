@@ -9,10 +9,6 @@ export default defineConfig({
       favicon: "/favicon.ico",
       description:
         "Guides and references for connecting your local apps with trqsh",
-      logo: {
-        src: "./src/assets/logo.png",
-        replacesTitle: false,
-      },
       social: [
         {
           icon: "github",

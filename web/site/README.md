@@ -1,5 +1,3 @@
-![trqsh — Localhost, online.](../../packaging/assets/readme-banner.svg)
-
 Production now uses `trqsh.uz`, `app.trqsh.uz` and `api.trqsh.uz` with GitHub/Google-only sign-in. See [domain and OAuth setup](../../deploy/DOMAIN-AUTH.md). The single-origin `/dashboard` examples below describe the previous deployment.
 
 # trqsh · Website & documentation
@@ -16,7 +14,7 @@ Part of the [trqsh monorepo](../../README.md) — the backend it links to lives 
 share the concept design system in `app/globals.css`.
 
 The website uses cream dotted paper, navy outlines, yellow accents and the trqsh
-mascot. The original concept's Shantell Sans, Newsreader and Martian Mono fonts
+wordmark. The original concept's Shantell Sans, Newsreader and Martian Mono fonts
 are bundled locally with their licenses in `public/fonts`.
 
 [Quick start](#quick-start) · [Design](#design-and-navigation) · [Generated content](#generated-content) · [Documentation](#documentation-editing) · [Configuration](#configuration) · [Deployment](#deployment)
@@ -28,10 +26,7 @@ are bundled locally with their licenses in `public/fonts`.
 ## Design and navigation
 
 Home, pricing, downloads, policies, the changelog and local documentation share
-the concept design. The hero mascot's speech bubble handwrites “Hi, I am trqsh”,
-holds the completed message for 12 seconds, erases it, then writes the public URL
-and holds it for another 12 seconds. The sequence repeats, pauses offscreen or
-in a hidden tab, and becomes a still illustration for reduced-motion visitors.
+the concept design. The hero uses technical artwork and a handwriting address animation.
 
 The header provides responsive navigation and a skip link. Commands have working
 copy controls. The docs guide finder supports keyboard navigation, Escape, and

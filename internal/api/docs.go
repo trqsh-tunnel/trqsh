@@ -76,7 +76,6 @@ const docsHTML = `<!doctype html>
   :root { --brand:#2A78D6; }
   body { margin:0; background:#f7f7f5; font-family: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   .trqsh-bar { display:flex; align-items:center; gap:14px; padding:12px 20px; background:#0d1526; color:#fff; position:sticky; top:0; z-index:10; }
-  .trqsh-logo { width:30px; height:30px; border-radius:8px; background:var(--brand); display:flex; align-items:center; justify-content:center; font-weight:700; }
   .trqsh-title { font-weight:600; font-size:15px; line-height:1.1; }
   .trqsh-sub { color:#9aa4b2; font-size:12px; margin-top:2px; }
   .trqsh-pills { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
@@ -89,7 +88,6 @@ const docsHTML = `<!doctype html>
 </head>
 <body>
 <div class="trqsh-bar">
-  <div class="trqsh-logo">R</div>
   <div>
     <div class="trqsh-title">trqsh &middot; Control API</div>
     <div class="trqsh-sub">Interactive reference &amp; live backend status</div>

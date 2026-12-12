@@ -123,7 +123,7 @@ func (m model) spread(left, right string) string {
 func (m model) renderHeader() string {
 	left := stBrand.Render(" trqsh")
 	if m.width >= 24 {
-		left = " " + logoMark() + " " + stBrand.Render("trqsh")
+		left = " " + stBrand.Render("trqsh")
 	}
 	if m.width >= 64 && m.opts.Version != "" {
 		left += " " + stDim.Render(m.opts.Version)
@@ -396,7 +396,7 @@ func (m model) renderWelcome() []string {
 	}
 	lines := []string{
 		"",
-		"  " + logoMark() + "  " + stBrand.Render(title),
+		"  " + stBrand.Render(title),
 		"      " + account,
 		"",
 	}

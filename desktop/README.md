@@ -1,5 +1,3 @@
-![trqsh — Localhost, online.](../packaging/assets/readme-banner.svg)
-
 # trqsh · Desktop
 
 **A native workspace for tunnels, accounts and request inspection.**
@@ -9,8 +7,7 @@ trqsh agent from a GUI: sign in, start/stop tunnels, watch the live request insp
 manage keys and domains. macOS / Windows / Linux.
 
 The workspace follows the website's cream, navy, yellow and teal palette in
-both light and dark themes. The owner-supplied logo is shared by the title bar,
-launcher, installer and tray. The title bar contains the brand, theme switch and
+both light and dark themes. Text-only branding is shared by the title bar, launcher, installer and tray. The title bar contains the brand, theme switch and
 window controls; command search remains available with `Ctrl/Cmd+K`.
 
 Part of the [trqsh monorepo](../README.md). The agent it wraps is the same Go binary built

@@ -1,5 +1,3 @@
-![trqsh — Localhost, online.](../../packaging/assets/readme-banner.svg)
-
 Production now uses `trqsh.uz`, `app.trqsh.uz` and `api.trqsh.uz` with GitHub/Google-only sign-in. See [domain and OAuth setup](../../deploy/DOMAIN-AUTH.md). The single-origin `/dashboard` examples below describe the previous deployment.
 
 # trqsh · Dashboard
@@ -72,7 +70,7 @@ changing development environment values; rebuild after build-time changes.
   "Manage billing" opens the **Customer Portal** (both via Server Actions). Plan changes
   land through the webhook, so the UI reflects them on the next load.
 - **Design** — cream paper, navy ink, yellow highlights, handwritten headings and
-  the trqsh mascot in `app/concept.css`, layered over the existing interaction
+  the trqsh wordmark in `app/concept.css`, layered over the existing interaction
   styles. Shared cards, controls, tables, empty states and dialogs carry the
   same visual language. Login and dashboard theme controls persist explicit
   light/dark/system choices; a head script applies the preference before paint.
@@ -158,7 +156,7 @@ Secure on the public HTTPS origin even while the local API uses dev auth.
 ## Website concept design
 
 The dashboard, login, device approval and remote pairing use the website's cream
-paper, navy ink, yellow accents, bundled fonts and trqsh mascot. Shared controls,
+paper, navy ink, yellow accents, bundled fonts and trqsh wordmark. Shared controls,
 forms, tables, dialogs, navigation, empty states and errors use the same palette;
 light and dark preferences remain available. Authentication and account actions
 continue to use the configured control API.

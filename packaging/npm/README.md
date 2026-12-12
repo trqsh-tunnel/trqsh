@@ -1,5 +1,3 @@
-![trqsh — Localhost, online.](https://raw.githubusercontent.com/trqsh-tunnel/trqsh/main/packaging/assets/readme-banner.svg)
-
 # trqsh · npm
 
 **Public URLs for local development. Installed with npm.**

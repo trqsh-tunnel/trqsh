@@ -216,6 +216,7 @@ func (m model) setupResult(msg setupResultMsg) (tea.Model, tea.Cmd) {
 	m.setup.stage, m.setup.note, m.setup.warn = "welcome", "Sign-in failed or expired. Try again, or set up later.", true
 	return m, nil
 }
+
 // setupChoice is one option on the guide's menu; desc shows under the
 // highlighted one, so the screen explains itself without a wall of text.
 type setupChoice struct{ label, desc, tag string }
@@ -281,7 +282,7 @@ func (m model) setupLines() []string {
 func (m model) setupBody(w int) (body []string, hints string) {
 	s := m.setup
 	body = []string{
-		logoMark() + "  " + stBrand.Render("trqsh"),
+		stBrand.Render("trqsh"),
 		"    " + stSub.Render("Bring your localhost online."),
 		"",
 		m.setupSteps(),

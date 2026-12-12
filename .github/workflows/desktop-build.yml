@@ -31,9 +31,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version (e.g. 0.3.2), used when publishing and stamped into the bundled agent"
+        description: "Version (e.g. 0.3.3), used when publishing and stamped into the bundled agent"
         required: true
-        default: "0.3.2"
+        default: "0.3.3"
       publish:
         description: "Publish installers to trqsh-tunnel/trqsh (desktop-v<version> tag)"
         type: boolean

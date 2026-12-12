@@ -1,6 +1,5 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/trqsh-tunnel/trqsh/main/assets/brand/trqsh-logo-rounded.svg?v=41c1715b161a" width="160" height="160" alt="trqsh logo" />
 
 # trqsh
 

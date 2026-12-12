@@ -40,10 +40,6 @@ var (
 	stMenuSel = lipgloss.NewStyle().Foreground(colSelectedText).Background(colBrand).Bold(true)
 )
 
-// logoMark is the web logo — a filled tile holding a prompt — as two cells of
-// inverted text, so the header carries the same mark as the site and app.
-func logoMark() string { return stMenuSel.Render("›_") }
-
 // keyHints renders "key label" pairs with the keys emphasized, so a row of
 // shortcuts scans by its keys instead of reading as one grey sentence.
 func keyHints(pairs ...string) string {
