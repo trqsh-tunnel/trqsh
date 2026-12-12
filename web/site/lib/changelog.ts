@@ -1,7 +1,7 @@
 import snapshot from "./changelog.generated.json";
 export { formatReleaseDate } from "./release-date";
 
-export type ReleaseProduct = "cli" | "desktop";
+export type ReleaseProduct = "cli" | "desktop" | "web";
 export interface ChangelogEntry {
   id: string;
   product: ReleaseProduct;
@@ -19,6 +19,20 @@ export interface ChangelogEntry {
 // Editorial descriptions summarize the linked, unmodified release notes.
 // Future releases get a useful fallback until an editorial description is added.
 const descriptions: Record<string, { title: string; summary: string; highlights?: string[] }> = {
+  "web-2026-12-12-device-sign-in": {
+    title: "A smoother device sign-in.",
+    summary: "Expired sessions now offer a clear way to sign in again and return to the device you were connecting.",
+    highlights: ["Keep your device code through sign-in.", "Retry temporary connection problems without being signed out."],
+  },
+  "desktop-0.3.3": {
+    title: "A simpler trqsh, everywhere.",
+    summary: "A redesigned desktop workspace, a cleaner title bar, and the handwritten trqsh name across the app, website, and documentation.",
+    highlights: ["Refreshed navigation and screens in light and dark themes.", "Text-only branding replaces the mascot and pictorial logo.", "Installers for Windows, universal macOS, and Linux."],
+  },
+  "desktop-0.3.2": {
+    title: "Desktop preview 0.3.2.",
+    summary: "An unsigned desktop preview for Windows, macOS, and Linux. The original notes cover installation and checksum verification.",
+  },
   "cli-0.2.8": {
     title: "See what's running on localhost.",
     summary: "trqsh now scans your machine at startup and tells you what is listening on every localhost port, so the thing you want to share is one keypress away.",
@@ -128,8 +142,22 @@ const descriptions: Record<string, { title: string; summary: string; highlights?
 };
 
 export const changelogCheckedOn = snapshot.checkedOn;
-export const publishedReleases = snapshot.releases;
-export const changelogEntries: ChangelogEntry[] = publishedReleases.map((release) => {
+// Website fixes ship independently of desktop installers. Link them to their
+// merged change instead of attributing them to an earlier desktop release.
+const webUpdates = [{
+  id: "web-2026-12-12-device-sign-in",
+  product: "web",
+  version: "2026-12-12",
+  name: "Website update: device sign-in recovery",
+  publishedAt: "2026-12-12T06:39:56Z",
+  url: "https://github.com/trqsh-tunnel/trqsh/pull/62",
+  prerelease: false,
+  preview: false,
+  body: "Expired sign-in sessions now offer a way to sign in again while keeping your device code. After signing in, you return to the approval screen to confirm the device.\n\nTemporary connection problems can be retried without signing you out. This website update works with the existing desktop app; no reinstall is needed.",
+}];
+export const publishedUpdates = [...webUpdates, ...snapshot.releases]
+  .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || a.id.localeCompare(b.id));
+export const changelogEntries: ChangelogEntry[] = publishedUpdates.map((release) => {
   const description = descriptions[release.id] ?? {
     title: release.name,
     summary: release.body ? "Read the published release notes below for the full changes." : "No release notes were published for this version.",

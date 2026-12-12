@@ -2,13 +2,14 @@
 
 import { Children, useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight, Check, ChevronDown, Command, Search, Terminal, X } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Check, ChevronDown, Command, Globe, Search, Terminal, X } from "lucide-react";
 import type { ChangelogEntry, ReleaseProduct } from "@/lib/changelog";
 import { formatReleaseDate } from "@/lib/release-date";
 import { cn } from "@/lib/utils";
 import { Reveal } from "./reveal";
 
-const filters = [{ id: "all", label: "All updates" }, { id: "cli", label: "CLI" }, { id: "desktop", label: "Desktop" }] as const;
+const filters = [{ id: "all", label: "All updates" }, { id: "desktop", label: "Desktop" }, { id: "web", label: "Website" }, { id: "cli", label: "CLI history" }] as const;
+const productLabels = { cli: "CLI", desktop: "Desktop", web: "website" };
 
 export function ChangelogList({ entries, children }: { entries: ChangelogEntry[]; children: ReactNode }) {
   const [product, setProduct] = useState<ReleaseProduct | "all">("all");
@@ -19,6 +20,7 @@ export function ChangelogList({ entries, children }: { entries: ChangelogEntry[]
   const visible = entries.filter((entry) => (product === "all" || product === entry.product) && entry.searchText.includes(needle));
   const latestCLI = entries.find((entry) => entry.product === "cli" && !entry.prerelease)?.id;
   const latestDesktop = entries.find((entry) => entry.product === "desktop" && !entry.prerelease)?.id;
+  const latestWeb = entries.find((entry) => entry.product === "web")?.id;
   const clear = () => { setProduct("all"); setQuery(""); };
   useEffect(() => {
     let frame = 0;
@@ -74,14 +76,14 @@ export function ChangelogList({ entries, children }: { entries: ChangelogEntry[]
         <div className="release-search-row">
           <div className="release-search">
             <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-            <label htmlFor={searchId} className="sr-only">Search release notes</label>
+            <label htmlFor={searchId} className="sr-only">Search updates</label>
             <input id={searchId} type="search" value={query} onChange={(event) => setQuery(event.target.value)}
               placeholder="Search updates, features, versions…" autoComplete="off" spellCheck={false} />
             {query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="release-clear"><X className="h-4 w-4" aria-hidden="true" /></button>}
           </div>
-          <p className="whitespace-nowrap text-xs text-muted tabular" role="status" aria-live="polite" aria-atomic="true">{visible.length} {visible.length === 1 ? "release" : "releases"}</p>
+          <p className="whitespace-nowrap text-xs text-muted tabular" role="status" aria-live="polite" aria-atomic="true">{visible.length} {visible.length === 1 ? "update" : "updates"}</p>
         </div>
-        <noscript><p className="mb-6 text-sm text-secondary">All published releases are listed below. Enable JavaScript to search and filter them.</p></noscript>
+        <noscript><p className="mb-6 text-sm text-secondary">All updates are listed below. Enable JavaScript to search and filter them.</p></noscript>
 
         {visible.length === 0 ? (
           <div className="release-empty">
@@ -94,8 +96,9 @@ export function ChangelogList({ entries, children }: { entries: ChangelogEntry[]
           <div className="release-timeline" key={product}>
             {entries.map((entry, index) => {
               if (!visible.includes(entry)) return null;
-              const latest = entry.id === latestCLI || entry.id === latestDesktop;
-              const Icon = entry.product === "cli" ? Terminal : Command;
+              const latest = entry.id === latestCLI || entry.id === latestDesktop || entry.id === latestWeb;
+              const Icon = entry.product === "cli" ? Terminal : entry.product === "web" ? Globe : Command;
+              const label = productLabels[entry.product];
               const previous = visible[visible.indexOf(entry) - 1];
               const month = entry.publishedAt.slice(0, 7);
               const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(entry.publishedAt));
@@ -107,10 +110,10 @@ export function ChangelogList({ entries, children }: { entries: ChangelogEntry[]
                     <div className="release-card" id={entry.id}>
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <a className="release-version" href={`#${entry.id}`} aria-label={`Link to ${entry.product === "cli" ? "CLI" : "Desktop"} ${entry.version}`}>
-                            {entry.product === "cli" ? "CLI" : "Desktop"} <span className="font-mono">v{entry.version}</span>
+                          <a className="release-version" href={`#${entry.id}`} aria-label={entry.product === "web" ? `Link to website update ${entry.version}` : `Link to ${label} ${entry.version}`}>
+                            {entry.product === "web" ? "Website update" : <>{label} <span className="font-mono">v{entry.version}</span></>}
                           </a>
-                          {latest && <span className="release-badge">Latest {entry.product === "cli" ? "CLI" : "desktop"}</span>}
+                          {latest && <span className="release-badge">Latest {label.toLowerCase()}</span>}
                           {(entry.prerelease || entry.preview) && <span className="release-badge release-badge-muted">Preview</span>}
                         </div>
                         <time dateTime={entry.publishedAt} className="text-xs text-muted tabular">{formatReleaseDate(entry.publishedAt)}</time>
@@ -120,10 +123,10 @@ export function ChangelogList({ entries, children }: { entries: ChangelogEntry[]
                       {entry.highlights.length > 0 && <ul className="release-highlights">{entry.highlights.map((highlight) => <li key={highlight}><Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span>{highlight}</span></li>)}</ul>}
                       <div className="release-card-bottom">
                         <details className="release-details">
-                          <summary><span>Full release notes</span><ChevronDown className="h-3.5 w-3.5 transition-transform" aria-hidden="true" /></summary>
+                          <summary><span>{entry.product === "web" ? "Change details" : "Full release notes"}</span><ChevronDown className="h-3.5 w-3.5 transition-transform" aria-hidden="true" /></summary>
                           <div className="release-detail-content">{notes[index]}</div>
                         </details>
-                        <a href={entry.url} target="_blank" rel="noopener noreferrer" className="release-source" aria-label={`View ${entry.product === "cli" ? "CLI" : "Desktop"} ${entry.version} on GitHub`}>GitHub <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" /></a>
+                        <a href={entry.url} target="_blank" rel="noopener noreferrer" className="release-source" aria-label={`View ${label} ${entry.version} on GitHub`}>GitHub <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" /></a>
                       </div>
                     </div>
                   </Reveal>

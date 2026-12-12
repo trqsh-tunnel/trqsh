@@ -56,7 +56,7 @@ for (const { repository, product } of repositories) {
         url: url.href,
         repository,
         prerelease: Boolean(release.prerelease),
-        preview: desktop && /preview build/i.test(release.body || ""),
+        preview: desktop && /\b(?:unsigned|preview) (?:build|installers)\b/i.test(release.body || ""),
         body: (release.body || "").trim(),
         // When a historical CLI release exists in both repositories, keep
         // the CLI release repository's copy as the canonical record.
