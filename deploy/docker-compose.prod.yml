@@ -89,8 +89,9 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    # Usage batches must survive a Redis restart until the API acknowledges them.
-    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always"]
+    # AOF everysec preserves durability across restarts without capping lease
+    # refresh throughput to raw single-write disk fsync IOPS.
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
     volumes:
       - trqsh_redis:/data
     healthcheck:
@@ -250,6 +251,9 @@ services:
       # Public ports bound high inside the container (nonroot); Docker maps 80/443.
       TRQSH_HTTP_ADDR: ":8080"
       TRQSH_HTTPS_ADDR: ":8443"
+      # Enable multiplexed HTTP/2 on TCP :443 alongside HTTP/3 on UDP :443 so
+      # clients on UDP-blocked networks or initial cold loads avoid HTTP/1.1 HOL.
+      TRQSH_ENABLE_H2: "1"
       # HTTP/3 (QUIC) ingress, same port as HTTPS. Docker publishes UDP 443 onto
       # :8443 below; browsers are told the public 443 via TRQSH_H3_ADVERTISE_PORT
       # (Alt-Svc). Requires UDP 443 open in the host firewall / cloud security

@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/trqsh-uz/trqsh/pkg/proto"
 )
 
 // TLS passthrough lets an unrelated service share this edge's public :443
@@ -124,10 +126,10 @@ func (r PassthroughRoute) allows(remote net.Addr) bool {
 	return false
 }
 
-// acceptHTTPSPassthrough is the HTTPS accept loop used when passthrough routes
-// are configured: each raw connection's ClientHello is peeked first, so the
-// edge can either splice it to a passthrough backend or replay it into the
-// normal TLS ingress.
+// acceptHTTPSPassthrough is the HTTPS accept loop: each raw connection's
+// ClientHello SNI is peeked first so the edge can splice it unmodified either
+// to a static TRQSH_TLS_PASSTHROUGH backend or to a user's TunnelType_TLS
+// tunnel, and otherwise replay the ClientHello into normal edge TLS termination.
 func (s *Server) acceptHTTPSPassthrough(ctx context.Context, ln net.Listener, tlsConf *tls.Config) {
 	for {
 		c, err := ln.Accept()
@@ -143,18 +145,30 @@ func (s *Server) acceptHTTPSPassthrough(ctx context.Context, ln net.Listener, tl
 			_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
 			sni, prefix := peekSNI(c)
 			_ = c.SetReadDeadline(time.Time{})
-			replay := &prefixConn{Conn: c, r: io.MultiReader(bytes.NewReader(prefix), c)}
-			if route, ok := s.passthroughFor(sni); ok {
-				s.passthrough(c, replay, route)
+			if len(prefix) == 0 {
+				_ = c.Close()
 				return
 			}
+			if route, ok := s.passthroughFor(sni); ok {
+				s.passthrough(c, prefix, route)
+				return
+			}
+			if sni != "" {
+				if bt := s.hub.LookupHost(sni); bt != nil && bt.ttype == proto.TunnelType_TLS {
+					s.passthroughTunnel(ctx, c, prefix, sni, bt)
+					return
+				}
+			}
+			replay := &prefixConn{Conn: c, r: io.MultiReader(bytes.NewReader(prefix), c)}
 			s.serveIngressConn(ctx, tls.Server(replay, tlsConf), "https")
 		}()
 	}
 }
 
 // passthrough splices a public TLS connection to its backend unmodified.
-func (s *Server) passthrough(client net.Conn, clientRead io.Reader, route PassthroughRoute) {
+// Writing prefix directly before rawJoin lets Linux splice(2) copy subsequent
+// TCP bytes in kernel space without an io.MultiReader wrapper.
+func (s *Server) passthrough(client net.Conn, prefix []byte, route PassthroughRoute) {
 	if !route.allows(client.RemoteAddr()) {
 		s.metrics.Errors.WithLabelValues("passthrough_denied").Inc()
 		_ = client.Close()
@@ -173,7 +187,49 @@ func (s *Server) passthrough(client net.Conn, clientRead io.Reader, route Passth
 			return
 		}
 	}
-	rawJoin(client, clientRead, backend)
+	if len(prefix) > 0 {
+		if _, err := backend.Write(prefix); err != nil {
+			_ = backend.Close()
+			_ = client.Close()
+			return
+		}
+	}
+	rawJoin(client, client, backend)
+}
+
+// passthroughTunnel splices a raw TLS connection (ClientHello included) straight
+// to an agent's TunnelType_TLS tunnel without terminating TLS at the edge.
+func (s *Server) passthroughTunnel(ctx context.Context, client net.Conn, prefix []byte, sni string, bt *boundTunnel) {
+	if !bt.allowsRemote(client.RemoteAddr().String()) {
+		s.metrics.Errors.WithLabelValues("ip_denied").Inc()
+		_ = client.Close()
+		return
+	}
+	octx, cancel := context.WithTimeout(ctx, openStreamTimeout)
+	st, err := bt.session.openDataStream(octx, &proto.StreamInit{
+		ClientTunnelId: bt.clientTunnelID,
+		RemoteAddr:     client.RemoteAddr().String(),
+		Proto:          "tls",
+		Meta:           map[string]string{"sni": sni},
+	})
+	cancel()
+	if err != nil {
+		s.metrics.Errors.WithLabelValues("open_stream").Inc()
+		_ = client.Close()
+		return
+	}
+	s.metrics.StreamsOpened.WithLabelValues("tls").Inc()
+	if len(prefix) > 0 {
+		if _, err := st.Write(prefix); err != nil {
+			_ = st.Close()
+			_ = client.Close()
+			return
+		}
+	}
+	up, down := rawJoin(client, client, st)
+	up += int64(len(prefix))
+	s.metrics.countBytes(up, down)
+	s.recordUsage(bt, up, down, 1)
 }
 
 func proxyV1Header(src, dst net.Addr) string {

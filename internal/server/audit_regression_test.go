@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 )
@@ -187,6 +188,7 @@ func TestAuditRegistryOwnership(t *testing.T) {
 
 type auditUsageEnt struct {
 	authz.StubEntitlements
+	mu     sync.Mutex
 	fail   bool
 	total  int64
 	before func()
@@ -196,6 +198,8 @@ func (e *auditUsageEnt) ReportUsage(_ context.Context, u authz.Usage) error {
 	if e.before != nil {
 		e.before()
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.fail {
 		return fmt.Errorf("temporary API outage")
 	}

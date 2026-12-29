@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"math/rand"
+	"sync"
 	"time"
 
 	"github.com/trqsh-uz/trqsh/pkg/proto"
@@ -32,6 +33,7 @@ func (a *Agent) handleSessionDown(gen uint64, cause error) {
 		prev = append(prev, t)
 	}
 	a.mu.Unlock()
+	a.clearUDPFlows()
 	if sess != nil {
 		_ = sess.CloseWithError(0, "session down")
 	}
@@ -91,7 +93,11 @@ func (a *Agent) reconnect(prev []*activeTunnel, identityGen uint64) {
 	}
 }
 
+// rebindAll re-registers all previously active tunnels in parallel so reconnect
+// latency does not multiply linearly by tunnel count. Retry backoffs cover >35s
+// so fast reconnects always outlast a ghost session's idle expiry.
 func (a *Agent) rebindAll(prev []*activeTunnel) {
+	var wg sync.WaitGroup
 	for _, old := range prev {
 		spec := old.spec
 		// Restore the same public endpoint where possible.
@@ -108,26 +114,42 @@ func (a *Agent) rebindAll(prev []*activeTunnel) {
 		old.rebinding = true
 		identityGen := a.identityGen
 		a.mu.Unlock()
-		if a.rebindOne(old, spec, identityGen) {
-			go func() {
-				defer func() { a.mu.Lock(); old.rebinding = false; a.mu.Unlock() }()
-				for backoff := reconnectBase; backoff <= 8*time.Second; backoff *= 2 {
-					select {
-					case <-a.ctx.Done():
-						return
-					case <-time.After(backoff):
+
+		wg.Add(1)
+		go func(old *activeTunnel, spec TunnelSpec, identityGen uint64) {
+			defer wg.Done()
+			if a.rebindOne(old, spec, identityGen) {
+				go func() {
+					defer func() { a.mu.Lock(); old.rebinding = false; a.mu.Unlock() }()
+					delays := []time.Duration{
+						500 * time.Millisecond,
+						1 * time.Second,
+						2 * time.Second,
+						4 * time.Second,
+						8 * time.Second,
+						8 * time.Second,
+						8 * time.Second,
+						8 * time.Second,
 					}
-					if !a.rebindOne(old, spec, identityGen) {
-						return
+					for _, backoff := range delays {
+						select {
+						case <-a.ctx.Done():
+							return
+						case <-time.After(backoff):
+						}
+						if !a.rebindOne(old, spec, identityGen) {
+							return
+						}
 					}
-				}
-			}()
-		} else {
-			a.mu.Lock()
-			old.rebinding = false
-			a.mu.Unlock()
-		}
+				}()
+			} else {
+				a.mu.Lock()
+				old.rebinding = false
+				a.mu.Unlock()
+			}
+		}(old, spec, identityGen)
 	}
+	wg.Wait()
 }
 
 // A failed rebind remains visible and can be stopped or retried on the next

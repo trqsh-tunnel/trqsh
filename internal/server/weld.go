@@ -8,27 +8,71 @@ import (
 	"sync"
 )
 
+var copyBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 32<<10)
+		return &b
+	},
+}
+
+// copyPooled copies from src to dst using a pooled 32 KiB buffer. Go's
+// io.CopyBuffer still checks ReaderFrom/WriterTo first, so direct TCP-to-TCP
+// transfers continue to use Linux splice(2) zero-copy automatically.
+func copyPooled(dst io.Writer, src io.Reader) (int64, error) {
+	bp := copyBufPool.Get().(*[]byte)
+	defer copyBufPool.Put(bp)
+	return io.CopyBuffer(dst, src, *bp)
+}
+
+type writeCloser interface {
+	CloseWrite() error
+}
+
+// closeWrite propagates a TCP/QUIC half-close FIN when supported, falling back
+// to Close() only if the conn cannot half-close.
+func closeWrite(c net.Conn) bool {
+	if wc, ok := c.(writeCloser); ok {
+		_ = wc.CloseWrite()
+		return true
+	}
+	_ = c.Close()
+	return false
+}
+
 // rawJoin welds a public connection to a downstream conn (an agent data stream, or
 // a peer edge's forwarding conn — both are net.Conn), copying bytes in both
-// directions until either side closes. clientRead is the reader for the public side
-// (a *bufio.Reader when bytes were already buffered, else the conn). It returns
-// bytes sent downstream (up) and received from downstream (down).
+// directions with proper half-close propagation and pooled copy buffers.
+// clientRead is the reader for the public side (a *bufio.Reader when bytes were
+// already buffered, else the conn). It returns bytes sent downstream (up) and
+// received from downstream (down).
 func rawJoin(clientConn net.Conn, clientRead io.Reader, agent net.Conn) (up, down int64) {
-	var wg sync.WaitGroup
-	wg.Add(2)
+	done := make(chan struct{})
 	go func() {
-		defer wg.Done()
-		up, _ = io.Copy(agent, clientRead) // public -> agent
+		defer close(done)
+		var err error
+		down, err = copyPooled(clientConn, agent) // agent -> public
+		if err != nil {
+			_ = clientConn.Close()
+			_ = agent.Close()
+			return
+		}
+		if !closeWrite(clientConn) {
+			_ = agent.Close()
+		}
+	}()
+
+	var upErr error
+	up, upErr = copyPooled(agent, clientRead) // public -> agent
+	if upErr != nil {
 		_ = agent.Close()
 		_ = clientConn.Close()
-	}()
-	go func() {
-		defer wg.Done()
-		down, _ = io.Copy(clientConn, agent) // agent -> public
+	} else if !closeWrite(agent) {
 		_ = clientConn.Close()
-		_ = agent.Close()
-	}()
-	wg.Wait()
+	}
+
+	<-done
+	_ = agent.Close()
+	_ = clientConn.Close()
 	return up, down
 }
 

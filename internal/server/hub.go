@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,6 +22,8 @@ type boundTunnel struct {
 	host           string // http/https/tls routing key (empty for tcp/udp)
 	port           int    // tcp/udp assigned port (0 for http/https)
 	options        map[string]string
+	allowCIDRs     []netip.Prefix
+	limiter        *tokenBucket
 	session        *agentSession
 
 	// History metadata + live traffic counters. publicURL/startedAt are captured at
@@ -60,6 +63,40 @@ type agentSession struct {
 	tunnels map[string]*boundTunnel // by clientTunnelID
 
 	writeMu sync.Mutex // serializes writes to the control stream
+
+	// RFC 9221 QUIC datagram routing for UDP tunnels (enabled when the agent
+	// advertises "udp-dgram" and sess implements tunnel.DatagramSession).
+	dgramSess  tunnel.DatagramSession
+	udpFlowSeq atomic.Uint64
+	udpFlowsMu sync.RWMutex
+	udpFlows   map[uint64]*udpFlow
+}
+
+func (a *agentSession) registerUDPFlow(f *udpFlow) uint64 {
+	id := a.udpFlowSeq.Add(1)
+	a.udpFlowsMu.Lock()
+	if a.udpFlows == nil {
+		a.udpFlows = make(map[uint64]*udpFlow)
+	}
+	a.udpFlows[id] = f
+	a.udpFlowsMu.Unlock()
+	return id
+}
+
+func (a *agentSession) unregisterUDPFlow(id uint64) {
+	if id == 0 {
+		return
+	}
+	a.udpFlowsMu.Lock()
+	delete(a.udpFlows, id)
+	a.udpFlowsMu.Unlock()
+}
+
+func (a *agentSession) lookupUDPFlow(id uint64) *udpFlow {
+	a.udpFlowsMu.RLock()
+	f := a.udpFlows[id]
+	a.udpFlowsMu.RUnlock()
+	return f
 }
 
 // controlStream returns the session's control stream (may be nil pre-handshake).
@@ -89,22 +126,29 @@ func (a *agentSession) openDataStream(ctx context.Context, init *proto.StreamIni
 // Hub is the in-process routing table for tunnels homed on this edge. It is the
 // fast path; the shared Registry (Redis) mirrors routes for cross-edge lookup.
 type Hub struct {
-	mu       sync.RWMutex
-	byHost   map[string]*boundTunnel // hostname -> tunnel
-	byPort   map[string]*boundTunnel // "tcp:2222" / "udp:2222" -> tunnel
-	sessions map[string]*agentSession
+	mu        sync.RWMutex
+	byHost    map[string]*boundTunnel // hostname -> tunnel
+	byTCPPort map[int]*boundTunnel    // tcp port -> tunnel
+	byUDPPort map[int]*boundTunnel    // udp port -> tunnel
+	sessions  map[string]*agentSession
 }
 
 // NewHub creates an empty routing hub.
 func NewHub() *Hub {
 	return &Hub{
-		byHost:   make(map[string]*boundTunnel),
-		byPort:   make(map[string]*boundTunnel),
-		sessions: make(map[string]*agentSession),
+		byHost:    make(map[string]*boundTunnel),
+		byTCPPort: make(map[int]*boundTunnel),
+		byUDPPort: make(map[int]*boundTunnel),
+		sessions:  make(map[string]*agentSession),
 	}
 }
 
-func portKey(proto string, port int) string { return fmt.Sprintf("%s:%d", proto, port) }
+func (h *Hub) portMapLocked(proto string) map[int]*boundTunnel {
+	if proto == "udp" {
+		return h.byUDPPort
+	}
+	return h.byTCPPort
+}
 
 func (h *Hub) addSession(a *agentSession) {
 	h.mu.Lock()
@@ -117,11 +161,14 @@ func (h *Hub) removeSession(a *agentSession) {
 	defer h.mu.Unlock()
 	delete(h.sessions, a.sessionID)
 	for _, bt := range a.tunnels {
-		if bt.host != "" {
+		if bt.host != "" && h.byHost[bt.host] == bt {
 			delete(h.byHost, bt.host)
 		}
 		if bt.port != 0 {
-			delete(h.byPort, portKey(protoForType(bt.ttype), bt.port))
+			pm := h.portMapLocked(protoForType(bt.ttype))
+			if pm[bt.port] == bt {
+				delete(pm, bt.port)
+			}
 		}
 	}
 }
@@ -142,11 +189,12 @@ func (h *Hub) bindHost(bt *boundTunnel) error {
 func (h *Hub) bindPort(bt *boundTunnel) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	key := portKey(protoForType(bt.ttype), bt.port)
-	if existing, ok := h.byPort[key]; ok && existing != bt {
-		return fmt.Errorf("port %s already bound", key)
+	typ := protoForType(bt.ttype)
+	pm := h.portMapLocked(typ)
+	if existing, ok := pm[bt.port]; ok && existing != bt {
+		return fmt.Errorf("port %s:%d already bound", typ, bt.port)
 	}
-	h.byPort[key] = bt
+	pm[bt.port] = bt
 	return nil
 }
 
@@ -156,8 +204,11 @@ func (h *Hub) unbind(bt *boundTunnel) {
 	if bt.host != "" && h.byHost[bt.host] == bt {
 		delete(h.byHost, bt.host)
 	}
-	if bt.port != 0 && h.byPort[portKey(protoForType(bt.ttype), bt.port)] == bt {
-		delete(h.byPort, portKey(protoForType(bt.ttype), bt.port))
+	if bt.port != 0 {
+		pm := h.portMapLocked(protoForType(bt.ttype))
+		if pm[bt.port] == bt {
+			delete(pm, bt.port)
+		}
 	}
 }
 
@@ -172,14 +223,14 @@ func (h *Hub) LookupHost(host string) *boundTunnel {
 func (h *Hub) LookupPort(proto string, port int) *boundTunnel {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	return h.byPort[portKey(proto, port)]
+	return h.portMapLocked(proto)[port]
 }
 
 // Stats reports current counts for metrics.
 func (h *Hub) Stats() (sessions, tunnels int) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	return len(h.sessions), len(h.byHost) + len(h.byPort)
+	return len(h.sessions), len(h.byHost) + len(h.byTCPPort) + len(h.byUDPPort)
 }
 
 // SnapshotRoutes returns the routes homed on this edge (for the registry TTL
@@ -188,12 +239,15 @@ func (h *Hub) Stats() (sessions, tunnels int) {
 func (h *Hub) SnapshotRoutes() []Route {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	out := make([]Route, 0, len(h.byHost)+len(h.byPort))
+	out := make([]Route, 0, len(h.byHost)+len(h.byTCPPort)+len(h.byUDPPort))
 	for host := range h.byHost {
 		out = append(out, Route{Host: host})
 	}
-	for _, bt := range h.byPort {
-		out = append(out, Route{Proto: protoForType(bt.ttype), Port: bt.port})
+	for port := range h.byTCPPort {
+		out = append(out, Route{Proto: "tcp", Port: port})
+	}
+	for port := range h.byUDPPort {
+		out = append(out, Route{Proto: "udp", Port: port})
 	}
 	return out
 }
@@ -201,11 +255,14 @@ func (h *Hub) SnapshotRoutes() []Route {
 func (h *Hub) snapshotTunnels() []*boundTunnel {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	out := make([]*boundTunnel, 0, len(h.byHost)+len(h.byPort))
+	out := make([]*boundTunnel, 0, len(h.byHost)+len(h.byTCPPort)+len(h.byUDPPort))
 	for _, bt := range h.byHost {
 		out = append(out, bt)
 	}
-	for _, bt := range h.byPort {
+	for _, bt := range h.byTCPPort {
+		out = append(out, bt)
+	}
+	for _, bt := range h.byUDPPort {
 		out = append(out, bt)
 	}
 	return out

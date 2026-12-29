@@ -275,29 +275,30 @@ func TestUsageSnapshotPersistedBeforeDelivery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			first := true
+			var first atomic.Bool
+			first.Store(true)
 			e.before = func() {
-				if !first {
+				if !first.CompareAndSwap(true, false) {
 					return
 				}
-				first = false
 				count := len(mr.Keys())
 				if backend == "disk" {
 					entries, err := os.ReadDir(dir)
 					if err != nil {
-						t.Fatal(err)
+						t.Errorf("ReadDir: %v", err)
+						return
 					}
 					count = len(entries)
 				}
 				if count != 3 {
-					t.Fatalf("only %d/3 batches persisted before first delivery", count)
+					t.Errorf("only %d/3 batches persisted before first delivery", count)
 				}
 			}
 			for i := range 3 {
 				u.record("org", fmt.Sprint(i), 100, 0, 1)
 			}
 			u.flush()
-			if first || len(u.pending) != 3 {
+			if first.Load() || len(u.pending) != 3 {
 				t.Fatal("delivery failure did not retain complete snapshot")
 			}
 		})

@@ -29,14 +29,17 @@ type Status struct {
 
 // TunnelSpec describes a tunnel to open.
 type TunnelSpec struct {
-	Name         string `json:"name"`
-	Proto        string `json:"proto"` // http|https|tls|tcp|udp
-	Addr         string `json:"addr"`  // local target, e.g. "localhost:3000"
-	Subdomain    string `json:"subdomain,omitempty"`
-	CustomDomain string `json:"custom_domain,omitempty"`
-	BasicAuth    string `json:"basic_auth,omitempty"`
-	HostHeader   string `json:"host_header,omitempty"`
-	RemotePort   int    `json:"remote_port,omitempty"`
+	Name          string `json:"name"`
+	Proto         string `json:"proto"` // http|https|tls|tcp|udp
+	Addr          string `json:"addr"`  // local target, e.g. "localhost:3000"
+	Subdomain     string `json:"subdomain,omitempty"`
+	CustomDomain  string `json:"custom_domain,omitempty"`
+	BasicAuth     string `json:"basic_auth,omitempty"`
+	HostHeader    string `json:"host_header,omitempty"`
+	AllowCIDRs    string `json:"allow_cidrs,omitempty"`    // optional comma-separated IPs/CIDRs
+	ProxyProtocol string `json:"proxy_protocol,omitempty"` // optional "v1" or "v2" for TCP/TLS
+	UpstreamProto string `json:"upstream_proto,omitempty"` // optional "h2c" or "h2" for local gRPC/HTTP2
+	RemotePort    int    `json:"remote_port,omitempty"`
 }
 
 // TunnelMetrics is a snapshot of a tunnel's traffic counters.
@@ -135,6 +138,13 @@ func (t *activeTunnel) view() Tunnel {
 	}
 }
 
+// agentUDPFlow maps an RFC 9221 QUIC datagram flowID to the local UDP socket
+// dialed by forwardUDP so incoming datagrams bypass stream framing.
+type agentUDPFlow struct {
+	conn net.Conn
+	at   *activeTunnel
+}
+
 // Agent is the concrete Core implementation.
 type Agent struct {
 	cfg    Config
@@ -142,10 +152,16 @@ type Agent struct {
 	dialer *tunnel.Dialer
 	insp   *inspect.Recorder
 
-	localRT   http.RoundTripper // pooled keep-alive transport to local services
-	localOnce sync.Once
+	localRT      http.RoundTripper // pooled keep-alive transport to local HTTP services
+	localOnce    sync.Once
+	localTLSRT   http.RoundTripper // pooled keep-alive transport to local HTTPS services
+	localTLSOnce sync.Once
+	localH2CRT   http.RoundTripper // pooled HTTP/2 cleartext (h2c / gRPC) transport
+	localH2COnce sync.Once
+	localH2RT    http.RoundTripper // pooled HTTP/2 over TLS (h2 / gRPC-TLS) transport
+	localH2Once  sync.Once
 
-	mu          sync.Mutex
+	mu          sync.RWMutex
 	connectMu   sync.Mutex
 	identityMu  sync.Mutex
 	identityGen uint64
@@ -158,6 +174,9 @@ type Agent struct {
 	plan        string
 	kind        string
 	tunnels     map[string]*activeTunnel
+
+	udpFlowsMu sync.RWMutex
+	udpFlows   map[uint64]agentUDPFlow
 
 	pendMu       sync.Mutex
 	pendingBinds map[string]chan *proto.BindResp
@@ -183,6 +202,7 @@ func New(cfg Config, log *slog.Logger) *Agent {
 		log:          log,
 		insp:         inspect.NewRecorder(256),
 		tunnels:      make(map[string]*activeTunnel),
+		udpFlows:     make(map[uint64]agentUDPFlow),
 		pendingBinds: make(map[string]chan *proto.BindResp),
 		events:       make(chan Event, 256),
 		ctx:          ctx,
@@ -223,6 +243,8 @@ func (a *Agent) localTransport() http.RoundTripper {
 			MaxIdleConns:          512,
 			MaxIdleConnsPerHost:   128,
 			IdleConnTimeout:       90 * time.Second,
+			ReadBufferSize:        32 << 10,
+			WriteBufferSize:       32 << 10,
 			DisableCompression:    true, // pass the upstream's encoding through untouched
 			ExpectContinueTimeout: time.Second,
 		}
@@ -230,11 +252,117 @@ func (a *Agent) localTransport() http.RoundTripper {
 	return a.localRT
 }
 
+// localTLSConfig builds the TLS config for local HTTPS / H2 / WSS upstreams.
+// Certificate verification is enabled by default and can be relaxed explicitly
+// for self-signed dev servers via TRQSH_LOCAL_TLS_INSECURE or TRQSH_INSECURE.
+func (a *Agent) localTLSConfig(nextProtos ...string) *tls.Config {
+	skipVerify := a.cfg.Insecure || a.cfg.LocalTLSInsecure
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: skipVerify, // #nosec G402 -- explicit dev opt-in via TRQSH_LOCAL_TLS_INSECURE / TRQSH_INSECURE
+		NextProtos:         nextProtos,
+	}
+}
+
+// localTLSTransport returns a pooled keep-alive transport for local HTTPS
+// upstreams (e.g. https://localhost:8443).
+func (a *Agent) localTLSTransport() http.RoundTripper {
+	a.localTLSOnce.Do(func() {
+		a.localTLSRT = &http.Transport{
+			DialContext: (&net.Dialer{
+				Timeout:   localDialTimeout,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			TLSClientConfig:       a.localTLSConfig(),
+			ForceAttemptHTTP2:     false,
+			MaxIdleConns:          512,
+			MaxIdleConnsPerHost:   128,
+			IdleConnTimeout:       90 * time.Second,
+			ReadBufferSize:        32 << 10,
+			WriteBufferSize:       32 << 10,
+			DisableCompression:    true,
+			ExpectContinueTimeout: time.Second,
+		}
+	})
+	return a.localTLSRT
+}
+
+// localH2CTransport returns a pooled HTTP/2 cleartext (h2c) transport for
+// local gRPC and HTTP/2 services without TLS.
+func (a *Agent) localH2CTransport() http.RoundTripper {
+	a.localH2COnce.Do(func() {
+		var protos http.Protocols
+		protos.SetUnencryptedHTTP2(true)
+		a.localH2CRT = &http.Transport{
+			DialContext: (&net.Dialer{
+				Timeout:   localDialTimeout,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			Protocols:             &protos,
+			MaxIdleConns:          512,
+			MaxIdleConnsPerHost:   128,
+			IdleConnTimeout:       90 * time.Second,
+			ReadBufferSize:        32 << 10,
+			WriteBufferSize:       32 << 10,
+			DisableCompression:    true,
+			ExpectContinueTimeout: time.Second,
+		}
+	})
+	return a.localH2CRT
+}
+
+// localH2Transport returns a pooled HTTP/2-over-TLS transport for local TLS
+// gRPC and HTTP/2 services.
+func (a *Agent) localH2Transport() http.RoundTripper {
+	a.localH2Once.Do(func() {
+		var protos http.Protocols
+		protos.SetHTTP2(true)
+		a.localH2RT = &http.Transport{
+			DialContext: (&net.Dialer{
+				Timeout:   localDialTimeout,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			Protocols:             &protos,
+			TLSClientConfig:       a.localTLSConfig("h2"),
+			MaxIdleConns:          512,
+			MaxIdleConnsPerHost:   128,
+			IdleConnTimeout:       90 * time.Second,
+			ReadBufferSize:        32 << 10,
+			WriteBufferSize:       32 << 10,
+			DisableCompression:    true,
+			ExpectContinueTimeout: time.Second,
+		}
+	})
+	return a.localH2RT
+}
+
 func (a *Agent) clientTLS() *tls.Config {
 	return &tls.Config{
 		InsecureSkipVerify: a.cfg.Insecure, // #nosec G402 -- dev opt-in via TRQSH_INSECURE, off by default
 		NextProtos:         []string{tunnel.ALPNProto},
+		ClientSessionCache: tls.NewLRUClientSessionCache(64),
 	}
+}
+
+func (a *Agent) registerUDPFlow(id uint64, f agentUDPFlow) {
+	a.udpFlowsMu.Lock()
+	a.udpFlows[id] = f
+	a.udpFlowsMu.Unlock()
+}
+
+func (a *Agent) unregisterUDPFlow(id uint64) {
+	a.udpFlowsMu.Lock()
+	delete(a.udpFlows, id)
+	a.udpFlowsMu.Unlock()
+}
+
+func (a *Agent) clearUDPFlows() {
+	a.udpFlowsMu.Lock()
+	for id, f := range a.udpFlows {
+		_ = f.conn.Close()
+		delete(a.udpFlows, id)
+	}
+	a.udpFlowsMu.Unlock()
 }
 
 // Login stores an API key (in memory and persisted to the config file).
@@ -273,6 +401,7 @@ func (a *Agent) resetIdentity(token string, loggedOut bool) {
 	a.loggedOut = loggedOut
 	a.tunnels = make(map[string]*activeTunnel)
 	a.mu.Unlock()
+	a.clearUDPFlows()
 	if sess != nil {
 		_ = sess.CloseWithError(0, "identity changed")
 	}
@@ -282,8 +411,8 @@ func (a *Agent) resetIdentity(token string, loggedOut bool) {
 
 // Status returns the current connection snapshot.
 func (a *Agent) Status() Status {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.mu.RLock()
+	defer a.mu.RUnlock()
 	return Status{
 		Connected: a.connected,
 		AccountID: a.accountID,
@@ -295,8 +424,8 @@ func (a *Agent) Status() Status {
 
 // List returns snapshots of all active tunnels.
 func (a *Agent) List() []Tunnel {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.mu.RLock()
+	defer a.mu.RUnlock()
 	out := make([]Tunnel, 0, len(a.tunnels))
 	for _, t := range a.tunnels {
 		out = append(out, t.view())

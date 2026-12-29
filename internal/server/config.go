@@ -53,6 +53,10 @@ type Config struct {
 
 	// Routing / identity.
 	BaseDomain string // TRQSH_BASE_DOMAIN, e.g. "lvh.me" (dev) / "trqsh.uz" (prod)
+	// PublicHost overrides BaseDomain in TCP/UDP BindResp.PublicUrl (e.g.
+	// "us.edge.trqsh.uz") so regional edges pin L4 tunnels directly to their own
+	// IP/hostname and each region owns an independent port namespace.
+	PublicHost string // TRQSH_PUBLIC_HOST
 	Region     string // TRQSH_REGION
 	EdgeID     string // TRQSH_EDGE_ID (defaults to hostname)
 
@@ -155,6 +159,7 @@ func LoadConfig() (Config, error) {
 	envInt(&c.H3AdvertisePort, "TRQSH_H3_ADVERTISE_PORT")
 	c.EnableH2 = envBool("TRQSH_ENABLE_H2", c.EnableH2)
 	envStr(&c.BaseDomain, "TRQSH_BASE_DOMAIN")
+	envStr(&c.PublicHost, "TRQSH_PUBLIC_HOST")
 	envStr(&c.Region, "TRQSH_REGION")
 	envStr(&c.EdgeID, "TRQSH_EDGE_ID")
 	envStr(&c.RedisURL, "TRQSH_REDIS_URL")

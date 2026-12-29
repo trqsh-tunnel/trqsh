@@ -202,18 +202,76 @@ const (
 )
 
 // RedisRegistry stores routes in Redis with a TTL and announces bind/unbind on
-// a pub/sub channel so peer edges can maintain a routing view.
+// a pub/sub channel so peer edges keep an in-memory route cache invalidated in
+// real time (eliminating WAN Redis RTTs on 404s and cross-edge lookups).
 type RedisRegistry struct {
-	rdb *redis.Client
+	rdb        *redis.Client
+	cacheMu    sync.RWMutex
+	routeCache map[string]cachedRoute
+	subCancel  context.CancelFunc
 }
 
-// NewRedisRegistry connects to Redis using a redis:// URL.
+type cachedRoute struct {
+	b         Binding
+	found     bool
+	expiresAt time.Time
+}
+
+const (
+	routeCachePosTTL = 10 * time.Second
+	routeCacheNegTTL = 2 * time.Second
+	routeCacheMax    = 16384
+)
+
+// NewRedisRegistry connects to Redis using a redis:// URL and subscribes to
+// trqsh:routes for real-time cache invalidation.
 func NewRedisRegistry(url string) (*RedisRegistry, error) {
 	opt, err := redis.ParseURL(url)
 	if err != nil {
 		return nil, fmt.Errorf("registry: parse redis url: %w", err)
 	}
-	return &RedisRegistry{rdb: redis.NewClient(opt)}, nil
+	subCtx, cancel := context.WithCancel(context.Background())
+	rr := &RedisRegistry{
+		rdb:        redis.NewClient(opt),
+		routeCache: make(map[string]cachedRoute),
+		subCancel:  cancel,
+	}
+	go rr.watchRouteEvents(subCtx)
+	return rr, nil
+}
+
+func (r *RedisRegistry) watchRouteEvents(ctx context.Context) {
+	for ctx.Err() == nil {
+		ps := r.rdb.Subscribe(ctx, redisRouteEvents)
+		ch := ps.Channel()
+		for {
+			select {
+			case <-ctx.Done():
+				_ = ps.Close()
+				return
+			case msg, ok := <-ch:
+				if !ok {
+					_ = ps.Close()
+					goto retry
+				}
+				if _, key, found := strings.Cut(msg.Payload, " "); found && key != "" {
+					r.invalidateRoute(key)
+				}
+			}
+		}
+	retry:
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (r *RedisRegistry) invalidateRoute(routeKey string) {
+	r.cacheMu.Lock()
+	delete(r.routeCache, routeKey)
+	r.cacheMu.Unlock()
 }
 
 func (r *RedisRegistry) key(route Route) string { return redisRoutePrefix + route.Key() }
@@ -231,6 +289,7 @@ return 1`, []string{r.key(route)}, b.EdgeID+"|"+b.SessionID, ttl.Milliseconds())
 	if n == 0 {
 		return errRouteOwned
 	}
+	r.invalidateRoute(route.Key())
 	r.rdb.Publish(ctx, redisRouteEvents, "bind "+route.Key())
 	return nil
 }
@@ -249,15 +308,36 @@ if tonumber(ARGV[2]) > 0 then redis.call('PEXPIRE', KEYS[1], ARGV[2]) else redis
 }
 
 func (r *RedisRegistry) Lookup(ctx context.Context, route Route) (Binding, bool, error) {
+	rk := route.Key()
+	now := time.Now()
+	r.cacheMu.RLock()
+	if e, ok := r.routeCache[rk]; ok && now.Before(e.expiresAt) {
+		r.cacheMu.RUnlock()
+		return e.b, e.found, nil
+	}
+	r.cacheMu.RUnlock()
+
 	v, err := r.rdb.Get(ctx, r.key(route)).Result()
 	if err == redis.Nil {
+		r.cacheRoute(rk, Binding{}, false, now.Add(routeCacheNegTTL))
 		return Binding{}, false, nil
 	}
 	if err != nil {
 		return Binding{}, false, err
 	}
 	edge, sess, _ := strings.Cut(v, "|")
-	return Binding{EdgeID: edge, SessionID: sess}, true, nil
+	b := Binding{EdgeID: edge, SessionID: sess}
+	r.cacheRoute(rk, b, true, now.Add(routeCachePosTTL))
+	return b, true, nil
+}
+
+func (r *RedisRegistry) cacheRoute(rk string, b Binding, found bool, exp time.Time) {
+	r.cacheMu.Lock()
+	if len(r.routeCache) >= routeCacheMax {
+		r.routeCache = make(map[string]cachedRoute)
+	}
+	r.routeCache[rk] = cachedRoute{b: b, found: found, expiresAt: exp}
+	r.cacheMu.Unlock()
 }
 
 func (r *RedisRegistry) Unbind(ctx context.Context, route Route, owner Binding) error {
@@ -267,6 +347,7 @@ func (r *RedisRegistry) Unbind(ctx context.Context, route Route, owner Binding) 
 		return err
 	}
 	if n > 0 {
+		r.invalidateRoute(route.Key())
 		r.rdb.Publish(ctx, redisRouteEvents, "unbind "+route.Key())
 	}
 	return nil
@@ -319,7 +400,12 @@ func (r *RedisRegistry) UnregisterEdge(ctx context.Context, edgeID string) error
 	return r.rdb.Del(ctx, redisEdgePrefix+edgeID).Err()
 }
 
-func (r *RedisRegistry) Close() error { return r.rdb.Close() }
+func (r *RedisRegistry) Close() error {
+	if r.subCancel != nil {
+		r.subCancel()
+	}
+	return r.rdb.Close()
+}
 
 func expiryFrom(ttl time.Duration) time.Time {
 	if ttl <= 0 {

@@ -88,7 +88,7 @@ func (a *Agent) connect(ctx context.Context) error {
 		Arch:            runtime.GOARCH,
 		ApiKey:          apiKey,
 		RegionHint:      cfg.Region,
-		Features:        []string{"quic", "tcp", "udp"},
+		Features:        []string{"quic", "tcp", "udp", "udp-dgram"},
 		ClientKind:      ClientKind(),
 	}
 	if err := proto.WriteMsg(control, &proto.Envelope{Msg: &proto.Envelope_Hello{Hello: hello}}); err != nil {
@@ -133,6 +133,9 @@ func (a *Agent) connect(ctx context.Context) error {
 
 	go a.controlLoop(control, gen)
 	go a.acceptLoop(sess, gen)
+	if ds, ok := sess.(tunnel.DatagramSession); ok {
+		go a.datagramLoop(ds, gen)
+	}
 	return nil
 }
 
@@ -181,6 +184,33 @@ func (a *Agent) acceptLoop(sess tunnel.Session, gen uint64) {
 	}
 }
 
+// datagramLoop receives RFC 9221 QUIC datagrams from the edge and writes them
+// directly into the matching local UDP socket without stream framing or HOL blocking.
+func (a *Agent) datagramLoop(ds tunnel.DatagramSession, gen uint64) {
+	for {
+		frame, err := ds.ReceiveDatagram(a.ctx)
+		if err != nil {
+			return
+		}
+		if gen != a.sessGen.Load() {
+			return
+		}
+		flowID, payload, err := tunnel.DecodeUDPDatagram(frame)
+		if err != nil {
+			continue
+		}
+		a.udpFlowsMu.RLock()
+		f, ok := a.udpFlows[flowID]
+		a.udpFlowsMu.RUnlock()
+		if !ok {
+			continue
+		}
+		if _, err := f.conn.Write(payload); err == nil {
+			f.at.metrics.bytesIn.Add(int64(len(payload)))
+		}
+	}
+}
+
 // bind sends a BindTunnel and waits for the matching BindResp.
 func (a *Agent) bind(ctx context.Context, spec TunnelSpec, identityGen ...uint64) (Tunnel, error) {
 	a.mu.Lock()
@@ -199,6 +229,15 @@ func (a *Agent) bind(ctx context.Context, spec TunnelSpec, identityGen ...uint64
 	}
 	if spec.HostHeader != "" {
 		options["host_header"] = spec.HostHeader
+	}
+	if spec.AllowCIDRs != "" {
+		options["allow_cidrs"] = spec.AllowCIDRs
+	}
+	if spec.ProxyProtocol != "" {
+		options["proxy_protocol"] = spec.ProxyProtocol
+	}
+	if spec.UpstreamProto != "" {
+		options["upstream_proto"] = spec.UpstreamProto
 	}
 
 	ch := make(chan *proto.BindResp, 1)
@@ -272,8 +311,8 @@ func (a *Agent) deliverBind(br *proto.BindResp) {
 
 // activeTunnel lookup by client tunnel id.
 func (a *Agent) lookupTunnel(id string) *activeTunnel {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.mu.RLock()
+	defer a.mu.RUnlock()
 	return a.tunnels[id]
 }
 

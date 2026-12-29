@@ -257,3 +257,88 @@ func freePort(t *testing.T) int {
 	defer func() { _ = ln.Close() }()
 	return ln.Addr().(*net.TCPAddr).Port
 }
+
+func TestHappyEyeballsFastFallback(t *testing.T) {
+	srvTLS, cliTLS := testTLS(t)
+	port := freePort(t)
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	l, err := Listen("", addr, srvTLS)
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	defer func() { _ = l.Close() }()
+	echoServer(t, l)
+
+	// DialTimeout is 5s, but Happy Eyeballs should connect over TCP in ~250ms,
+	// well under 1.5s, instead of waiting out the full 5s QUIC timeout.
+	d := &Dialer{TLSConfig: cliTLS, DialTimeout: 5 * time.Second}
+	start := time.Now()
+	sess, err := d.Dial(context.Background(), addr)
+	elapsed := time.Since(start)
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer func() { _ = sess.CloseWithError(0, "done") }()
+	if sess.Kind() != KindTCP {
+		t.Fatalf("expected KindTCP, got %s", sess.Kind())
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("Happy Eyeballs fallback took too long: %v", elapsed)
+	}
+}
+
+func TestQUICDatagramsRoundTrip(t *testing.T) {
+	srvTLS, cliTLS := testTLS(t)
+	l, err := Listen("127.0.0.1:0", "", srvTLS)
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	defer func() { _ = l.Close() }()
+
+	go func() {
+		sess, err := l.Accept(context.Background())
+		if err != nil {
+			return
+		}
+		ds, ok := sess.(DatagramSession)
+		if !ok {
+			return
+		}
+		for {
+			msg, err := ds.ReceiveDatagram(context.Background())
+			if err != nil {
+				return
+			}
+			_ = ds.SendDatagram(msg)
+		}
+	}()
+
+	addr := l.(*multiListener).quicLn.Addr().String()
+	d := &Dialer{TLSConfig: cliTLS, ForceKind: KindQUIC, DialTimeout: 5 * time.Second}
+	sess, err := d.Dial(context.Background(), addr)
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer func() { _ = sess.CloseWithError(0, "done") }()
+
+	ds, ok := sess.(DatagramSession)
+	if !ok {
+		t.Fatal("expected quicSession to implement DatagramSession")
+	}
+	if ds.MaxDatagramPayloadSize() < 1000 {
+		t.Fatalf("unexpected small MaxDatagramPayloadSize: %d", ds.MaxDatagramPayloadSize())
+	}
+	want := []byte("hello-quic-datagram-rfc9221")
+	if err := ds.SendDatagram(want); err != nil {
+		t.Fatalf("SendDatagram: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	got, err := ds.ReceiveDatagram(ctx)
+	if err != nil {
+		t.Fatalf("ReceiveDatagram: %v", err)
+	}
+	if string(got) != string(want) {
+		t.Fatalf("datagram echo mismatch: got %q want %q", got, want)
+	}
+}

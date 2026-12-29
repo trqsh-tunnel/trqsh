@@ -113,3 +113,36 @@ func TestReadTruncatedFrame(t *testing.T) {
 		t.Fatalf("expected io.ErrUnexpectedEOF, got %v", err)
 	}
 }
+
+type writeCountingBuf struct {
+	bytes.Buffer
+	writes int
+}
+
+func (w *writeCountingBuf) Write(p []byte) (int, error) {
+	w.writes++
+	return w.Buffer.Write(p)
+}
+
+func TestWriteFramedSingleWrite(t *testing.T) {
+	var w writeCountingBuf
+	want := &StreamInit{
+		ClientTunnelId: "tnl_singlewrite",
+		RemoteAddr:     "198.51.100.10:54321",
+		Proto:          "https",
+		Meta:           map[string]string{"host": "app.trqsh.uz", "request_id": "req_1"},
+	}
+	if err := WriteStreamInit(&w, want); err != nil {
+		t.Fatalf("WriteStreamInit: %v", err)
+	}
+	if w.writes != 1 {
+		t.Fatalf("expected single Write() call for framed message, got %d", w.writes)
+	}
+	got, err := ReadStreamInit(&w)
+	if err != nil {
+		t.Fatalf("ReadStreamInit: %v", err)
+	}
+	if !proto.Equal(want, got) {
+		t.Fatalf("round-trip mismatch: got %v want %v", got, want)
+	}
+}

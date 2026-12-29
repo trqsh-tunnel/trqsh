@@ -164,8 +164,9 @@ func (s *Server) allowTLSName(ctx context.Context, name string) bool {
 	}
 	// Tunnel or custom domain: allow only if bound on this edge or present in the
 	// shared registry — i.e. an agent proved control and the control plane verified it.
-	if s.hub.LookupHost(name) != nil {
-		return true
+	// TLS passthrough tunnels own their own certificates, so never issue for them.
+	if bt := s.hub.LookupHost(name); bt != nil {
+		return bt.ttype != proto.TunnelType_TLS
 	}
 	if _, ok, err := s.reg.Lookup(ctx, Route{Host: name}); err == nil && ok {
 		return true
@@ -358,8 +359,16 @@ func (s *Server) handleBind(ctx context.Context, a *agentSession, b *proto.BindT
 	if b.Type == proto.TunnelType_TCP && !dec.Limits.AllowTCP {
 		return bindErr(b, proto.CodePlanForbids, "TCP tunnels not allowed on this plan")
 	}
+	if b.Type == proto.TunnelType_TLS && !dec.Limits.AllowTLS {
+		return bindErr(b, proto.CodePlanForbids, "TLS tunnels not allowed on this plan")
+	}
 	if b.Type == proto.TunnelType_UDP && !dec.Limits.AllowUDP {
 		return bindErr(b, proto.CodePlanForbids, "UDP tunnels not allowed on this plan")
+	}
+
+	allowCIDRs, ok := parseAllowCIDRs(b.Options["allow_cidrs"])
+	if !ok {
+		return bindErr(b, proto.CodeInternal, "invalid allow_cidrs option")
 	}
 
 	bt := &boundTunnel{
@@ -368,6 +377,8 @@ func (s *Server) handleBind(ctx context.Context, a *agentSession, b *proto.BindT
 		plan:           firstNonEmpty(dec.Plan, a.plan),
 		ttype:          b.Type,
 		options:        b.Options,
+		allowCIDRs:     allowCIDRs,
+		limiter:        newTokenBucket(dec.Limits.RateLimitRPS),
 		session:        a,
 		leaseID:        s.cfg.EdgeID + "|" + a.sessionID + "|" + b.ClientTunnelId,
 		limit:          int(dec.Limits.MaxConcurrentTunnels),
@@ -399,7 +410,7 @@ func (s *Server) handleBind(ctx context.Context, a *agentSession, b *proto.BindT
 }
 
 func (s *Server) bindHostTunnel(ctx context.Context, a *agentSession, b *proto.BindTunnel, bt *boundTunnel, dec authz.Decision) *proto.BindResp {
-	host, code := s.allocateHost(b, dec)
+	host, code := s.allocateHost(ctx, a, b, bt.accountID, dec)
 	if code != "" {
 		return bindErr(b, code, "could not allocate hostname")
 	}
@@ -426,7 +437,21 @@ func (s *Server) bindHostTunnel(ctx context.Context, a *agentSession, b *proto.B
 	}
 }
 
+func (s *Server) portRouteProto(typ string) string {
+	if s.cfg.PublicHost != "" {
+		return typ + ":" + s.cfg.EdgeID
+	}
+	return typ
+}
+
 func (s *Server) bindPortTunnel(ctx context.Context, a *agentSession, b *proto.BindTunnel, bt *boundTunnel, typ string) *proto.BindResp {
+	// If a reconnecting agent from the same account is reclaiming a port still
+	// held by its own dead ghost session, release the dead tunnel immediately.
+	if b.RemotePort != 0 {
+		if existing := s.hub.LookupPort(typ, int(b.RemotePort)); existing != nil {
+			s.reclaimDeadTunnel(ctx, a, bt.accountID, existing)
+		}
+	}
 	owner := Binding{EdgeID: s.cfg.EdgeID, SessionID: a.sessionID}
 	port, err := s.openLeasedPort(ctx, typ, int(b.RemotePort), bt, owner)
 	if err != nil {
@@ -436,13 +461,14 @@ func (s *Server) bindPortTunnel(ctx context.Context, a *agentSession, b *proto.B
 		return bindErr(b, proto.CodeInternal, err.Error())
 	}
 	bt.port = port
-	route := Route{Proto: typ, Port: port}
+	route := Route{Proto: s.portRouteProto(typ), Port: port}
 	if err := s.hub.bindPort(bt); err != nil {
 		_ = s.reg.Unbind(context.Background(), route, owner)
 		s.ports.release(typ, port)
 		return bindErr(b, proto.CodePortUnavailable, err.Error())
 	}
-	bt.publicURL = fmt.Sprintf("%s://%s:%d", typ, s.cfg.BaseDomain, port)
+	publicHost := firstNonEmpty(s.cfg.PublicHost, s.cfg.BaseDomain)
+	bt.publicURL = fmt.Sprintf("%s://%s:%d", typ, publicHost, port)
 	bt.startedAt = time.Now()
 	s.trackTunnel(a, bt)
 	s.metrics.TunnelsActive.Inc()
@@ -452,7 +478,7 @@ func (s *Server) bindPortTunnel(ctx context.Context, a *agentSession, b *proto.B
 		ClientTunnelId: b.ClientTunnelId,
 		Ok:             true,
 		PublicUrl:      bt.publicURL,
-		AssignedHost:   s.cfg.BaseDomain,
+		AssignedHost:   publicHost,
 		AssignedPort:   uint32(port), // #nosec G115 -- port is a real TCP/UDP port (0-65535)
 	}
 }
@@ -463,8 +489,22 @@ func (s *Server) trackTunnel(a *agentSession, bt *boundTunnel) {
 	a.mu.Unlock()
 }
 
+// reclaimDeadTunnel releases an existing tunnel belonging to the same account
+// when its owning session is already dead (e.g. a fast reconnect racing the
+// edge's idle teardown). Returns true if the slot was reclaimed.
+func (s *Server) reclaimDeadTunnel(ctx context.Context, a *agentSession, accountID string, existing *boundTunnel) bool {
+	if existing == nil || existing.session == nil || existing.session == a || existing.accountID != accountID {
+		return false
+	}
+	if existing.session.sess.Context().Err() == nil {
+		return false
+	}
+	s.releaseTunnel(ctx, existing)
+	return true
+}
+
 // allocateHost resolves the public hostname for an HTTP-family tunnel.
-func (s *Server) allocateHost(b *proto.BindTunnel, dec authz.Decision) (string, string) {
+func (s *Server) allocateHost(ctx context.Context, a *agentSession, b *proto.BindTunnel, accountID string, dec authz.Decision) (string, string) {
 	if b.CustomDomain != "" {
 		if s.isPlatformHost(b.CustomDomain) {
 			return "", proto.CodeSubdomainForbidden
@@ -473,7 +513,7 @@ func (s *Server) allocateHost(b *proto.BindTunnel, dec authz.Decision) (string, 
 			return "", proto.CodePlanForbids
 		}
 		host := strings.ToLower(b.CustomDomain)
-		if s.hub.LookupHost(host) != nil {
+		if existing := s.hub.LookupHost(host); existing != nil && !s.reclaimDeadTunnel(ctx, a, accountID, existing) {
 			return "", proto.CodeSubdomainTaken
 		}
 		return host, ""
@@ -490,7 +530,7 @@ func (s *Server) allocateHost(b *proto.BindTunnel, dec authz.Decision) (string, 
 		if s.isPlatformHost(host) {
 			return "", proto.CodeSubdomainForbidden
 		}
-		if s.hub.LookupHost(host) != nil {
+		if existing := s.hub.LookupHost(host); existing != nil && !s.reclaimDeadTunnel(ctx, a, accountID, existing) {
 			return "", proto.CodeSubdomainTaken
 		}
 		return host, ""
@@ -535,7 +575,7 @@ func (s *Server) releaseTunnel(_ context.Context, bt *boundTunnel) {
 	if bt.port != 0 {
 		typ := protoForType(bt.ttype)
 		s.ports.release(typ, bt.port)
-		_ = s.reg.Unbind(ctx, Route{Proto: typ, Port: bt.port}, owner)
+		_ = s.reg.Unbind(ctx, Route{Proto: s.portRouteProto(typ), Port: bt.port}, owner)
 	}
 	_ = s.reg.ReleaseTunnel(ctx, bt.accountID, bt.leaseID)
 	s.metrics.TunnelsActive.Dec()
@@ -674,8 +714,8 @@ func (s *Server) drain() error {
 		DrainDeadlineUnixMs: deadline.UnixMilli(),
 	}}}
 	for _, a := range s.hub.SnapshotSessions() {
-		if st := a.controlStream(); st != nil {
-			_ = proto.WriteMsg(st, msg)
+		if a.controlStream() != nil {
+			_ = a.writeControl(msg)
 		}
 	}
 

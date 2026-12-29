@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bufio"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -11,7 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
+	"time"
 
+	quic "github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
 
 	"github.com/trqsh-uz/trqsh/pkg/proto"
@@ -67,6 +69,10 @@ func (s *Server) startH3(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("server: h3 udp listen %s: %w", s.cfg.H3Addr, err)
 	}
+	// Request 7.5 MiB UDP socket buffers so bursty HTTP/3 traffic doesn't drop
+	// packets under Linux's ~212 KiB default.
+	_ = conn.SetReadBuffer(7500 * 1024)
+	_ = conn.SetWriteBuffer(7500 * 1024)
 
 	// HTTP/3 requires TLS 1.3; reuse the same per-SNI certificates as the TCP
 	// ingress. ConfigureTLSConfig forces ALPN to "h3".
@@ -87,6 +93,16 @@ func (s *Server) startH3(ctx context.Context) error {
 		Port:           advPort,
 		IdleTimeout:    httpIdleTimeout,
 		MaxHeaderBytes: 1 << 20,
+		QUICConfig: &quic.Config{
+			KeepAlivePeriod:                15 * time.Second,
+			MaxIdleTimeout:                 httpIdleTimeout,
+			InitialStreamReceiveWindow:     1 << 20,  // 1 MiB
+			MaxStreamReceiveWindow:         8 << 20,  // 8 MiB
+			InitialConnectionReceiveWindow: 2 << 20,  // 2 MiB
+			MaxConnectionReceiveWindow:     32 << 20, // 32 MiB
+			MaxIncomingStreams:             1024,
+			Allow0RTT:                      true,
+		},
 	}
 	// Alt-Svc tells browsers (on their initial TCP/HTTP-1.1 connection) that the
 	// same origin is reachable over HTTP/3 on this UDP port, so they upgrade
@@ -133,15 +149,35 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 	bt := s.hub.LookupHost(host)
 	if bt == nil {
 		// Reserved control-plane hosts (apex/www → site, app → dashboard, api →
-		// API) are reverse-proxied; anything else gets the branded 404.
+		// API) are reverse-proxied; anything else checks peer edges then 404s.
 		if up := s.reservedUpstream(host); up != "" {
 			s.proxyToUpstreamH3(w, r, scheme, up)
+			return
+		}
+		if s.forwardingEnabled() && s.forwardHTTPSRequest(w, r, host, scheme) {
 			return
 		}
 		s.metrics.Errors.WithLabelValues("no_route").Inc()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, branded404(host))
+		return
+	}
+	if bt.ttype == proto.TunnelType_TLS {
+		// TLS passthrough tunnels own their own TLS termination; tell coalesced
+		// H2/H3 browsers to open a fresh connection with this host's SNI.
+		http.Error(w, "421 misdirected request", http.StatusMisdirectedRequest)
+		return
+	}
+	if !bt.allowsRemote(r.RemoteAddr) {
+		s.metrics.Errors.WithLabelValues("ip_denied").Inc()
+		http.Error(w, "403 forbidden", http.StatusForbidden)
+		return
+	}
+	if !bt.limiter.allow() {
+		s.metrics.Errors.WithLabelValues("rate_limited").Inc()
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "429 too many requests", http.StatusTooManyRequests)
 		return
 	}
 	if !checkBasicAuth(r, bt.options) {
@@ -168,7 +204,9 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 		Proto:          scheme,
 		Meta:           map[string]string{"host": host, "request_id": rid},
 	}
-	st, err := bt.session.openDataStream(r.Context(), init)
+	octx, ocancel := context.WithTimeout(r.Context(), openStreamTimeout)
+	st, err := bt.session.openDataStream(octx, init)
+	ocancel()
 	if err != nil {
 		s.metrics.Errors.WithLabelValues("open_stream").Inc()
 		http.Error(w, "502 tunnel unreachable", http.StatusBadGateway)
@@ -177,8 +215,8 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = st.Close() }()
 
 	// Serialize the request to the agent as HTTP/1.1 (agents speak h1.x on the
-	// data stream) and relay its response back over h3. r.Write streams the body,
-	// so large uploads aren't buffered in memory.
+	// data stream) and relay its response back over h2/h3. r.Write streams the
+	// body, so large uploads aren't buffered in memory.
 	requestBody := countBody(r.Body)
 	r.Body = requestBody
 	var responseBytes int64
@@ -187,7 +225,9 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "502 tunnel write failed", http.StatusBadGateway)
 		return
 	}
-	resp, err := http.ReadResponse(bufio.NewReader(st), r)
+	sbr := getBufioReader(st)
+	defer putBufioReader(sbr)
+	resp, err := http.ReadResponse(sbr, r)
 	if err != nil {
 		s.metrics.Errors.WithLabelValues("bad_response").Inc()
 		http.Error(w, "502 bad upstream response", http.StatusBadGateway)
@@ -196,12 +236,12 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = resp.Body.Close() }()
 
 	// Connection/Transfer-Encoding et al. are HTTP/1.x hop-by-hop headers and are
-	// invalid over HTTP/3; strip them before relaying the response.
+	// invalid over HTTP/2 and HTTP/3; strip them before relaying the response.
 	removeHopByHopHeaders(resp.Header)
 	copyHeader(w.Header(), resp.Header)
 	s.setAltSvc(w.Header())
 	w.WriteHeader(resp.StatusCode)
-	responseBytes, _ = io.Copy(w, resp.Body)
+	responseBytes, _ = copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
 }
 
 // proxyToUpstreamH3 reverse-proxies one h3 request to an internal reserved-host
@@ -244,8 +284,57 @@ func (s *Server) proxyToUpstreamH3(w http.ResponseWriter, r *http.Request, schem
 	copyHeader(w.Header(), resp.Header)
 	s.setAltSvc(w.Header())
 	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+	_, _ = copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
 	s.metrics.Requests.WithLabelValues(scheme).Inc()
+}
+
+func shouldFlushResponse(resp *http.Response) bool {
+	if resp == nil {
+		return false
+	}
+	if resp.ContentLength < 0 {
+		return true
+	}
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	return strings.HasPrefix(ct, "text/event-stream") || strings.HasPrefix(ct, "application/x-ndjson")
+}
+
+// copyWithFlush copies from src to w using a pooled 32 KiB buffer. When flush
+// is true (SSE, chunked streams, LLM token streams), it flushes after every
+// chunk so HTTP/2 and HTTP/3 frames are delivered immediately instead of
+// sitting in response buffers.
+func copyWithFlush(w http.ResponseWriter, src io.Reader, flush bool) (int64, error) {
+	if !flush {
+		return copyPooled(w, src)
+	}
+	rc := http.NewResponseController(w)
+	_ = rc.Flush() // push headers immediately for streaming responses
+	bp := copyBufPool.Get().(*[]byte)
+	defer copyBufPool.Put(bp)
+	buf := *bp
+	var written int64
+	for {
+		nr, rerr := src.Read(buf)
+		if nr > 0 {
+			nw, werr := w.Write(buf[:nr])
+			if nw > 0 {
+				written += int64(nw)
+			}
+			_ = rc.Flush()
+			if werr != nil {
+				return written, werr
+			}
+			if nr != nw {
+				return written, io.ErrShortWrite
+			}
+		}
+		if rerr != nil {
+			if rerr == io.EOF {
+				return written, nil
+			}
+			return written, rerr
+		}
+	}
 }
 
 // setAltSvc advertises the HTTP/3 endpoint on a response header when the h3

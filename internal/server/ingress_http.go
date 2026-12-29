@@ -12,7 +12,10 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/trqsh-uz/trqsh/internal/platform"
@@ -21,7 +24,29 @@ import (
 	"github.com/trqsh-uz/trqsh/pkg/proto"
 )
 
-const httpIdleTimeout = 75 * time.Second
+const (
+	httpIdleTimeout   = 75 * time.Second
+	openStreamTimeout = 10 * time.Second
+)
+
+var (
+	bufioReaderPool = sync.Pool{
+		New: func() any { return bufio.NewReaderSize(nil, 4096) },
+	}
+	reqIDPrefix = randSubdomain(6) + "_"
+	reqIDSeq    atomic.Uint64
+)
+
+func getBufioReader(r io.Reader) *bufio.Reader {
+	br := bufioReaderPool.Get().(*bufio.Reader)
+	br.Reset(r)
+	return br
+}
+
+func putBufioReader(br *bufio.Reader) {
+	br.Reset(nil)
+	bufioReaderPool.Put(br)
+}
 
 func (s *Server) startHTTP(ctx context.Context) error {
 	ln, err := net.Listen("tcp", s.cfg.HTTPAddr)
@@ -48,16 +73,20 @@ func (s *Server) startHTTPS(ctx context.Context) error {
 		// WebSockets over http/1.1 — see serveMaybeH2.
 		tlsConf = tlsConf.Clone()
 		tlsConf.NextProtos = append([]string{"h2"}, tlsConf.NextProtos...)
-		s.h2Server = &http2.Server{IdleTimeout: httpIdleTimeout} //nolint:staticcheck // SA1019: ServeConn on a pre-handshaken conn has no net/http equivalent yet
+		//nolint:staticcheck // SA1019: ServeConn on a pre-handshaken conn has no net/http equivalent yet
+		s.h2Server = &http2.Server{
+			IdleTimeout:                  httpIdleTimeout,
+			MaxConcurrentStreams:         1024,
+			MaxReadFrameSize:             1 << 20,
+			MaxUploadBufferPerConnection: 4 << 20,
+			MaxUploadBufferPerStream:     1 << 20,
+		}
 	}
 	s.log.Info("https ingress up", "addr", s.cfg.HTTPSAddr, "h2", s.cfg.EnableH2, "passthrough_hosts", len(s.cfg.Passthrough))
 	s.wg.Add(1)
-	if len(s.cfg.Passthrough) > 0 {
-		go func() { defer s.wg.Done(); s.acceptHTTPSPassthrough(ctx, raw, tlsConf) }()
-		return nil
-	}
-	tlsLn := tls.NewListener(raw, tlsConf)
-	go func() { defer s.wg.Done(); s.acceptHTTP(ctx, tlsLn, "https") }()
+	// Always peek ClientHello SNI so both static TRQSH_TLS_PASSTHROUGH routes
+	// and user TunnelType_TLS tunnels splice raw TLS without edge termination.
+	go func() { defer s.wg.Done(); s.acceptHTTPSPassthrough(ctx, raw, tlsConf) }()
 	return nil
 }
 
@@ -122,7 +151,8 @@ func (s *Server) serveMaybeH2(ctx context.Context, c net.Conn, scheme string) {
 // the request/response. Upgrades (websockets) switch to a raw bidirectional weld.
 func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 	defer func() { _ = conn.Close() }()
-	br := bufio.NewReader(conn)
+	br := getBufioReader(conn)
+	defer putBufioReader(br)
 
 	authFailures := 0
 
@@ -192,6 +222,24 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 			writeHTTPResponse(conn, http.StatusNotFound, "Not Found", "text/html; charset=utf-8", branded404(host))
 			return
 		}
+		if bt.ttype == proto.TunnelType_TLS {
+			if scheme == "http" {
+				redirectToHTTPS(conn, host, req)
+			} else {
+				writeHTTPResponse(conn, http.StatusMisdirectedRequest, "Misdirected Request", "text/plain", "421 misdirected request\n")
+			}
+			return
+		}
+		if !bt.allowsRemote(conn.RemoteAddr().String()) {
+			s.metrics.Errors.WithLabelValues("ip_denied").Inc()
+			writeHTTPResponse(conn, http.StatusForbidden, "Forbidden", "text/plain", "403 forbidden\n")
+			return
+		}
+		if !bt.limiter.allow() {
+			s.metrics.Errors.WithLabelValues("rate_limited").Inc()
+			_, _ = io.WriteString(conn, "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 1\r\nContent-Type: text/plain\r\nContent-Length: 22\r\nConnection: close\r\n\r\n429 too many requests\n")
+			return
+		}
 		if !checkBasicAuth(req, bt.options) {
 			authFailures++
 			s.metrics.Errors.WithLabelValues("basic_auth_failed").Inc()
@@ -232,7 +280,9 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 			Proto:          scheme,
 			Meta:           map[string]string{"host": host, "request_id": rid},
 		}
-		st, err := bt.session.openDataStream(context.Background(), init)
+		octx, ocancel := context.WithTimeout(context.Background(), openStreamTimeout)
+		st, err := bt.session.openDataStream(octx, init)
+		ocancel()
 		if err != nil {
 			s.metrics.Errors.WithLabelValues("open_stream").Inc()
 			writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 tunnel unreachable\n")
@@ -266,8 +316,10 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 			_ = st.Close()
 			return
 		}
-		resp, err := http.ReadResponse(bufio.NewReader(st), req)
+		sbr := getBufioReader(st)
+		resp, err := http.ReadResponse(sbr, req)
 		if err != nil {
+			putBufioReader(sbr)
 			s.recordUsage(bt, requestBody.n, 0, 1)
 			_ = st.Close()
 			s.metrics.Errors.WithLabelValues("bad_response").Inc()
@@ -282,13 +334,12 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 		resp.Body = responseBody
 		writeErr := resp.Write(conn)
 		s.recordUsage(bt, requestBody.n, responseBody.n, 1)
+		_ = resp.Body.Close()
+		putBufioReader(sbr)
+		_ = st.Close()
 		if writeErr != nil {
-			_ = resp.Body.Close()
-			_ = st.Close()
 			return
 		}
-		_ = resp.Body.Close()
-		_ = st.Close()
 
 		if clientClose {
 			return
@@ -392,12 +443,12 @@ func newReverseProxyClient() *http.Client {
 		MaxIdleConnsPerHost:   64,
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: httpIdleTimeout,
 		ExpectContinueTimeout: 1 * time.Second,
 		DisableCompression:    true,
 	}
 	return &http.Client{
 		Transport:     t,
-		Timeout:       httpIdleTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
@@ -492,8 +543,14 @@ func (s *Server) proxyToUpstream(conn net.Conn, req *http.Request, scheme, upstr
 }
 
 func isUpgrade(req *http.Request) bool {
-	return strings.EqualFold(req.Header.Get("Connection"), "upgrade") ||
-		strings.Contains(strings.ToLower(req.Header.Get("Connection")), "upgrade")
+	for _, v := range req.Header.Values("Connection") {
+		for _, tok := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(tok), "upgrade") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // checkBasicAuth enforces the "basic_auth" tunnel option ("user:pass"), if set.
@@ -546,5 +603,5 @@ func writeUnauthorized(conn net.Conn) {
 }
 
 func newRequestID() string {
-	return "req_" + randSubdomain(12)
+	return "req_" + reqIDPrefix + strconv.FormatUint(reqIDSeq.Add(1), 36)
 }
