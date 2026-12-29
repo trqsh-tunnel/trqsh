@@ -30,6 +30,7 @@ func (StubEntitlements) CheckBind(_ context.Context, _ BindRequest) (Decision, e
 			AllowCustomDomains:     true,
 			AllowReservedSubdomain: true,
 			AllowTCP:               true,
+			AllowTLS:               true,
 			AllowUDP:               true,
 		},
 	}, nil

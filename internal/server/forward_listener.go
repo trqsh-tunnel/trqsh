@@ -3,28 +3,34 @@ package server
 import (
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
+	"sync"
 	"time"
 
 	"github.com/trqsh-uz/trqsh/pkg/proto"
 )
 
-// startForward brings up the internal, token-authenticated forwarding listener and
-// advertises this edge's address so peers can hand it traffic for tunnels homed
-// here. It is INTERNAL-ONLY: bind ForwardAddr on a private interface and gate it at
-// the firewall to peer edges (see deploy/terraform/edge.tf). The shared
-// InternalToken authenticates every hop, checked constant-time in serveForward.
+// startForward brings up the TLS 1.3, channel-bound token-authenticated
+// inter-edge forwarding listener and advertises this edge's address so peers
+// can hand it traffic for tunnels homed here safely even across regions.
 func (s *Server) startForward(ctx context.Context) error {
-	ln, err := net.Listen("tcp", s.cfg.ForwardAddr)
+	tlsConf, err := generateForwardTLSConfig()
+	if err != nil {
+		return err
+	}
+	raw, err := net.Listen("tcp", s.cfg.ForwardAddr)
 	if err != nil {
 		return fmt.Errorf("server: forward listen %s: %w", s.cfg.ForwardAddr, err)
 	}
+	ln := tls.NewListener(raw, tlsConf)
 	s.forwardLn = ln
 
 	advertise := s.cfg.ForwardAdvertiseAddr
 	if advertise == "" {
-		advertise = ln.Addr().String()
+		advertise = raw.Addr().String()
 	}
 	s.fwdAddr = advertise
 
@@ -35,7 +41,7 @@ func (s *Server) startForward(ctx context.Context) error {
 	}
 	cancel()
 
-	s.log.Info("forward listener up", "addr", ln.Addr().String(), "advertise", advertise)
+	s.log.Info("forward listener up (tls 1.3)", "addr", raw.Addr().String(), "advertise", advertise)
 	s.wg.Add(1)
 	go func() { defer s.wg.Done(); s.acceptForward(ctx, ln) }()
 	return nil
@@ -55,11 +61,24 @@ func (s *Server) acceptForward(ctx context.Context, ln net.Listener) {
 	}
 }
 
-// serveForward handles one inbound inter-edge connection: read the forward header,
-// verify the shared token (constant time, same as the edge↔API internal guard),
-// then serve the announced route locally by presenting the peer conn to the normal
-// serving path as the original public connection.
+// serveForward handles one inbound TLS 1.3 inter-edge connection: completes
+// the TLS handshake, reads the forward header, verifies the channel-bound
+// HMAC(InternalToken, EKM) proof in constant time, and serves the route locally.
 func (s *Server) serveForward(peer net.Conn) {
+	tc, ok := peer.(*tls.Conn)
+	if !ok {
+		_ = peer.Close()
+		return
+	}
+	hctx, cancel := context.WithTimeout(context.Background(), forwardHandshakeTimeout)
+	err := tc.HandshakeContext(hctx)
+	cancel()
+	if err != nil {
+		s.metrics.Errors.WithLabelValues("forward_tls").Inc()
+		_ = peer.Close()
+		return
+	}
+
 	_ = peer.SetReadDeadline(time.Now().Add(forwardHandshakeTimeout))
 	hdr, err := proto.ReadStreamInit(peer)
 	if err != nil {
@@ -68,11 +87,12 @@ func (s *Server) serveForward(peer net.Conn) {
 	}
 	_ = peer.SetReadDeadline(time.Time{})
 
-	token := ""
+	gotProof := ""
 	if hdr.Meta != nil {
-		token = hdr.Meta[forwardTokenMeta]
+		gotProof = hdr.Meta[forwardTokenMeta]
 	}
-	if s.cfg.InternalToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(s.cfg.InternalToken)) != 1 {
+	wantProof, perr := forwardChannelProof(tc.ConnectionState(), s.cfg.InternalToken)
+	if perr != nil || s.cfg.InternalToken == "" || subtle.ConstantTimeCompare([]byte(gotProof), []byte(wantProof)) != 1 {
 		s.metrics.Errors.WithLabelValues("forward_auth").Inc()
 		_ = peer.Close()
 		return
@@ -95,10 +115,16 @@ func (s *Server) serveForward(peer net.Conn) {
 	}
 }
 
+const (
+	presenceRefreshWorkers = 16
+	presenceOpTimeout      = 5 * time.Second
+)
+
 // runPresence renews this edge's forwarding address AND every locally-homed route
 // binding on the heartbeat cadence, so neither lapses in the shared registry while
-// the edge is live. It wires the registry's Refresh (which the single-edge MVP
-// never needed to call) so multi-edge routes survive past their 2×heartbeat TTL.
+// the edge is live. Refreshes run concurrently across a bounded worker pool without
+// holding session.bindMu across network I/O, and only explicit lease/ownership
+// losses disconnect a live agent (never transient Redis timeouts).
 // With HeartbeatInterval==0 (tests) TTLs are infinite, so no refresher is needed.
 func (s *Server) runPresence(ctx context.Context) {
 	if s.cfg.HeartbeatInterval <= 0 {
@@ -112,31 +138,73 @@ func (s *Server) runPresence(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			rctx, cancel := context.WithTimeout(context.Background(), forwardDialTimeout)
-			if err := s.refreshEdgePresence(rctx, ttl); err != nil {
+			edgeCtx, edgeCancel := context.WithTimeout(ctx, presenceOpTimeout)
+			if err := s.refreshEdgePresence(edgeCtx, ttl); err != nil {
 				s.log.Warn("forward: edge address refresh failed", "err", err)
 			}
-			for _, bt := range s.hub.snapshotTunnels() {
-				bt.session.bindMu.Lock()
-				if bt.released.Load() {
-					bt.session.bindMu.Unlock()
-					continue
-				}
-				owner := Binding{EdgeID: s.cfg.EdgeID, SessionID: bt.session.sessionID}
-				route := Route{Host: bt.host, Proto: protoForType(bt.ttype), Port: bt.port}
-				if err := s.reg.AcquireTunnel(rctx, bt.accountID, bt.leaseID, bt.limit, ttl); err != nil {
-					bt.session.bindMu.Unlock()
-					s.log.Warn("tunnel lease renewal failed", "err", err)
-					_ = bt.session.sess.CloseWithError(0, "tunnel lease lost")
-					continue
-				}
-				err := s.reg.Refresh(rctx, route, owner, ttl)
-				bt.session.bindMu.Unlock()
-				if err != nil {
-					_ = bt.session.sess.CloseWithError(0, "route lease lost")
-				}
+			edgeCancel()
+
+			tunnels := s.hub.snapshotTunnels()
+			if len(tunnels) == 0 {
+				continue
 			}
-			cancel()
+			workers := presenceRefreshWorkers
+			if len(tunnels) < workers {
+				workers = len(tunnels)
+			}
+			jobs := make(chan *boundTunnel, len(tunnels))
+			for _, bt := range tunnels {
+				jobs <- bt
+			}
+			close(jobs)
+
+			var wg sync.WaitGroup
+			for i := 0; i < workers; i++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for bt := range jobs {
+						if ctx.Err() != nil {
+							return
+						}
+						s.refreshTunnelLease(ctx, bt, ttl)
+					}
+				}()
+			}
+			wg.Wait()
+		}
+	}
+}
+
+func (s *Server) refreshTunnelLease(ctx context.Context, bt *boundTunnel, ttl time.Duration) {
+	if bt.released.Load() {
+		return
+	}
+	owner := Binding{EdgeID: s.cfg.EdgeID, SessionID: bt.session.sessionID}
+	route := Route{Host: bt.host, Proto: s.portRouteProto(protoForType(bt.ttype)), Port: bt.port}
+
+	rctx, cancel := context.WithTimeout(ctx, presenceOpTimeout)
+	defer cancel()
+	if err := s.reg.AcquireTunnel(rctx, bt.accountID, bt.leaseID, bt.limit, ttl); err != nil {
+		if bt.released.Load() {
+			return
+		}
+		s.log.Warn("tunnel lease renewal failed", "tunnel", bt.clientTunnelID, "err", err)
+		if errors.Is(err, errTunnelLimit) {
+			_ = bt.session.sess.CloseWithError(0, "tunnel lease lost")
+		}
+		return
+	}
+	if bt.released.Load() {
+		return
+	}
+	if err := s.reg.Refresh(rctx, route, owner, ttl); err != nil {
+		if bt.released.Load() {
+			return
+		}
+		s.log.Warn("route lease renewal failed", "tunnel", bt.clientTunnelID, "err", err)
+		if errors.Is(err, errRouteOwned) {
+			_ = bt.session.sess.CloseWithError(0, "route lease lost")
 		}
 	}
 }

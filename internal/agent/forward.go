@@ -2,11 +2,13 @@ package agent
 
 import (
 	"bufio"
+	"crypto/tls"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +19,26 @@ import (
 )
 
 const localDialTimeout = 10 * time.Second
+
+var (
+	agentCopyBufPool = sync.Pool{
+		New: func() any {
+			b := make([]byte, 32<<10)
+			return &b
+		},
+	}
+	agentBufioReaderPool = sync.Pool{
+		New: func() any {
+			return bufio.NewReaderSize(nil, 4096)
+		},
+	}
+	agentUDPFramePool = sync.Pool{
+		New: func() any {
+			b := make([]byte, 0, 2048)
+			return &b
+		},
+	}
+)
 
 // hopHeaders are per-connection headers that must not be forwarded across a
 // proxy hop (RFC 7230 §6.1). They are stripped from the request handed to the
@@ -31,6 +53,19 @@ var hopHeaders = []string{
 	"Trailer",
 	"Transfer-Encoding",
 	"Upgrade",
+}
+
+func stripHopHeaders(h http.Header) {
+	for _, v := range h.Values("Connection") {
+		for _, tok := range strings.Split(v, ",") {
+			if tok = strings.TrimSpace(tok); tok != "" {
+				h.Del(tok)
+			}
+		}
+	}
+	for _, k := range hopHeaders {
+		h.Del(k)
+	}
 }
 
 // handleDataStream services one edge-initiated data stream: read its StreamInit,
@@ -51,29 +86,47 @@ func (a *Agent) handleDataStream(st tunnel.Stream) {
 	case "http", "https":
 		a.forwardHTTP(st, at, si)
 	case "udp":
-		a.forwardUDP(st, at)
+		a.forwardUDP(st, at, si)
 	default: // tcp, tls
-		a.forwardRaw(st, at)
+		a.forwardRaw(st, at, si)
 	}
 }
 
-func (a *Agent) forwardRaw(st tunnel.Stream, at *activeTunnel) {
+func (a *Agent) forwardRaw(st tunnel.Stream, at *activeTunnel, si *proto.StreamInit) {
 	local, err := net.DialTimeout("tcp", normalizeLocalAddr(at.spec.Addr), localDialTimeout)
 	if err != nil {
 		a.emit(Event{Type: "error", Err: "dial local " + at.spec.Addr + ": " + err.Error()})
 		return
+	}
+	if hdr := encodeProxyHeader(at.spec.ProxyProtocol, si.RemoteAddr, local.RemoteAddr()); len(hdr) > 0 {
+		if _, err := local.Write(hdr); err != nil {
+			_ = local.Close()
+			return
+		}
 	}
 	fromPub, toPub := weld(local, st, st)
 	at.metrics.bytesIn.Add(fromPub)
 	at.metrics.bytesOut.Add(toPub)
 }
 
+func isLocalHTTPS(spec TunnelSpec) bool {
+	if strings.EqualFold(spec.Proto, "https") {
+		return true
+	}
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(spec.Addr)), "https://")
+}
+
 // forwardHTTP forwards one HTTP exchange to the local service over a pooled,
 // keep-alive connection and streams the response straight back to the edge,
-// teeing a bounded copy of each body to the request inspector as it flows (so
-// large or streaming responses are never buffered before delivery).
+// teeing a bounded copy of each body to the request inspector when enabled.
 func (a *Agent) forwardHTTP(st tunnel.Stream, at *activeTunnel, si *proto.StreamInit) {
-	br := bufio.NewReader(st)
+	br := agentBufioReaderPool.Get().(*bufio.Reader)
+	br.Reset(st)
+	defer func() {
+		br.Reset(nil)
+		agentBufioReaderPool.Put(br)
+	}()
+
 	req, err := http.ReadRequest(br)
 	if err != nil {
 		return
@@ -87,28 +140,61 @@ func (a *Agent) forwardHTTP(st tunnel.Stream, at *activeTunnel, si *proto.Stream
 		return
 	}
 
-	reqMethod, reqHost := req.Method, req.Host
-	reqPath := req.URL.RequestURI()
-	reqHeaders := hdrMap(req.Header)
+	inspectOn := a.cfg.Inspector.Enabled
+	var (
+		reqMethod  string
+		reqHost    string
+		reqPath    string
+		reqHeaders map[string]string
+	)
+	if inspectOn {
+		reqMethod, reqHost = req.Method, req.Host
+		reqPath = req.URL.RequestURI()
+		reqHeaders = hdrMap(req.Header)
+	}
 
-	// Tee the request body (bounded) as the transport reads it, then reshape the
-	// server-parsed request into a client request aimed at the local service.
-	reqCap := &capWriter{max: inspect.MaxBodyCapture}
-	if req.Body != nil {
+	// Tee the request body (bounded) as the transport reads it, skipping http.NoBody
+	// so GET/HEAD requests preserve http.Transport's zero-body fast path.
+	reqCap := &capWriter{max: 0}
+	if inspectOn {
+		reqCap.max = inspect.MaxBodyCapture
+	}
+	if req.Body != nil && req.Body != http.NoBody {
 		req.Body = &teeReadCloser{r: io.TeeReader(req.Body, reqCap), c: req.Body}
+	}
+
+	useHTTPS := isLocalHTTPS(at.spec)
+	upProto := strings.ToLower(strings.TrimSpace(at.spec.UpstreamProto))
+	if upProto == "h2" {
+		useHTTPS = true
 	}
 	localAddr := normalizeLocalAddr(at.spec.Addr)
 	outURL := *req.URL
-	outURL.Scheme = "http"
+	if useHTTPS {
+		outURL.Scheme = "https"
+	} else {
+		outURL.Scheme = "http"
+	}
 	outURL.Host = localAddr
 	req.URL = &outURL
 	req.RequestURI = "" // must be empty for client requests sent via RoundTrip
 	req.Close = false
-	for _, h := range hopHeaders {
-		req.Header.Del(h)
-	}
+	stripHopHeaders(req.Header)
 
-	resp, err := a.localTransport().RoundTrip(req.WithContext(a.ctx))
+	var rt http.RoundTripper
+	switch upProto {
+	case "h2c", "grpc":
+		rt = a.localH2CTransport()
+	case "h2":
+		rt = a.localH2Transport()
+	default:
+		if useHTTPS {
+			rt = a.localTLSTransport()
+		} else {
+			rt = a.localTransport()
+		}
+	}
+	resp, err := rt.RoundTrip(req.WithContext(a.ctx))
 	if err != nil {
 		writeHTTPError(st, http.StatusBadGateway, "local service unreachable")
 		a.emit(Event{Type: "error", Err: "forward to " + at.spec.Addr + ": " + err.Error()})
@@ -116,11 +202,19 @@ func (a *Agent) forwardHTTP(st tunnel.Stream, at *activeTunnel, si *proto.Stream
 	}
 
 	// Stream the response to the edge, teeing a bounded copy for the inspector.
-	respCap := &capWriter{max: inspect.MaxBodyCapture}
+	respCap := &capWriter{max: 0}
+	if inspectOn {
+		respCap.max = inspect.MaxBodyCapture
+	}
 	body := resp.Body
-	resp.Body = &teeReadCloser{r: io.TeeReader(body, respCap), c: body}
+	if body != nil && body != http.NoBody {
+		resp.Body = &teeReadCloser{r: io.TeeReader(body, respCap), c: body}
+	}
 	status := resp.StatusCode
-	respHeaders := hdrMap(resp.Header)
+	var respHeaders map[string]string
+	if inspectOn {
+		respHeaders = hdrMap(resp.Header)
+	}
 
 	writeErr := resp.Write(st)
 	_ = resp.Body.Close()
@@ -132,31 +226,47 @@ func (a *Agent) forwardHTTP(st tunnel.Stream, at *activeTunnel, si *proto.Stream
 	at.metrics.bytesIn.Add(reqCap.total)
 	at.metrics.bytesOut.Add(respCap.total)
 
-	captured := a.insp.Add(inspect.CapturedRequest{
-		TunnelID:    at.clientTunnelID,
-		Proto:       si.Proto,
-		Method:      reqMethod,
-		Host:        reqHost,
-		Path:        reqPath,
-		Status:      status,
-		StartedAt:   start,
-		DurationMs:  time.Since(start).Milliseconds(),
-		ReqHeaders:  reqHeaders,
-		RespHeaders: respHeaders,
-		ReqBody:     reqCap.buf,
-		RespBody:    respCap.buf,
-		BytesIn:     reqCap.total,
-		BytesOut:    respCap.total,
-		LocalAddr:   localAddr,
-	})
-	a.emit(Event{Type: "request", Request: &captured})
+	if inspectOn {
+		captured := a.insp.Add(inspect.CapturedRequest{
+			TunnelID:    at.clientTunnelID,
+			Proto:       si.Proto,
+			Method:      reqMethod,
+			Host:        reqHost,
+			Path:        reqPath,
+			Status:      status,
+			StartedAt:   start,
+			DurationMs:  time.Since(start).Milliseconds(),
+			ReqHeaders:  reqHeaders,
+			RespHeaders: respHeaders,
+			ReqBody:     reqCap.buf,
+			RespBody:    respCap.buf,
+			BytesIn:     reqCap.total,
+			BytesOut:    respCap.total,
+			LocalAddr:   localAddr,
+		})
+		a.emit(Event{Type: "request", Request: &captured})
+	}
 }
 
 // forwardUpgrade handles websocket/other Upgrade requests by dialing a dedicated
-// local connection and welding raw bytes both ways, including any bytes already
-// buffered off the edge stream while reading the request head.
+// local connection (TCP or TLS when the local service is HTTPS) and welding raw
+// bytes both ways, including any bytes already buffered off the edge stream.
 func (a *Agent) forwardUpgrade(st tunnel.Stream, clientRead io.Reader, at *activeTunnel, req *http.Request) {
-	local, err := net.DialTimeout("tcp", normalizeLocalAddr(at.spec.Addr), localDialTimeout)
+	addr := normalizeLocalAddr(at.spec.Addr)
+	var (
+		local net.Conn
+		err   error
+	)
+	if isLocalHTTPS(at.spec) {
+		local, err = tls.DialWithDialer(
+			&net.Dialer{Timeout: localDialTimeout},
+			"tcp",
+			addr,
+			&tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- local loopback HTTPS services commonly use self-signed dev certificates
+		)
+	} else {
+		local, err = net.DialTimeout("tcp", addr, localDialTimeout)
+	}
 	if err != nil {
 		writeHTTPError(st, http.StatusBadGateway, "local service unreachable")
 		a.emit(Event{Type: "error", Err: "dial local " + at.spec.Addr + ": " + err.Error()})
@@ -171,9 +281,12 @@ func (a *Agent) forwardUpgrade(st tunnel.Stream, clientRead io.Reader, at *activ
 	at.metrics.bytesOut.Add(toPub)
 }
 
-// forwardUDP translates the uint16-length-framed datagram stream (matching the
-// edge's ingress_udp framing) to and from a local UDP socket.
-func (a *Agent) forwardUDP(st tunnel.Stream, at *activeTunnel) {
+// forwardUDP translates UDP packets between the edge and a local UDP socket.
+// When the session supports RFC 9221 QUIC datagrams and the edge provides a
+// dgram_flow ID, MTU-sized datagrams fly directly via SendDatagram/ReceiveDatagram
+// with zero head-of-line blocking; jumbo packets and TCP/WS fallback sessions
+// use single-write uint16-length-prefixed frames over st.
+func (a *Agent) forwardUDP(st tunnel.Stream, at *activeTunnel, si *proto.StreamInit) {
 	local, err := net.Dial("udp", normalizeLocalAddr(at.spec.Addr))
 	if err != nil {
 		a.emit(Event{Type: "error", Err: "dial local udp " + at.spec.Addr + ": " + err.Error()})
@@ -181,67 +294,151 @@ func (a *Agent) forwardUDP(st tunnel.Stream, at *activeTunnel) {
 	}
 	defer func() { _ = local.Close() }()
 
-	// stream -> local
+	var (
+		flowID uint64
+		ds     tunnel.DatagramSession
+	)
+	if si != nil && si.Meta != nil {
+		if raw := si.Meta["dgram_flow"]; raw != "" {
+			if id, perr := strconv.ParseUint(raw, 10, 64); perr == nil && id != 0 {
+				a.mu.RLock()
+				sess := a.sess
+				a.mu.RUnlock()
+				if d, ok := sess.(tunnel.DatagramSession); ok {
+					flowID = id
+					ds = d
+					a.registerUDPFlow(flowID, agentUDPFlow{conn: local, at: at})
+					defer a.unregisterUDPFlow(flowID)
+					// Tell the edge our datagram route is registered so it can
+					// switch immediately from stream framing to QUIC datagrams.
+					var ready [2]byte
+					_, _ = st.Write(ready[:])
+				}
+			}
+		}
+	}
+
+	// stream -> local (initial packets, jumbo packets, or TCP/WS fallback)
 	go func() {
 		var hdr [2]byte
+		buf := make([]byte, 65535)
 		for {
 			if _, err := io.ReadFull(st, hdr[:]); err != nil {
 				_ = local.Close()
 				return
 			}
-			n := binary.BigEndian.Uint16(hdr[:])
-			payload := make([]byte, n)
-			if _, err := io.ReadFull(st, payload); err != nil {
+			n := int(binary.BigEndian.Uint16(hdr[:]))
+			if n == 0 {
+				continue
+			}
+			if _, err := io.ReadFull(st, buf[:n]); err != nil {
 				_ = local.Close()
 				return
 			}
-			if _, err := local.Write(payload); err != nil {
+			if _, err := local.Write(buf[:n]); err != nil {
 				return
 			}
 			at.metrics.bytesIn.Add(int64(n))
 		}
 	}()
 
-	// local -> stream
+	// local -> edge (QUIC datagrams fast path, single-write stream fallback)
 	buf := make([]byte, 65535)
 	for {
 		n, err := local.Read(buf)
 		if err != nil {
 			return
 		}
-		var hdr [2]byte
-		binary.BigEndian.PutUint16(hdr[:], uint16(n)) // #nosec G115 -- n <= len(buf) == 65535 (io.Reader's own contract)
-		if _, err := st.Write(hdr[:]); err != nil {
-			return
+		if ds != nil && flowID != 0 && n+tunnel.DatagramHeaderSize <= ds.MaxDatagramPayloadSize() {
+			bp := agentUDPFramePool.Get().(*[]byte)
+			frame := tunnel.EncodeUDPDatagram(*bp, flowID, buf[:n])
+			derr := ds.SendDatagram(frame)
+			if cap(frame) <= 4096 {
+				*bp = frame[:0]
+				agentUDPFramePool.Put(bp)
+			}
+			if derr == nil {
+				at.metrics.bytesOut.Add(int64(n))
+				continue
+			}
 		}
-		if _, err := st.Write(buf[:n]); err != nil {
+		if err := writeAgentUDPFrame(st, buf[:n]); err != nil {
 			return
 		}
 		at.metrics.bytesOut.Add(int64(n))
 	}
 }
 
-// weld copies bytes both ways between a local conn and an edge stream until
-// either side closes. fromEdge is the reader for the edge side (the stream
-// itself, or a *bufio.Reader when bytes were already buffered off it). It
-// returns bytes read from the public side (into local) and sent to the public
-// side (out of local).
+func writeAgentUDPFrame(st tunnel.Stream, payload []byte) error {
+	need := 2 + len(payload)
+	bp := agentUDPFramePool.Get().(*[]byte)
+	frame := *bp
+	if cap(frame) < need {
+		frame = make([]byte, need)
+	} else {
+		frame = frame[:need]
+	}
+	binary.BigEndian.PutUint16(frame[:2], uint16(len(payload))) // #nosec G115 -- payload <= 65535
+	copy(frame[2:], payload)
+	_, err := st.Write(frame)
+	if cap(frame) <= 8192 {
+		*bp = frame[:0]
+		agentUDPFramePool.Put(bp)
+	}
+	return err
+}
+
+func copyPooled(dst io.Writer, src io.Reader) (int64, error) {
+	bp := agentCopyBufPool.Get().(*[]byte)
+	defer agentCopyBufPool.Put(bp)
+	return io.CopyBuffer(dst, src, *bp)
+}
+
+type writeCloser interface {
+	CloseWrite() error
+}
+
+func closeWrite(c net.Conn) bool {
+	if wc, ok := c.(writeCloser); ok {
+		_ = wc.CloseWrite()
+		return true
+	}
+	_ = c.Close()
+	return false
+}
+
+// weld copies bytes both ways between a local conn and an edge stream with
+// pooled buffers and proper TCP/QUIC half-close propagation. fromEdge is the
+// reader for the edge side (the stream itself, or a *bufio.Reader when bytes
+// were already buffered off it).
 func weld(local net.Conn, st tunnel.Stream, fromEdge io.Reader) (fromPublic, toPublic int64) {
-	var wg sync.WaitGroup
-	wg.Add(2)
+	done := make(chan struct{})
 	go func() {
-		defer wg.Done()
-		fromPublic, _ = io.Copy(local, fromEdge)
+		defer close(done)
+		var err error
+		toPublic, err = copyPooled(st, local)
+		if err != nil {
+			_ = st.Close()
+			_ = local.Close()
+			return
+		}
+		if !closeWrite(st) {
+			_ = local.Close()
+		}
+	}()
+
+	var fromErr error
+	fromPublic, fromErr = copyPooled(local, fromEdge)
+	if fromErr != nil {
 		_ = local.Close()
 		_ = st.Close()
-	}()
-	go func() {
-		defer wg.Done()
-		toPublic, _ = io.Copy(st, local)
+	} else if !closeWrite(local) {
 		_ = st.Close()
-		_ = local.Close()
-	}()
-	wg.Wait()
+	}
+
+	<-done
+	_ = local.Close()
+	_ = st.Close()
 	return fromPublic, toPublic
 }
 
@@ -281,7 +478,14 @@ func writeHTTPError(w io.Writer, status int, msg string) {
 }
 
 func isUpgradeReq(req *http.Request) bool {
-	return strings.Contains(strings.ToLower(req.Header.Get("Connection")), "upgrade")
+	for _, v := range req.Header.Values("Connection") {
+		for _, tok := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(tok), "upgrade") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func hdrMap(h http.Header) map[string]string {

@@ -32,13 +32,15 @@ type CapturedRequest struct {
 // MaxBodyCapture bounds how many body bytes are retained per direction.
 const MaxBodyCapture = 64 * 1024
 
-// Recorder is a concurrency-safe ring buffer of captured requests with live
-// subscribers for streaming to the UI/GUI.
+// Recorder is a concurrency-safe O(1) circular ring buffer of captured requests
+// with live subscribers for streaming to the UI/GUI.
 type Recorder struct {
-	mu   sync.Mutex
-	capN int
-	buf  []CapturedRequest
-	seq  uint64
+	mu    sync.Mutex
+	capN  int
+	ring  []CapturedRequest
+	head  int // index of oldest entry
+	count int
+	seq   uint64
 
 	subMu   sync.Mutex
 	subs    map[int]chan CapturedRequest
@@ -52,23 +54,26 @@ func NewRecorder(capacity int) *Recorder {
 	}
 	return &Recorder{
 		capN: capacity,
-		buf:  make([]CapturedRequest, 0, capacity),
+		ring: make([]CapturedRequest, capacity),
 		subs: make(map[int]chan CapturedRequest),
 	}
 }
 
-// Add stores a capture (assigning an ID if unset) and notifies subscribers.
+// Add stores a capture in O(1) (assigning an ID if unset) and notifies subscribers.
 func (r *Recorder) Add(c CapturedRequest) CapturedRequest {
 	r.mu.Lock()
 	r.seq++
 	if c.ID == "" {
 		c.ID = fmt.Sprintf("r%d", r.seq)
 	}
-	if len(r.buf) >= r.capN {
-		copy(r.buf, r.buf[1:])
-		r.buf = r.buf[:len(r.buf)-1]
+	if r.count < r.capN {
+		idx := (r.head + r.count) % r.capN
+		r.ring[idx] = c
+		r.count++
+	} else {
+		r.ring[r.head] = c
+		r.head = (r.head + 1) % r.capN
 	}
-	r.buf = append(r.buf, c)
 	r.mu.Unlock()
 
 	r.subMu.Lock()
@@ -86,20 +91,21 @@ func (r *Recorder) Add(c CapturedRequest) CapturedRequest {
 func (r *Recorder) List() []CapturedRequest {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := make([]CapturedRequest, len(r.buf))
-	for i, c := range r.buf {
-		out[len(r.buf)-1-i] = c
+	out := make([]CapturedRequest, r.count)
+	for i := 0; i < r.count; i++ {
+		idx := (r.head + r.count - 1 - i) % r.capN
+		out[i] = r.ring[idx]
 	}
 	return out
 }
 
-// Clear drops all retained captures. Live subscribers keep receiving new
-// captures; only the history buffer is emptied. The desktop app calls this so
-// its "Clear" button truly resets the inspector — not just the on-screen list,
-// which used to reappear on the next reload because the buffer still held them.
+// Clear drops all retained captures and zeroes the backing ring so captured
+// body buffers can be garbage-collected immediately.
 func (r *Recorder) Clear() {
 	r.mu.Lock()
-	r.buf = r.buf[:0]
+	clear(r.ring)
+	r.head = 0
+	r.count = 0
 	r.mu.Unlock()
 }
 
@@ -107,9 +113,10 @@ func (r *Recorder) Clear() {
 func (r *Recorder) Get(id string) (CapturedRequest, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, c := range r.buf {
-		if c.ID == id {
-			return c, true
+	for i := 0; i < r.count; i++ {
+		idx := (r.head + i) % r.capN
+		if r.ring[idx].ID == id {
+			return r.ring[idx], true
 		}
 	}
 	return CapturedRequest{}, false

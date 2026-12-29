@@ -29,12 +29,35 @@ func quicConfig(keepAlive time.Duration) *quic.Config {
 	}
 }
 
-// quicSession adapts a *quic.Conn to the Session interface.
+// tuneUDPConn requests larger OS socket buffers so bursty QUIC traffic does
+// not drop packets under Linux's conservative ~212 KiB default. Errors are
+// ignored because non-root containers may clamp the buffer to rmem_max/wmem_max.
+func tuneUDPConn(conn *net.UDPConn) {
+	if conn == nil {
+		return
+	}
+	_ = conn.SetReadBuffer(defaultUDPSocketBuffer)
+	_ = conn.SetWriteBuffer(defaultUDPSocketBuffer)
+}
+
+// quicSession adapts a *quic.Conn to the Session and DatagramSession interfaces.
 type quicSession struct {
 	conn *quic.Conn
 }
 
 func newQUICSession(conn *quic.Conn) *quicSession { return &quicSession{conn: conn} }
+
+func (s *quicSession) SendDatagram(payload []byte) error {
+	return s.conn.SendDatagram(payload)
+}
+
+func (s *quicSession) ReceiveDatagram(ctx context.Context) ([]byte, error) {
+	return s.conn.ReceiveDatagram(ctx)
+}
+
+func (s *quicSession) MaxDatagramPayloadSize() int {
+	return quicMaxDatagramPayload
+}
 
 func (s *quicSession) OpenStream(ctx context.Context) (Stream, error) {
 	st, err := s.conn.OpenStreamSync(ctx)
@@ -70,3 +93,9 @@ type quicStream struct {
 func (s *quicStream) ID() uint64           { return uint64(s.StreamID()) } // #nosec G115 -- QUIC stream IDs are protocol-guaranteed non-negative (RFC 9000)
 func (s *quicStream) LocalAddr() net.Addr  { return s.conn.LocalAddr() }
 func (s *quicStream) RemoteAddr() net.Addr { return s.conn.RemoteAddr() }
+
+// CloseWrite sends a QUIC FIN on the send side while keeping the receive side
+// open for half-closed TCP protocols.
+func (s *quicStream) CloseWrite() error { return s.Stream.Close() }
+
+var _ DatagramSession = (*quicSession)(nil)

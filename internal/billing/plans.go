@@ -73,6 +73,7 @@ func (p Plan) Limits() authz.Limits {
 		AllowCustomDomains:     p.AllowCustomDomains,
 		AllowReservedSubdomain: p.MaxReservedSubdomains > 0,
 		AllowTCP:               p.AllowTCP,
+		AllowTLS:               p.AllowTLS,
 		AllowUDP:               p.AllowUDP,
 		RateLimitRPS:           p.RateLimitRPS,
 	}

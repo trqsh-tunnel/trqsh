@@ -14,6 +14,7 @@ type Limits struct {
 	AllowCustomDomains     bool
 	AllowReservedSubdomain bool
 	AllowTCP               bool
+	AllowTLS               bool
 	AllowUDP               bool
 	RateLimitRPS           int // 0 = unlimited
 }

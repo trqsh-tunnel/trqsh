@@ -5,9 +5,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 
 	"google.golang.org/protobuf/proto"
 )
+
+const maxPooledFrameBuf = 64 << 10 // 64 KiB
+
+var frameBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 0, 4096)
+		return &b
+	},
+}
 
 // MaxFrameSize bounds a single length-prefixed control or stream-init frame,
 // guarding against a malicious or corrupt length prefix.
@@ -43,22 +53,31 @@ func ReadStreamInit(r io.Reader) (*StreamInit, error) {
 }
 
 func writeFramed(w io.Writer, m proto.Message) error {
-	b, err := proto.Marshal(m)
+	bp := frameBufPool.Get().(*[]byte)
+	buf := (*bp)[:4]
+	buf, err := proto.MarshalOptions{}.MarshalAppend(buf, m)
 	if err != nil {
+		if cap(buf) <= maxPooledFrameBuf {
+			*bp = buf[:0]
+			frameBufPool.Put(bp)
+		}
 		return fmt.Errorf("trqsh/proto: marshal: %w", err)
 	}
-	if len(b) > MaxFrameSize {
+	payloadLen := len(buf) - 4
+	if payloadLen > MaxFrameSize {
+		if cap(buf) <= maxPooledFrameBuf {
+			*bp = buf[:0]
+			frameBufPool.Put(bp)
+		}
 		return ErrFrameTooLarge
 	}
-	var hdr [4]byte
-	binary.BigEndian.PutUint32(hdr[:], uint32(len(b))) // #nosec G115 -- len(b) <= MaxFrameSize (1 MiB), checked above
-	if _, err := w.Write(hdr[:]); err != nil {
-		return err
+	binary.BigEndian.PutUint32(buf[:4], uint32(payloadLen)) // #nosec G115 -- payloadLen <= MaxFrameSize (1 MiB), checked above
+	_, err = w.Write(buf)
+	if cap(buf) <= maxPooledFrameBuf {
+		*bp = buf[:0]
+		frameBufPool.Put(bp)
 	}
-	if _, err := w.Write(b); err != nil {
-		return err
-	}
-	return nil
+	return err
 }
 
 func readFramed(r io.Reader, m proto.Message) error {
@@ -69,6 +88,27 @@ func readFramed(r io.Reader, m proto.Message) error {
 	n := binary.BigEndian.Uint32(hdr[:])
 	if n > MaxFrameSize {
 		return ErrFrameTooLarge
+	}
+	if n == 0 {
+		return proto.Unmarshal(nil, m)
+	}
+	if n <= maxPooledFrameBuf {
+		bp := frameBufPool.Get().(*[]byte)
+		buf := *bp
+		if uint32(cap(buf)) < n {
+			buf = make([]byte, n)
+		} else {
+			buf = buf[:n]
+		}
+		_, err := io.ReadFull(r, buf)
+		if err == nil {
+			err = proto.Unmarshal(buf, m)
+		}
+		if cap(buf) <= maxPooledFrameBuf {
+			*bp = buf[:0]
+			frameBufPool.Put(bp)
+		}
+		return err
 	}
 	buf := make([]byte, n)
 	if _, err := io.ReadFull(r, buf); err != nil {

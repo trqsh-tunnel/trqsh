@@ -13,10 +13,14 @@ import (
 var errPortUnavailable = errors.New("server: no ports available")
 
 // portManager owns the public TCP/UDP port pool and the active listeners.
+// A rotating cursor makes free-port allocation O(1) amortized even across
+// large 40,000-port ranges.
 type portManager struct {
 	min, max int
 
 	mu      sync.Mutex
+	nextTCP int
+	nextUDP int
 	usedTCP map[int]bool
 	usedUDP map[int]bool
 	tcp     map[int]net.Listener
@@ -26,6 +30,8 @@ type portManager struct {
 func newPortManager(min, max int) *portManager {
 	return &portManager{
 		min: min, max: max,
+		nextTCP: min,
+		nextUDP: min,
 		usedTCP: make(map[int]bool),
 		usedUDP: make(map[int]bool),
 		tcp:     make(map[int]net.Listener),
@@ -40,8 +46,8 @@ func (pm *portManager) used(proto string) map[int]bool {
 	return pm.usedTCP
 }
 
-// reserve marks a port used. want != 0 asks for a specific port; 0 picks any
-// free port in range.
+// reserve marks a port used. want != 0 asks for a specific port; 0 picks the
+// next free port starting from the rotating cursor in O(1) amortized time.
 func (pm *portManager) reserve(proto string, want int) (int, error) {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
@@ -53,9 +59,23 @@ func (pm *portManager) reserve(proto string, want int) (int, error) {
 		used[want] = true
 		return want, nil
 	}
-	for p := pm.min; p <= pm.max; p++ {
+	span := pm.max - pm.min + 1
+	if span <= 0 {
+		return 0, errPortUnavailable
+	}
+	cursor := &pm.nextTCP
+	if proto == "udp" {
+		cursor = &pm.nextUDP
+	}
+	start := *cursor
+	if start < pm.min || start > pm.max {
+		start = pm.min
+	}
+	for i := 0; i < span; i++ {
+		p := pm.min + ((start - pm.min + i) % span)
 		if !used[p] {
 			used[p] = true
+			*cursor = pm.min + ((p - pm.min + 1) % span)
 			return p, nil
 		}
 	}
@@ -110,13 +130,29 @@ func (s *Server) openPort(proto string, want int, bt *boundTunnel) (int, error) 
 	if proto == "udp" {
 		return s.openUDPPort(want, bt)
 	}
-	return s.openTCPPort(want)
+	return s.openTCPPort(want, bt)
 }
 
-// openLeasedPort skips ports held by another edge as well as local listeners.
-// Opening locally first prevents a second tunnel in this session from changing
-// or releasing the first tunnel's registry entry (both have the same owner).
+// openLeasedPort allocates a port and binds it in the shared registry.
+// When TRQSH_PUBLIC_HOST is configured, each regional edge owns its own
+// independent port namespace (keyed by edgeID), so allocation is O(1) local
+// without cross-region collisions.
 func (s *Server) openLeasedPort(ctx context.Context, typ string, want int, bt *boundTunnel, owner Binding) (int, error) {
+	regProto := s.portRouteProto(typ)
+	if s.cfg.PublicHost != "" {
+		port, err := s.openPort(typ, want, bt)
+		if err != nil {
+			return 0, err
+		}
+		if err := s.reg.Bind(ctx, Route{Proto: regProto, Port: port}, owner, s.edgeTTL()); err != nil {
+			s.ports.release(typ, port)
+			if errors.Is(err, errRouteOwned) {
+				return 0, errPortUnavailable
+			}
+			return 0, err
+		}
+		return port, nil
+	}
 	first, last := s.ports.min, s.ports.max
 	if want != 0 {
 		first, last = want, want
@@ -132,7 +168,7 @@ func (s *Server) openLeasedPort(ctx context.Context, typ string, want int, bt *b
 			}
 			continue
 		}
-		err = s.reg.Bind(ctx, Route{Proto: typ, Port: port}, owner, s.edgeTTL())
+		err = s.reg.Bind(ctx, Route{Proto: regProto, Port: port}, owner, s.edgeTTL())
 		if err == nil {
 			return port, nil
 		}
@@ -147,7 +183,7 @@ func (s *Server) openLeasedPort(ctx context.Context, typ string, want int, bt *b
 	return 0, errPortUnavailable
 }
 
-func (s *Server) openTCPPort(want int) (int, error) {
+func (s *Server) openTCPPort(want int, bt *boundTunnel) (int, error) {
 	port, err := s.ports.reserve("tcp", want)
 	if err != nil {
 		return 0, err
@@ -160,20 +196,21 @@ func (s *Server) openTCPPort(want int) (int, error) {
 	s.ports.setTCP(port, ln)
 	s.log.Info("tcp tunnel port up", "port", port)
 	s.wg.Add(1)
-	go func() { defer s.wg.Done(); s.acceptTCPTunnel(ln, port) }()
+	go func() { defer s.wg.Done(); s.acceptTCPTunnel(ln, port, bt) }()
 	return port, nil
 }
 
-func (s *Server) acceptTCPTunnel(ln net.Listener, port int) {
+func (s *Server) acceptTCPTunnel(ln net.Listener, port int, owner *boundTunnel) {
 	for {
 		c, err := ln.Accept()
 		if err != nil {
 			return // listener closed on release
 		}
 		bt := s.hub.LookupPort("tcp", port)
+		if bt == nil && owner != nil && !owner.released.Load() {
+			bt = owner
+		}
 		if bt == nil {
-			// TCP ingress still serves only local bindings. Port ownership is
-			// shared, but peer forwarding for raw TCP has not been implemented.
 			_ = c.Close()
 			continue
 		}
@@ -184,12 +221,19 @@ func (s *Server) acceptTCPTunnel(ln net.Listener, port int) {
 
 // weldRawConn welds a raw public TCP conn to a fresh agent data stream.
 func (s *Server) weldRawConn(c net.Conn, bt *boundTunnel, ptype string) {
+	if !bt.allowsRemote(c.RemoteAddr().String()) {
+		s.metrics.Errors.WithLabelValues("ip_denied").Inc()
+		_ = c.Close()
+		return
+	}
 	init := &proto.StreamInit{
 		ClientTunnelId: bt.clientTunnelID,
 		RemoteAddr:     c.RemoteAddr().String(),
 		Proto:          ptype,
 	}
-	st, err := bt.session.openDataStream(context.Background(), init)
+	octx, cancel := context.WithTimeout(context.Background(), openStreamTimeout)
+	st, err := bt.session.openDataStream(octx, init)
+	cancel()
 	if err != nil {
 		s.metrics.Errors.WithLabelValues("open_stream").Inc()
 		_ = c.Close()

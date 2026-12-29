@@ -21,9 +21,26 @@ const ALPNProto = "trqsh/1"
 
 // Transport tuning applied when the corresponding Dialer/Listen field is zero.
 const (
-	defaultDialTimeout = 10 * time.Second
-	defaultKeepAlive   = 15 * time.Second
-	defaultMaxIdle     = 30 * time.Second
+	defaultDialTimeout  = 10 * time.Second
+	defaultKeepAlive    = 10 * time.Second
+	defaultMaxIdle      = 25 * time.Second
+	happyEyeballsDelay  = 250 * time.Millisecond
+	tcpHandshakeTimeout = 10 * time.Second
+)
+
+// Socket & multiplexer tuning shared across dialer and listener.
+const (
+	// 7.5 MiB matches quic-go's recommended UDP socket buffer for high-BDP links.
+	defaultUDPSocketBuffer = 7500 * 1024
+
+	// Raised yamux windows so TCP/WebSocket fallback isn't capped at the
+	// 256 KiB default (~20 Mbps on 100 ms RTT).
+	yamuxMaxStreamWindow = 4 << 20 // 4 MiB
+	yamuxAcceptBacklog   = 2048
+
+	// Conservative RFC 9221 QUIC datagram payload cap (leaves headroom for
+	// IPv4/IPv6 + UDP + QUIC headers without triggering DatagramTooLargeError).
+	quicMaxDatagramPayload = 1180
 )
 
 // QUIC flow-control and stream tuning, shared by the dialer and the listener.
@@ -60,6 +77,16 @@ type Session interface {
 	CloseWithError(code uint32, msg string) error
 	// Context is canceled when the session dies.
 	Context() context.Context
+}
+
+// DatagramSession is optionally implemented by transports that support
+// unreliable RFC 9221 datagrams (QUIC). Callers type-assert Session to
+// DatagramSession for low-latency UDP forwarding without head-of-line blocking,
+// falling back to framed streams on TCP/WebSocket transports.
+type DatagramSession interface {
+	SendDatagram(payload []byte) error
+	ReceiveDatagram(ctx context.Context) ([]byte, error)
+	MaxDatagramPayloadSize() int
 }
 
 // Listener accepts agent sessions arriving over QUIC and/or TCP on the edge.

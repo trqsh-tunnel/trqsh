@@ -5,14 +5,30 @@ package auth
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/trqsh-uz/trqsh/internal/api/store"
 )
+
+const (
+	apiKeyVerifyCacheTTL   = 60 * time.Second
+	apiKeyVerifyCacheMax   = 4096
+	apiKeyTouchDebounceTTL = 60 * time.Second
+)
+
+type apiKeyVerifyEntry struct {
+	mac         [sha256.Size]byte
+	expiresAt   time.Time
+	lastTouched time.Time
+}
 
 // Errors surfaced by the auth layer.
 var (
@@ -30,18 +46,29 @@ type Auth struct {
 	refreshTTL time.Duration
 	devices    DeviceStore
 	revoker    Revoker
+
+	// Short-lived in-memory proof cache for already-verified Argon2id API keys
+	// keyed by an ephemeral per-process HMAC secret. Prevents 64 MiB Argon2id
+	// memory spikes on repeated CheckBind calls while still checking revocation
+	// and org suspension fresh from the store on every call.
+	verifyKey   [32]byte
+	verifyMu    sync.RWMutex
+	verifyCache map[string]apiKeyVerifyEntry
 }
 
 // New builds an Auth manager. secret signs JWTs (HS256).
 func New(st store.Store, secret string) *Auth {
-	return &Auth{
-		store:      st,
-		secret:     []byte(secret),
-		accessTTL:  1 * time.Hour,
-		refreshTTL: 30 * 24 * time.Hour,
-		devices:    newDeviceStore(),
-		revoker:    newMemRevoker(),
+	a := &Auth{
+		store:       st,
+		secret:      []byte(secret),
+		accessTTL:   1 * time.Hour,
+		refreshTTL:  30 * 24 * time.Hour,
+		devices:     newDeviceStore(),
+		revoker:     newMemRevoker(),
+		verifyCache: make(map[string]apiKeyVerifyEntry),
 	}
+	_, _ = rand.Read(a.verifyKey[:])
+	return a
 }
 
 // Claims are the JWT claims carried in a session token.
@@ -165,6 +192,16 @@ func (a *Auth) SetDevices(d DeviceStore) { a.devices = d }
 // of them.
 func (a *Auth) SetRevoker(r Revoker) { a.revoker = r }
 
+func (a *Auth) computeVerifyMAC(raw, hash string) [sha256.Size]byte {
+	mac := hmac.New(sha256.New, a.verifyKey[:])
+	_, _ = mac.Write([]byte(raw))
+	_, _ = mac.Write([]byte{0})
+	_, _ = mac.Write([]byte(hash))
+	var out [sha256.Size]byte
+	copy(out[:], mac.Sum(nil))
+	return out
+}
+
 // AuthenticateAPIKey validates a raw API key and returns the owning org and key.
 func (a *Auth) AuthenticateAPIKey(ctx context.Context, raw string) (store.APIKey, error) {
 	prefix, ok := KeyPrefix(raw)
@@ -178,8 +215,27 @@ func (a *Auth) AuthenticateAPIKey(ctx context.Context, raw string) (store.APIKey
 	if k.RevokedAt != nil {
 		return store.APIKey{}, ErrKeyRevoked
 	}
-	if !VerifyKey(raw, k.Hash) {
-		return store.APIKey{}, ErrUnauthorized
+
+	now := time.Now()
+	wantMAC := a.computeVerifyMAC(raw, k.Hash)
+	verified := false
+	shouldTouch := true
+
+	a.verifyMu.RLock()
+	if e, hit := a.verifyCache[k.ID]; hit && now.Before(e.expiresAt) {
+		if subtle.ConstantTimeCompare(e.mac[:], wantMAC[:]) == 1 {
+			verified = true
+			if now.Sub(e.lastTouched) < apiKeyTouchDebounceTTL {
+				shouldTouch = false
+			}
+		}
+	}
+	a.verifyMu.RUnlock()
+
+	if !verified {
+		if !VerifyKey(raw, k.Hash) {
+			return store.APIKey{}, ErrUnauthorized
+		}
 	}
 	// Checked after the secret so an unauthenticated caller cannot probe which
 	// orgs are suspended. An org that cannot be read fails closed.
@@ -190,6 +246,33 @@ func (a *Auth) AuthenticateAPIKey(ctx context.Context, raw string) (store.APIKey
 	if org.SuspendedAt != nil {
 		return store.APIKey{}, ErrOrgSuspended
 	}
-	_ = a.store.TouchAPIKey(ctx, k.ID, time.Now())
+	if shouldTouch {
+		_ = a.store.TouchAPIKey(ctx, k.ID, now)
+	}
+	if !verified || shouldTouch {
+		a.verifyMu.Lock()
+		if len(a.verifyCache) >= apiKeyVerifyCacheMax {
+			for id, e := range a.verifyCache {
+				if !now.Before(e.expiresAt) {
+					delete(a.verifyCache, id)
+				}
+			}
+			if len(a.verifyCache) >= apiKeyVerifyCacheMax {
+				a.verifyCache = make(map[string]apiKeyVerifyEntry)
+			}
+		}
+		lastTouched := now
+		if !shouldTouch {
+			if e, hit := a.verifyCache[k.ID]; hit {
+				lastTouched = e.lastTouched
+			}
+		}
+		a.verifyCache[k.ID] = apiKeyVerifyEntry{
+			mac:         wantMAC,
+			expiresAt:   now.Add(apiKeyVerifyCacheTTL),
+			lastTouched: lastTouched,
+		}
+		a.verifyMu.Unlock()
+	}
 	return k, nil
 }

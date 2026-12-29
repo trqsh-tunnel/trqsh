@@ -12,15 +12,15 @@ import (
 // (lower latency) instead of a fixed one. Codes mirror the deploy topology
 // (deploy/terraform: fra1/nyc3/sgp1).
 type Region struct {
-	Code      string  `json:"code"`               // stable id, e.g. "eu"
-	Name      string  `json:"name"`               // human label, e.g. "Europe (Frankfurt)"
+	Code      string  `json:"code"` // stable id, e.g. "eu"
+	Name      string  `json:"name"` // human label, e.g. "Europe (Frankfurt)"
 	City      string  `json:"city,omitempty"`
-	Country   string  `json:"country,omitempty"`  // ISO alpha-2 the PoP sits in
-	Continent string  `json:"continent"`          // AF|AN|AS|EU|NA|OC|SA — the match key
-	Endpoint  string  `json:"endpoint"`           // host:port agents dial
+	Country   string  `json:"country,omitempty"` // ISO alpha-2 the PoP sits in
+	Continent string  `json:"continent"`         // AF|AN|AS|EU|NA|OC|SA — the match key
+	Endpoint  string  `json:"endpoint"`          // host:port agents dial
 	Lat       float64 `json:"lat,omitempty"`
 	Lon       float64 `json:"lon,omitempty"`
-	Default   bool    `json:"default,omitempty"`  // chosen when nothing else matches
+	Default   bool    `json:"default,omitempty"` // chosen when nothing else matches
 }
 
 // DefaultRegions is the built-in PoP catalog used when TRQSH_REGIONS is unset. It
@@ -28,9 +28,9 @@ type Region struct {
 // advertises sane endpoints out of the box; override via config in production.
 func DefaultRegions() []Region {
 	return []Region{
-		{Code: "eu", Name: "Europe (Frankfurt)", City: "Frankfurt", Country: "DE", Continent: "EU", Endpoint: "eu.trqsh.uz:443", Lat: 50.11, Lon: 8.68, Default: true},
-		{Code: "us", Name: "US East (New York)", City: "New York", Country: "US", Continent: "NA", Endpoint: "us.trqsh.uz:443", Lat: 40.71, Lon: -74.01},
-		{Code: "ap", Name: "Asia Pacific (Singapore)", City: "Singapore", Country: "SG", Continent: "AS", Endpoint: "ap.trqsh.uz:443", Lat: 1.35, Lon: 103.82},
+		{Code: "eu", Name: "Europe (Stockholm)", City: "Stockholm", Country: "SE", Continent: "EU", Endpoint: "eu.edge.trqsh.uz:4443", Lat: 59.33, Lon: 18.07, Default: true},
+		{Code: "us", Name: "US East (Virginia)", City: "Ashburn", Country: "US", Continent: "NA", Endpoint: "us.edge.trqsh.uz:4443", Lat: 39.04, Lon: -77.49},
+		{Code: "ap", Name: "Asia Pacific (Singapore)", City: "Singapore", Country: "SG", Continent: "AS", Endpoint: "ap.edge.trqsh.uz:4443", Lat: 1.35, Lon: 103.82},
 	}
 }
 

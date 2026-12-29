@@ -44,11 +44,27 @@ func ListenWithWebSocket(quicAddr, tcpAddr, wsAddr string, tlsConf *tls.Config) 
 	}
 
 	if quicAddr != "" {
-		ql, err := quic.ListenAddr(quicAddr, conf, quicConfig(defaultKeepAlive))
+		udpAddr, err := net.ResolveUDPAddr("udp", quicAddr)
 		if err != nil {
 			cancel()
 			return nil, err
 		}
+		udpConn, err := net.ListenUDP("udp", udpAddr)
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+		tuneUDPConn(udpConn)
+		tr := &quic.Transport{Conn: udpConn}
+		ql, err := tr.Listen(conf, quicConfig(defaultKeepAlive))
+		if err != nil {
+			_ = tr.Close()
+			_ = udpConn.Close()
+			cancel()
+			return nil, err
+		}
+		m.quicUDP = udpConn
+		m.quicTr = tr
 		m.quicLn = ql
 		go m.acceptQUIC(ql)
 	}
@@ -82,6 +98,8 @@ type acceptResult struct {
 
 type multiListener struct {
 	conf     *tls.Config
+	quicUDP  *net.UDPConn
+	quicTr   *quic.Transport
 	quicLn   *quic.Listener
 	tcpLn    net.Listener
 	wsLn     net.Listener
@@ -125,7 +143,10 @@ func (m *multiListener) acceptTCP(ln net.Listener) {
 
 func (m *multiListener) serveTCP(raw net.Conn) {
 	tlsConn := tls.Server(raw, m.conf)
-	if err := tlsConn.HandshakeContext(m.ctx); err != nil {
+	hctx, cancel := context.WithTimeout(m.ctx, tcpHandshakeTimeout)
+	err := tlsConn.HandshakeContext(hctx)
+	cancel()
+	if err != nil {
 		_ = tlsConn.Close()
 		return
 	}
@@ -182,6 +203,12 @@ func (m *multiListener) Close() error {
 			if e := m.quicLn.Close(); e != nil {
 				err = e
 			}
+		}
+		if m.quicTr != nil {
+			_ = m.quicTr.Close()
+		}
+		if m.quicUDP != nil {
+			_ = m.quicUDP.Close()
 		}
 		if m.tcpLn != nil {
 			if e := m.tcpLn.Close(); e != nil {

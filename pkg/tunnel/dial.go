@@ -7,14 +7,16 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hashicorp/yamux"
 	quic "github.com/quic-go/quic-go"
 )
 
-// Dialer establishes a multiplexed Session to an edge. By default it tries QUIC
-// first and transparently falls back to TCP+yamux when QUIC/UDP is blocked.
+// Dialer establishes a multiplexed Session to an edge. By default it prefers
+// QUIC and races TCP+yamux after a short Happy Eyeballs head start so blocked
+// UDP networks connect in ~250ms instead of waiting out the full dial timeout.
 type Dialer struct {
 	// TLSConfig is used for both QUIC and TLS-over-TCP. ALPN is forced to the
 	// trqsh protocol token if the caller left NextProtos empty.
@@ -27,10 +29,15 @@ type Dialer struct {
 	DialTimeout time.Duration
 	// KeepAlive sets the QUIC keepalive period and yamux keepalive interval.
 	KeepAlive time.Duration
+
+	mu           sync.Mutex
+	lastKind     Kind
+	sessionCache tls.ClientSessionCache
 }
 
 // Dial connects to addr, returning a live Session. Unless ForceKind pins a
-// transport, a failed QUIC attempt falls back to TCP+yamux (and vice-versa).
+// transport, the preferred transport starts immediately and the fallback races
+// after happyEyeballsDelay (or immediately if the primary fails early).
 func (d *Dialer) Dial(ctx context.Context, addr string) (Session, error) {
 	if strings.HasPrefix(addr, "ws://") || strings.HasPrefix(addr, "wss://") {
 		if d.ForceKind != "" && d.ForceKind != KindWebSocket {
@@ -42,40 +49,113 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (Session, error) {
 		return d.dialWebSocket(ctx, "wss://"+addr+WebSocketPath)
 	}
 	order := d.attemptOrder()
+	if len(order) == 1 {
+		s, err := d.dialKind(ctx, order[0], addr)
+		if err != nil {
+			return nil, fmt.Errorf("tunnel: dial %s failed: %s: %w", addr, order[0], err)
+		}
+		d.recordKind(s.Kind())
+		return s, nil
+	}
+	return d.dialRace(ctx, addr, order[0], order[1])
+}
+
+func (d *Dialer) dialKind(ctx context.Context, k Kind, addr string) (Session, error) {
+	switch k {
+	case KindQUIC:
+		return d.dialQUIC(ctx, addr)
+	case KindTCP:
+		return d.dialTCP(ctx, addr)
+	default:
+		return nil, fmt.Errorf("unknown transport kind %q", k)
+	}
+}
+
+// dialRace implements Happy Eyeballs staggered racing: primary starts at t=0,
+// secondary starts once happyEyeballsDelay elapses or primary fails early.
+// The first healthy session wins and the losing dial is canceled immediately.
+func (d *Dialer) dialRace(ctx context.Context, addr string, primary, secondary Kind) (Session, error) {
+	raceCtx, cancelRace := context.WithCancel(ctx)
+	defer cancelRace()
+
+	type attempt struct {
+		kind Kind
+		sess Session
+		err  error
+	}
+	resCh := make(chan attempt, 2)
+	primaryFailed := make(chan struct{})
+
+	go func() {
+		s, err := d.dialKind(raceCtx, primary, addr)
+		if err != nil {
+			close(primaryFailed)
+		}
+		resCh <- attempt{kind: primary, sess: s, err: err}
+	}()
+
+	go func() {
+		delay := happyEyeballsDelay
+		if dt := d.dialTimeout(); dt > 0 && dt/2 < delay {
+			delay = dt / 2
+		}
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-raceCtx.Done():
+			resCh <- attempt{kind: secondary, err: raceCtx.Err()}
+			return
+		case <-primaryFailed:
+		case <-timer.C:
+		}
+		s, err := d.dialKind(raceCtx, secondary, addr)
+		resCh <- attempt{kind: secondary, sess: s, err: err}
+	}()
+
 	var errs []error
-	for _, k := range order {
-		var (
-			s   Session
-			err error
-		)
-		switch k {
-		case KindQUIC:
-			s, err = d.dialQUIC(ctx, addr)
-		case KindTCP:
-			s, err = d.dialTCP(ctx, addr)
+	for i := 0; i < 2; i++ {
+		r := <-resCh
+		if r.err == nil && r.sess != nil {
+			cancelRace()
+			// Drain the loser asynchronously and close it if it connected late.
+			if i == 0 {
+				go func() {
+					if other := <-resCh; other.sess != nil {
+						_ = other.sess.CloseWithError(0, "dial race lost")
+					}
+				}()
+			}
+			d.recordKind(r.sess.Kind())
+			return r.sess, nil
 		}
-		if err == nil {
-			return s, nil
-		}
-		errs = append(errs, fmt.Errorf("%s: %w", k, err))
-		// Respect caller cancellation instead of grinding through fallbacks.
-		if ctx.Err() != nil {
-			break
-		}
+		errs = append(errs, fmt.Errorf("%s: %w", r.kind, r.err))
 	}
 	return nil, fmt.Errorf("tunnel: dial %s failed: %w", addr, errors.Join(errs...))
 }
 
+func (d *Dialer) recordKind(k Kind) {
+	d.mu.Lock()
+	d.lastKind = k
+	d.mu.Unlock()
+}
+
 // attemptOrder returns the transports to try, in order. ForceKind yields a
-// single entry; otherwise the preferred transport is tried first and the other
-// second as fallback.
+// single entry; otherwise the preferred (or last-good) transport starts first
+// and the alternate races behind it.
 func (d *Dialer) attemptOrder() []Kind {
 	if d.ForceKind == KindQUIC || d.ForceKind == KindTCP {
 		return []Kind{d.ForceKind}
 	}
 	primary := d.Prefer
 	if primary == "" {
-		primary = KindQUIC
+		d.mu.Lock()
+		last := d.lastKind
+		d.mu.Unlock()
+		if last == KindTCP {
+			primary = KindTCP
+		} else {
+			primary = KindQUIC
+		}
 	}
 	if primary == KindTCP {
 		return []Kind{KindTCP, KindQUIC}
@@ -97,7 +177,8 @@ func (d *Dialer) keepAlive() time.Duration {
 	return defaultKeepAlive
 }
 
-// tlsClone returns a copy of TLSConfig with the trqsh ALPN token ensured.
+// tlsClone returns a copy of TLSConfig with the trqsh ALPN token and a shared
+// TLS 1.3 session cache ensured for fast reconnect handshakes.
 func (d *Dialer) tlsClone() *tls.Config {
 	var c *tls.Config
 	if d.TLSConfig != nil {
@@ -108,23 +189,62 @@ func (d *Dialer) tlsClone() *tls.Config {
 	if len(c.NextProtos) == 0 {
 		c.NextProtos = []string{ALPNProto}
 	}
+	if c.ClientSessionCache == nil {
+		d.mu.Lock()
+		if d.sessionCache == nil {
+			d.sessionCache = tls.NewLRUClientSessionCache(64)
+		}
+		c.ClientSessionCache = d.sessionCache
+		d.mu.Unlock()
+	}
 	return c
 }
 
 func (d *Dialer) dialQUIC(ctx context.Context, addr string) (Session, error) {
 	dctx, cancel := context.WithTimeout(ctx, d.dialTimeout())
 	defer cancel()
-	conn, err := quic.DialAddr(dctx, addr, d.tlsClone(), quicConfig(d.keepAlive()))
+	raddr, err := net.ResolveUDPAddr("udp", addr)
 	if err != nil {
 		return nil, err
 	}
+	udpConn, err := net.ListenUDP("udp", nil)
+	if err != nil {
+		return nil, err
+	}
+	tuneUDPConn(udpConn)
+	tlsConf := d.tlsClone()
+	if tlsConf.ServerName == "" {
+		if host, _, err := net.SplitHostPort(addr); err == nil {
+			tlsConf.ServerName = host
+		}
+	}
+	tr := &quic.Transport{Conn: udpConn}
+	conn, err := tr.Dial(dctx, raddr, tlsConf, quicConfig(d.keepAlive()))
+	if err != nil {
+		_ = tr.Close()
+		_ = udpConn.Close()
+		return nil, err
+	}
+	// Clean up the dedicated Transport + UDP socket once the connection ends.
+	go func() {
+		<-conn.Context().Done()
+		_ = tr.Close()
+		_ = udpConn.Close()
+	}()
 	return newQUICSession(conn), nil
 }
 
 func (d *Dialer) dialTCP(ctx context.Context, addr string) (Session, error) {
 	dctx, cancel := context.WithTimeout(ctx, d.dialTimeout())
 	defer cancel()
-	nd := &net.Dialer{}
+	nd := &net.Dialer{
+		KeepAliveConfig: net.KeepAliveConfig{
+			Enable:   true,
+			Idle:     15 * time.Second,
+			Interval: 5 * time.Second,
+			Count:    3,
+		},
+	}
 	raw, err := nd.DialContext(dctx, "tcp", addr)
 	if err != nil {
 		return nil, err

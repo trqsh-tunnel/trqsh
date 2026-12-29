@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/trqsh-uz/trqsh/pkg/proto"
@@ -74,6 +75,9 @@ func (s *Server) serveSession(ctx context.Context, sess tunnel.Session) {
 		apiKey:    hello.ApiKey,
 		tunnels:   make(map[string]*boundTunnel),
 	}
+	if ds, ok := sess.(tunnel.DatagramSession); ok && slices.Contains(hello.Features, "udp-dgram") {
+		a.dgramSess = ds
+	}
 
 	if err := a.writeControl(&proto.Envelope{Msg: &proto.Envelope_AuthResp{AuthResp: &proto.AuthResp{
 		Ok:        true,
@@ -98,6 +102,9 @@ func (s *Server) serveSession(ctx context.Context, sess tunnel.Session) {
 	hbCtx, hbCancel := context.WithCancel(ctx)
 	defer hbCancel()
 	go s.heartbeat(hbCtx, a)
+	if a.dgramSess != nil {
+		go s.serveDatagrams(hbCtx, a)
+	}
 
 	s.controlLoop(ctx, a)
 }
