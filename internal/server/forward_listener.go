@@ -17,7 +17,7 @@ import (
 // inter-edge forwarding listener and advertises this edge's address so peers
 // can hand it traffic for tunnels homed here safely even across regions.
 func (s *Server) startForward(ctx context.Context) error {
-	tlsConf, err := generateForwardTLSConfig()
+	tlsConf, err := generateForwardServerTLSConfig(s.cfg.InternalToken)
 	if err != nil {
 		return err
 	}

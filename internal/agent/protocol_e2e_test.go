@@ -20,8 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/net/http2"
-
 	"github.com/trqsh-uz/trqsh/internal/agent"
 	"github.com/trqsh-uz/trqsh/internal/server"
 )
@@ -365,7 +363,10 @@ func TestSSEStreamingOverHTTP2(t *testing.T) {
 		t.Fatalf("StartTunnel: %v", err)
 	}
 
-	tr := &http2.Transport{
+	var protos http.Protocols
+	protos.SetHTTP2(true)
+	tr := &http.Transport{
+		Protocols: &protos,
 		TLSClientConfig: &tls.Config{
 			ServerName:         "sseh2.lvh.me",
 			InsecureSkipVerify: true,

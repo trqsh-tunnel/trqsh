@@ -3,10 +3,8 @@ package server
 import (
 	"bufio"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/ed25519"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -51,34 +49,71 @@ func forwardChannelProof(state tls.ConnectionState, token string) (string, error
 	return hex.EncodeToString(mac.Sum(nil)), nil
 }
 
-// generateForwardTLSConfig mints an ephemeral ECDSA P-256 TLS 1.3 certificate
-// for the internal inter-edge listener. Peer authentication is enforced by
-// forwardChannelProof (HMAC bound to TLS 1.3 EKM), so edges can communicate
-// securely over raw public or private IPs without external PKI management.
-func generateForwardTLSConfig() (*tls.Config, error) {
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, fmt.Errorf("server: forward keygen: %w", err)
+const forwardMeshServerName = "trqsh-edge-mesh"
+
+// forwardMeshCert deterministically derives an Ed25519 self-signed mTLS 1.3
+// certificate and matching trust pool from the shared InternalToken. Because
+// Ed25519 keygen and signing are deterministic (RFC 8032), every edge sharing
+// the same InternalToken derives the exact same cert and performs full mutual
+// TLS 1.3 certificate verification without InsecureSkipVerify or external PKI.
+func forwardMeshCert(token string) (tls.Certificate, *x509.CertPool, error) {
+	seed := sha256.Sum256([]byte("trqsh-edge-mesh-v1:" + token))
+	priv := ed25519.NewKeyFromSeed(seed[:])
+	pub := priv.Public().(ed25519.PublicKey)
+
+	serialSum := sha256.Sum256([]byte("trqsh-edge-mesh-serial:" + token))
+	serial := new(big.Int).SetBytes(serialSum[:16])
+	if serial.Sign() == 0 {
+		serial.SetInt64(1)
 	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		return nil, fmt.Errorf("server: forward serial: %w", err)
-	}
+
 	tmpl := x509.Certificate{
-		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: "trqsh-edge-mesh"},
-		NotBefore:    time.Now().Add(-5 * time.Minute),
-		NotAfter:     time.Now().Add(365 * 24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: forwardMeshServerName},
+		DNSNames:              []string{forwardMeshServerName},
+		NotBefore:             time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:              time.Date(2035, 1, 1, 0, 0, 0, 0, time.UTC),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 	}
-	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &priv.PublicKey, priv)
+	der, err := x509.CreateCertificate(nil, &tmpl, &tmpl, pub, priv)
 	if err != nil {
-		return nil, fmt.Errorf("server: forward cert: %w", err)
+		return tls.Certificate{}, nil, fmt.Errorf("server: forward cert: %w", err)
 	}
-	cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: priv}
+	parsed, err := x509.ParseCertificate(der)
+	if err != nil {
+		return tls.Certificate{}, nil, fmt.Errorf("server: parse forward cert: %w", err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(parsed)
+	cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: priv, Leaf: parsed}
+	return cert, pool, nil
+}
+
+func generateForwardServerTLSConfig(token string) (*tls.Config, error) {
+	cert, pool, err := forwardMeshCert(token)
+	if err != nil {
+		return nil, err
+	}
 	return &tls.Config{
 		Certificates: []tls.Certificate{cert},
+		ClientCAs:    pool,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		MinVersion:   tls.VersionTLS13,
+	}, nil
+}
+
+func generateForwardClientTLSConfig(token string) (*tls.Config, error) {
+	cert, pool, err := forwardMeshCert(token)
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		RootCAs:      pool,
+		ServerName:   forwardMeshServerName,
 		MinVersion:   tls.VersionTLS13,
 	}, nil
 }
@@ -97,9 +132,10 @@ type cachedEdgeAddr struct {
 // in-memory caching), dials TLS 1.3 to the peer's forwarding listener, and
 // proves channel-bound token possession.
 type dialForwarder struct {
-	reg     Registry
-	token   string
-	timeout time.Duration
+	reg       Registry
+	token     string
+	timeout   time.Duration
+	clientTLS *tls.Config
 
 	mu        sync.RWMutex
 	edgeCache map[string]cachedEdgeAddr
@@ -111,10 +147,15 @@ func newForwarder(cfg Config, reg Registry) Forwarder {
 	if cfg.ForwardAddr == "" || cfg.InternalToken == "" {
 		return noForwarder{}
 	}
+	clientTLS, err := generateForwardClientTLSConfig(cfg.InternalToken)
+	if err != nil {
+		return noForwarder{}
+	}
 	return &dialForwarder{
 		reg:       reg,
 		token:     cfg.InternalToken,
 		timeout:   forwardDialTimeout,
+		clientTLS: clientTLS,
 		edgeCache: make(map[string]cachedEdgeAddr),
 	}
 }
@@ -162,10 +203,7 @@ func (f *dialForwarder) Dial(ctx context.Context, edgeID string, route Route, sc
 		f.invalidateEdge(edgeID)
 		return nil, fmt.Errorf("server: forward %s: dial %s: %w", route.Key(), addr, err)
 	}
-	tlsConn := tls.Client(raw, &tls.Config{
-		InsecureSkipVerify: true, // #nosec G402 -- MITM-resistant channel binding is enforced via HMAC(InternalToken, TLS1.3 EKM)
-		MinVersion:         tls.VersionTLS13,
-	})
+	tlsConn := tls.Client(raw, f.clientTLS.Clone())
 	hctx, cancel := context.WithTimeout(ctx, f.timeout)
 	err = tlsConn.HandshakeContext(hctx)
 	cancel()

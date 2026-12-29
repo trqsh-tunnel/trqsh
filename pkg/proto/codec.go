@@ -95,7 +95,7 @@ func readFramed(r io.Reader, m proto.Message) error {
 	if n <= maxPooledFrameBuf {
 		bp := frameBufPool.Get().(*[]byte)
 		buf := *bp
-		if uint32(cap(buf)) < n {
+		if cap(buf) < int(n) {
 			buf = make([]byte, n)
 		} else {
 			buf = buf[:n]

@@ -73,13 +73,14 @@ func (s *Server) startHTTPS(ctx context.Context) error {
 		// WebSockets over http/1.1 — see serveMaybeH2.
 		tlsConf = tlsConf.Clone()
 		tlsConf.NextProtos = append([]string{"h2"}, tlsConf.NextProtos...)
+		//nolint:staticcheck // SA1019: ServeConn on a pre-handshaken conn has no net/http equivalent yet
 		s.h2Server = &http2.Server{
 			IdleTimeout:                  httpIdleTimeout,
 			MaxConcurrentStreams:         1024,
 			MaxReadFrameSize:             1 << 20,
 			MaxUploadBufferPerConnection: 4 << 20,
 			MaxUploadBufferPerStream:     1 << 20,
-		} //nolint:staticcheck // SA1019: ServeConn on a pre-handshaken conn has no net/http equivalent yet
+		}
 	}
 	s.log.Info("https ingress up", "addr", s.cfg.HTTPSAddr, "h2", s.cfg.EnableH2, "passthrough_hosts", len(s.cfg.Passthrough))
 	s.wg.Add(1)

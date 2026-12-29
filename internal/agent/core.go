@@ -14,7 +14,6 @@ import (
 	"github.com/trqsh-uz/trqsh/internal/agent/inspect"
 	"github.com/trqsh-uz/trqsh/pkg/proto"
 	"github.com/trqsh-uz/trqsh/pkg/tunnel"
-	"golang.org/x/net/http2"
 )
 
 // ---- Frozen agent-core API (consumed by the CLI and the GUI, Part 04) ----
@@ -253,8 +252,20 @@ func (a *Agent) localTransport() http.RoundTripper {
 	return a.localRT
 }
 
+// localTLSConfig builds the TLS config for local HTTPS / H2 / WSS upstreams.
+// Certificate verification is enabled by default and can be relaxed explicitly
+// for self-signed dev servers via TRQSH_LOCAL_TLS_INSECURE or TRQSH_INSECURE.
+func (a *Agent) localTLSConfig(nextProtos ...string) *tls.Config {
+	skipVerify := a.cfg.Insecure || a.cfg.LocalTLSInsecure
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: skipVerify, // #nosec G402 -- explicit dev opt-in via TRQSH_LOCAL_TLS_INSECURE / TRQSH_INSECURE
+		NextProtos:         nextProtos,
+	}
+}
+
 // localTLSTransport returns a pooled keep-alive transport for local HTTPS
-// upstreams (e.g. https://localhost:8443), accepting self-signed dev certs.
+// upstreams (e.g. https://localhost:8443).
 func (a *Agent) localTLSTransport() http.RoundTripper {
 	a.localTLSOnce.Do(func() {
 		a.localTLSRT = &http.Transport{
@@ -262,9 +273,7 @@ func (a *Agent) localTLSTransport() http.RoundTripper {
 				Timeout:   localDialTimeout,
 				KeepAlive: 30 * time.Second,
 			}).DialContext,
-			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true, // #nosec G402 -- local loopback HTTPS services commonly use self-signed dev certificates
-			},
+			TLSClientConfig:       a.localTLSConfig(),
 			ForceAttemptHTTP2:     false,
 			MaxIdleConns:          512,
 			MaxIdleConnsPerHost:   128,
@@ -282,28 +291,46 @@ func (a *Agent) localTLSTransport() http.RoundTripper {
 // local gRPC and HTTP/2 services without TLS.
 func (a *Agent) localH2CTransport() http.RoundTripper {
 	a.localH2COnce.Do(func() {
-		d := &net.Dialer{Timeout: localDialTimeout, KeepAlive: 30 * time.Second}
-		a.localH2CRT = &http2.Transport{
-			AllowHTTP:          true,
-			DisableCompression: true,
-			DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
-				return d.DialContext(ctx, network, addr)
-			},
+		var protos http.Protocols
+		protos.SetUnencryptedHTTP2(true)
+		a.localH2CRT = &http.Transport{
+			DialContext: (&net.Dialer{
+				Timeout:   localDialTimeout,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			Protocols:             &protos,
+			MaxIdleConns:          512,
+			MaxIdleConnsPerHost:   128,
+			IdleConnTimeout:       90 * time.Second,
+			ReadBufferSize:        32 << 10,
+			WriteBufferSize:       32 << 10,
+			DisableCompression:    true,
+			ExpectContinueTimeout: time.Second,
 		}
 	})
 	return a.localH2CRT
 }
 
 // localH2Transport returns a pooled HTTP/2-over-TLS transport for local TLS
-// gRPC and HTTP/2 services (accepting self-signed dev certs).
+// gRPC and HTTP/2 services.
 func (a *Agent) localH2Transport() http.RoundTripper {
 	a.localH2Once.Do(func() {
-		a.localH2RT = &http2.Transport{
-			DisableCompression: true,
-			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true, // #nosec G402 -- local loopback services commonly use self-signed dev certificates
-				NextProtos:         []string{"h2"},
-			},
+		var protos http.Protocols
+		protos.SetHTTP2(true)
+		a.localH2RT = &http.Transport{
+			DialContext: (&net.Dialer{
+				Timeout:   localDialTimeout,
+				KeepAlive: 30 * time.Second,
+			}).DialContext,
+			Protocols:             &protos,
+			TLSClientConfig:       a.localTLSConfig("h2"),
+			MaxIdleConns:          512,
+			MaxIdleConnsPerHost:   128,
+			IdleConnTimeout:       90 * time.Second,
+			ReadBufferSize:        32 << 10,
+			WriteBufferSize:       32 << 10,
+			DisableCompression:    true,
+			ExpectContinueTimeout: time.Second,
 		}
 	})
 	return a.localH2RT

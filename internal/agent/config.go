@@ -39,9 +39,10 @@ type Config struct {
 	LogLevel  string                  `yaml:"log_level"`
 
 	// Operational, not part of the frozen schema.
-	ControlAddr string `yaml:"control_addr,omitempty"` // local control API (GUI)
-	APIBase     string `yaml:"api_base,omitempty"`     // control-plane API base (desktop cloud calls)
-	Insecure    bool   `yaml:"insecure,omitempty"`     // skip TLS verify (dev)
+	ControlAddr      string `yaml:"control_addr,omitempty"`       // local control API (GUI)
+	APIBase          string `yaml:"api_base,omitempty"`           // control-plane API base (desktop cloud calls)
+	Insecure         bool   `yaml:"insecure,omitempty"`           // skip TLS verify (dev)
+	LocalTLSInsecure bool   `yaml:"local_tls_insecure,omitempty"` // allow self-signed certs on local HTTPS/H2 upstreams
 }
 
 // DefaultConfig returns the agent defaults (dev-friendly).
@@ -112,6 +113,9 @@ func (c *Config) applyEnv() {
 	envStr(&c.APIBase, "TRQSH_API_URL")
 	if v, ok := os.LookupEnv("TRQSH_INSECURE"); ok {
 		c.Insecure = truthy(v)
+	}
+	if v, ok := os.LookupEnv("TRQSH_LOCAL_TLS_INSECURE"); ok {
+		c.LocalTLSInsecure = truthy(v)
 	}
 }
 

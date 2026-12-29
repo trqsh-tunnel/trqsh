@@ -96,6 +96,6 @@ func (s *quicStream) RemoteAddr() net.Addr { return s.conn.RemoteAddr() }
 
 // CloseWrite sends a QUIC FIN on the send side while keeping the receive side
 // open for half-closed TCP protocols.
-func (s *quicStream) CloseWrite() error { return s.Stream.Close() }
+func (s *quicStream) CloseWrite() error { return s.Close() }
 
 var _ DatagramSession = (*quicSession)(nil)

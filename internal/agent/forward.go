@@ -262,7 +262,7 @@ func (a *Agent) forwardUpgrade(st tunnel.Stream, clientRead io.Reader, at *activ
 			&net.Dialer{Timeout: localDialTimeout},
 			"tcp",
 			addr,
-			&tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- local loopback HTTPS services commonly use self-signed dev certificates
+			a.localTLSConfig(),
 		)
 	} else {
 		local, err = net.DialTimeout("tcp", addr, localDialTimeout)
