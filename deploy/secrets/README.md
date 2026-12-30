@@ -9,6 +9,7 @@
 | `TRQSH_DATABASE_URL` | API + migrate job |
 | `TRQSH_REDIS_URL` | API + edge — routing registry |
 | `TRQSH_STRIPE_SECRET_KEY` / `TRQSH_STRIPE_WEBHOOK_SECRET` | API — billing |
+| `TRQSH_POLAR_ACCESS_TOKEN` / `TRQSH_POLAR_WEBHOOK_SECRET` | API — billing |
 | DNS-provider token | edge — CertMagic DNS-01 wildcard issuance |
 | Spaces keys | remote state + cert cache + release uploads |
 

@@ -54,7 +54,55 @@ self-documenting; notable optional groups:
 - **Location / geo** — set `TRQSH_GEOIP_API` (or `TRQSH_GEOIP_HEADER` behind a
   CDN) to enable country detection + nearest-region routing (`/v1/geo`) and the
   geo data in tunnel history. Blank = detection off, regions still served.
-- **Billing, OAuth** — fill the Stripe / OAuth groups to turn those on.
+- **Billing** — fill the Stripe or the Polar group (see [Polar billing](#polar-billing)).
+- **OAuth** — fill the GitHub / Google group.
+
+### Polar billing
+
+Rehearse in [sandbox.polar.sh](https://sandbox.polar.sh) first. It is a separate
+environment with its own account data, so repeat steps 1–3 in production later.
+Use it on staging or locally only: in sandbox mode anyone can get a real plan on
+that server with a test card.
+
+1. **Products.** Create four recurring products, because a Polar product has one
+   billing interval: Pro monthly, Pro annual, Team monthly, Team annual. Match the
+   prices in `internal/billing/plans.go`, which is what the site and dashboard show.
+2. **Access token** with the scopes `checkouts:write` and `customer_sessions:write`.
+3. **Webhook** — *Settings → Webhooks → Add Endpoint*:
+
+   | Field | Value |
+   | --- | --- |
+   | URL | `https://api.<domain>/v1/billing/webhooks/polar` |
+   | Format | Raw |
+   | API version | 2026-10 |
+   | Events | `subscription.created`, `subscription.active`, `subscription.updated`, `subscription.canceled`, `subscription.uncanceled`, `subscription.past_due`, `subscription.revoked` |
+
+4. **`deploy/.env`** — set `TRQSH_BILLING_PROVIDER=polar`, `TRQSH_POLAR_SERVER`,
+   `TRQSH_POLAR_ACCESS_TOKEN`, `TRQSH_POLAR_WEBHOOK_SECRET` and the four
+   `TRQSH_POLAR_PRODUCT_*` IDs, then restart the API. It logs a `billing config`
+   warning for anything missing. Upgrading to the first release with Polar also
+   runs migration `00009`.
+5. **Check it.** `curl -X POST https://api.<domain>/v1/billing/webhooks/polar`
+   answers `400 invalid signature` when the endpoint is live, `503` when the secret
+   is missing, `404` when the running image predates Polar. Then buy a plan from the
+   dashboard and see the event succeed under *Deliveries* in Polar.
+
+How it behaves:
+
+- The plan changes only through the webhook. A canceled subscription keeps its plan
+  until the period ends (`subscription.revoked`). A failed renewal keeps it while
+  Polar retries the card, up to 21 days, then the org drops to Free.
+- Subscribers switch plans in Polar's customer portal, so leave *Allow plan changes*
+  on and *Allow multiple subscriptions* off.
+- `TRQSH_BILLING_TRIAL_DAYS` (default 14) also applies to the first Pro checkout.
+- Pay-as-you-go is Stripe-only.
+- Switching providers affects new checkouts only. Keep the other provider's keys
+  set while it still has subscribers.
+- Polar removes an API version about six months after release and then answers `404`.
+  Move `TRQSH_POLAR_API_VERSION` and the webhook endpoint's API version together;
+  2026-10 is due to be removed in April 2027.
+- After 10 failed events in a row Polar disables the endpoint. Fix the cause, enable
+  it again, and redeliver the failed events from *Deliveries*.
 
 ## 3. Bring it up (staging first)
 

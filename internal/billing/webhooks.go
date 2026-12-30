@@ -118,6 +118,9 @@ func (s *Service) onSubscriptionUpsert(ctx context.Context, e stripe.Event) erro
 	if err != nil {
 		return err
 	}
+	if held, err := s.heldByPolar(ctx, orgID); err != nil || held {
+		return err
+	}
 	// Keep the org<->customer link in sync so later customer-keyed events (e.g.
 	// invoice.payment_failed) resolve the org even without org_id metadata.
 	if sub.Customer != "" {
@@ -155,6 +158,9 @@ func (s *Service) onSubscriptionDeleted(ctx context.Context, e stripe.Event) err
 	if err != nil {
 		return err
 	}
+	if held, err := s.heldByPolar(ctx, orgID); err != nil || held {
+		return err
+	}
 	if err := s.store.UpdateOrgPlan(ctx, orgID, PlanFree); err != nil {
 		return err
 	}
@@ -187,6 +193,9 @@ func (s *Service) onInvoicePaid(ctx context.Context, e stripe.Event) error {
 	}
 	if err != nil {
 		return err
+	}
+	if sub.Provider == store.ProviderPolar {
+		return nil
 	}
 	if sub.Status == "past_due" || sub.Status == "unpaid" {
 		sub.Status = "active"
@@ -225,9 +234,25 @@ func (s *Service) onInvoicePaymentFailed(ctx context.Context, e stripe.Event) er
 	if err != nil {
 		return err
 	}
+	if sub.Provider == store.ProviderPolar {
+		return nil
+	}
 	sub.Status = "past_due"
 	_, err = s.store.UpsertSubscription(ctx, sub)
 	return err
+}
+
+// heldByPolar reports whether a live Polar subscription owns the org's plan, so a
+// late event for a former Stripe subscription must not touch it.
+func (s *Service) heldByPolar(ctx context.Context, orgID string) (bool, error) {
+	sub, err := s.store.GetSubscriptionForOrg(ctx, orgID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return sub.Provider == store.ProviderPolar && isLiveStatus(sub.Status), nil
 }
 
 // resolveOrgID finds the org for an event, preferring the metadata org_id and

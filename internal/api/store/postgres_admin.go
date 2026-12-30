@@ -238,7 +238,7 @@ func (p *PostgresStore) ListSubscriptions(ctx context.Context, q Query, status s
 	}
 	rows, err := p.db.QueryContext(ctx,
 		`SELECT s.id,s.org_id,s.stripe_subscription_id,s.stripe_customer_id,s.plan,s.status,
-		        s.current_period_end,s.cancel_at_period_end,s.created_at,s.updated_at,o.name`+filter+
+		        s.current_period_end,s.cancel_at_period_end,s.created_at,s.updated_at,s.provider,o.name`+filter+
 			` ORDER BY s.updated_at DESC LIMIT $3 OFFSET $4`, search, status, limit, offset)
 	if err != nil {
 		return nil, 0, err
@@ -249,7 +249,7 @@ func (p *PostgresStore) ListSubscriptions(ctx context.Context, q Query, status s
 		var s AdminSubscription
 		var end sql.NullTime
 		if err := rows.Scan(&s.ID, &s.OrgID, &s.StripeSubID, &s.StripeCustomerID, &s.Plan, &s.Status,
-			&end, &s.CancelAtPeriodEnd, &s.CreatedAt, &s.UpdatedAt, &s.OrgName); err != nil {
+			&end, &s.CancelAtPeriodEnd, &s.CreatedAt, &s.UpdatedAt, &s.Provider, &s.OrgName); err != nil {
 			return nil, 0, err
 		}
 		if end.Valid {

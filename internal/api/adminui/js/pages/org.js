@@ -56,7 +56,7 @@ export default async function mount(host, { params, setCrumbs }) {
     const changePlan = async () => {
       const out = await formDialog({
         title: "Change plan",
-        intro: o.live_subscription ? "This organization has a live Stripe subscription. The next billing webhook will overwrite a manual change." : "Applies immediately to limits and edge entitlements.",
+        intro: o.live_subscription ? "This organization has a live subscription. The next billing webhook will overwrite a manual change." : "Applies immediately to limits and edge entitlements.",
         fields: [
           { name: "plan", label: "Plan", type: "select", value: o.plan, options: PLAN_OPTIONS },
           { name: "months", label: "Duration in months", type: "number", value: o.plan_expires_at ? "1" : "0", min: 0, max: 120, hint: "0 means it never expires. Free always clears the expiry." },
@@ -84,7 +84,7 @@ export default async function mount(host, { params, setCrumbs }) {
     const remove = async () => {
       const ok = await confirmDialog({
         title: "Delete organization permanently?",
-        message: `This deletes ${o.name} with its ${d.counts.api_keys} API key(s), ${d.counts.domains} domain(s), ${d.counts.subdomains} subdomain(s), usage and tunnel history. It can't be undone.${o.live_subscription ? " It has a live subscription, so the server will refuse until that is cancelled in Stripe." : ""}`,
+        message: `This deletes ${o.name} with its ${d.counts.api_keys} API key(s), ${d.counts.domains} domain(s), ${d.counts.subdomains} subdomain(s), usage and tunnel history. It can't be undone.${o.live_subscription ? " It has a live subscription, so the server will refuse until that is cancelled with the payment provider." : ""}`,
         confirmLabel: "Delete organization",
         danger: true,
         typed: o.name,
@@ -282,13 +282,13 @@ export default async function mount(host, { params, setCrumbs }) {
     if (d.subscription) {
       const s = d.subscription;
       billing = card("Subscription", {
-        sub: "Mirrored from Stripe",
+        sub: `Mirrored from ${s.provider === "polar" ? "Polar" : "Stripe"}`,
         body: kv([
           ["Status", el("span", { class: "badge" + (s.status === "active" || s.status === "trialing" ? "" : " badge-hatch") }, s.status)],
           ["Plan", planBadge(s.plan)],
           ["Renews / ends", fmtDate(s.current_period_end)],
           ["Cancels at period end", s.cancel_at_period_end ? "Yes" : "No"],
-          ["Stripe subscription", copyChip(s.stripe_subscription_id)],
+          ["Subscription ID", copyChip(s.stripe_subscription_id)],
         ]),
       });
     }

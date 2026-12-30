@@ -174,17 +174,25 @@ type AdminStats struct {
 	Requests30d        int64          `json:"requests_30d"`
 }
 
-// Subscription mirrors a Stripe subscription (Part 07). Webhooks are the source
+// Billing providers a subscription can belong to.
+const (
+	ProviderStripe = "stripe"
+	ProviderPolar  = "polar"
+)
+
+// Subscription mirrors a provider subscription (Part 07). Webhooks are the source
 // of truth: each update rewrites this row and the derived orgs.plan.
 type Subscription struct {
 	ID                string    `json:"id"`
 	OrgID             string    `json:"org_id"`
-	StripeSubID       string    `json:"stripe_subscription_id"`
-	StripeCustomerID  string    `json:"stripe_customer_id"`
-	Plan              string    `json:"plan"`   // plan code this subscription grants
-	Status            string    `json:"status"` // active|trialing|past_due|canceled|incomplete
+	Provider          string    `json:"provider"`               // ProviderStripe (default) | ProviderPolar
+	StripeSubID       string    `json:"stripe_subscription_id"` // the provider's ID; the name predates Polar
+	StripeCustomerID  string    `json:"stripe_customer_id"`     // the provider's ID; the name predates Polar
+	Plan              string    `json:"plan"`                   // plan code this subscription grants
+	Status            string    `json:"status"`                 // active|trialing|past_due|canceled|incomplete
 	CurrentPeriodEnd  time.Time `json:"current_period_end"`
 	CancelAtPeriodEnd bool      `json:"cancel_at_period_end"`
+	ProviderEventAt   time.Time `json:"-"` // newest provider event applied (Polar only)
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 }

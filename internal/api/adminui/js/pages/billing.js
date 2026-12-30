@@ -3,7 +3,7 @@ import { api, A } from "../api.js";
 import { createList, tabs, card, planBadge, statTile, dataTable, errorState, emptyState, link } from "../kit.js";
 
 export default async function mount(host) {
-  host.append(el("div", { class: "page-head" }, el("div", {}, el("h1", {}, "Billing"), el("p", { class: "lede" }, "Stripe subscriptions, the metering queue and the plan catalog. Grant a plan by email without a subscription."))));
+  host.append(el("div", { class: "page-head" }, el("div", {}, el("h1", {}, "Billing"), el("p", { class: "lede" }, "Stripe and Polar subscriptions, the metering queue and the plan catalog. Grant a plan by email without a subscription."))));
   const slot = el("div", { class: "stack" });
   let current = new URLSearchParams(location.hash.split("?")[1] || "").get("tab") || "subscriptions";
   let list = null;
@@ -13,7 +13,7 @@ export default async function mount(host) {
       endpoint: "/v1/admin/subscriptions",
       key: "subscriptions",
       filters: [
-        { kind: "search", name: "q", placeholder: "Search organization, Stripe ID…" },
+        { kind: "search", name: "q", placeholder: "Search organization, subscription ID…" },
         { kind: "select", name: "status", label: "Status", options: [{ value: "", label: "Any status" }, ...["active", "trialing", "past_due", "canceled", "incomplete"].map((s) => ({ value: s, label: s }))] },
       ],
       href: (s) => `#/orgs/${encodeURIComponent(s.org_id)}`,
@@ -22,10 +22,11 @@ export default async function mount(host) {
         { label: "Plan", render: (s) => planBadge(s.plan) },
         { label: "Status", render: (s) => el("span", { class: "badge" + (["active", "trialing"].includes(s.status) ? "" : " badge-hatch") }, s.status) },
         { label: "Period ends", render: (s) => (s.cancel_at_period_end ? el("span", {}, fmtDate(s.current_period_end), " ", el("span", { class: "badge badge-pending" }, "cancels")) : fmtDate(s.current_period_end)) },
-        { label: "Stripe subscription", render: (s) => el("code", { class: "muted" }, s.stripe_subscription_id) },
+        { label: "Provider", render: (s) => (s.provider === "polar" ? "Polar" : "Stripe") },
+        { label: "Subscription ID", render: (s) => el("code", { class: "muted" }, s.stripe_subscription_id) },
         { label: "Updated", render: (s) => timeEl(s.updated_at) },
       ],
-      empty: ["card", "No subscriptions", "Stripe subscriptions show up here once customers check out."],
+      empty: ["card", "No subscriptions", "Subscriptions show up here once customers check out."],
     });
   }
 

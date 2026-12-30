@@ -138,6 +138,6 @@ func (s *Server) handleAdminBillingQueue(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"pending": pending, "count": len(pending), "oldest": oldest,
 		"pending_bandwidth_bytes": bandwidth, "pending_requests": requests,
-		"stripe_enabled": s.billing.Config().Enabled(),
+		"stripe_enabled": s.billing.Config().StripeEnabled(),
 	})
 }

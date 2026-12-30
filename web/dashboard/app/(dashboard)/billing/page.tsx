@@ -1,10 +1,12 @@
-import { Check, Send } from "lucide-react";
+import { Check, CreditCard, Send } from "lucide-react";
 import { api, safe, type Plan } from "@/lib/api";
+import { checkoutAction, portalAction } from "./actions";
 import { PageHeader } from "@/components/page-header";
 import { CadenceToggle } from "@/components/cadence-toggle";
 import { LoadError } from "@/components/load-error";
 import { SpotlightGroup } from "@/components/spotlight";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { SubmitButton } from "@/components/submit-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PlanBadge } from "@/components/plan-badge";
@@ -13,6 +15,12 @@ import { formatBytes, formatPrice } from "@/lib/format";
 import { cn, stagger } from "@/lib/utils";
 
 const RANK: Record<string, number> = { free: 0, pro: 1, team: 2, payg: 1 };
+const SUBSCRIBED = ["active", "trialing", "past_due", "paused"];
+const NOTICES: Record<string, string> = {
+  success: "Thanks! Your subscription is set up. Your new plan shows up here within a minute; refresh if it hasn't.",
+  checkout: "We couldn't open the checkout. Nothing was charged. Please try again.",
+  portal: "We couldn't open the billing portal. Please try again.",
+};
 const SITE = process.env.NEXT_PUBLIC_TRQSH_SITE_URL || process.env.TRQSH_SITE_URL || "https://trqsh.uz";
 
 function fmtDate(s?: string | null): string {
@@ -26,14 +34,18 @@ function fmtDate(s?: string | null): string {
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ cadence?: string }>;
+  searchParams: Promise<{ cadence?: string; status?: string; error?: string }>;
 }) {
   const sp = await searchParams;
   const cadence = sp.cadence === "annual" ? "annual" : "monthly";
-  const [me, plansRaw] = await Promise.all([safe(api.me()), safe(api.plans())]);
+  const [me, plansRaw, billing] = await Promise.all([
+    safe(api.me()),
+    safe(api.plans()),
+    safe(api.subscription()),
+  ]);
 
   // Defaulting to "free" here would tell a paying customer they have no plan.
-  if (me === null || plansRaw === null) {
+  if (me === null || plansRaw === null || billing === null) {
     return (
       <div>
         <PageHeader eyebrow="Account" title="Billing" description="Your plan and how to change it." />
@@ -46,6 +58,10 @@ export default async function BillingPage({
   const expiresAt = me.plan_expires_at ?? null;
   const expDate = fmtDate(expiresAt);
   const expired = !!expiresAt && new Date(expiresAt).getTime() < Date.now();
+  const sub = billing.subscription;
+  const subscribed = !!sub && SUBSCRIBED.includes(sub.status);
+  const periodEnd = fmtDate(sub?.current_period_end);
+  const notice = NOTICES[sp.error ?? ""] ?? (sp.status === "success" ? NOTICES.success : undefined);
   const plans = plansRaw
     .filter((p) => p.code !== "payg")
     .sort((a, b) => (RANK[a.code] ?? 9) - (RANK[b.code] ?? 9));
@@ -53,6 +69,15 @@ export default async function BillingPage({
   return (
     <div>
       <PageHeader eyebrow="Account" title="Billing" description="Your plan and how to change it." />
+
+      {notice && (
+        <p
+          role={sp.error ? "alert" : "status"}
+          className="rise mb-5 rounded-xl border border-dashed border-foreground/50 bg-accent/60 p-4 text-sm"
+        >
+          {notice}
+        </p>
+      )}
 
       <Card className="rise mb-8">
         <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
@@ -69,14 +94,35 @@ export default async function BillingPage({
                   <StatusDot pulse={false} /> Active until {expDate}
                 </Badge>
               ))}
+            {subscribed && sub.status === "past_due" && (
+              <Badge variant="warning">
+                <StatusDot state="pending" /> Payment failed. Update your card
+              </Badge>
+            )}
+            {subscribed && sub.status !== "past_due" && periodEnd && (
+              <span className="text-sm text-muted">
+                {sub.cancel_at_period_end ? "Ends" : sub.status === "trialing" ? "Trial until" : "Renews"} {periodEnd}
+              </span>
+            )}
           </div>
-          <a
-            href={`${SITE}/upgrade?plan=${currentPlan === "team" ? "team" : "pro"}&cadence=${cadence}`}
-            className={cn(buttonVariants({ variant: "outline" }))}
-          >
-            <Send className="h-4 w-4" aria-hidden="true" />
-            Contact us to change
-          </a>
+          {subscribed ? (
+            <form action={portalAction}>
+              <SubmitButton variant="outline">
+                <CreditCard className="h-4 w-4" aria-hidden="true" />
+                Manage billing
+              </SubmitButton>
+            </form>
+          ) : (
+            !billing.billing_enabled && (
+              <a
+                href={`${SITE}/upgrade?plan=${currentPlan === "team" ? "team" : "pro"}&cadence=${cadence}`}
+                className={cn(buttonVariants({ variant: "outline" }))}
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
+                Contact us to change
+              </a>
+            )
+          )}
         </CardContent>
       </Card>
 
@@ -92,14 +138,19 @@ export default async function BillingPage({
             plan={p}
             cadence={cadence}
             current={p.code === currentPlan}
+            ending={!!sub?.cancel_at_period_end}
+            mode={subscribed ? "portal" : billing.billing_enabled ? "checkout" : "contact"}
             index={i}
           />
         ))}
       </SpotlightGroup>
 
       <p className="mt-5 max-w-2xl text-xs leading-relaxed text-muted">
-        We don&apos;t take card payments yet. To upgrade, message us on Telegram with your account email
-        and the plan you want — we activate it manually, usually within a few hours.
+        {subscribed
+          ? "Change your plan, update your card, download invoices or cancel from the billing portal."
+          : billing.billing_enabled
+            ? "You pay on our payment provider's secure page. Cancel any time and keep your plan until the end of the period you paid for."
+            : "We don't take card payments yet. To upgrade, message us on Telegram with your account email and the plan you want — we activate it manually, usually within a few hours."}
       </p>
     </div>
   );
@@ -109,11 +160,17 @@ function PlanCard({
   plan,
   cadence,
   current,
+  ending,
+  mode,
   index,
 }: {
   plan: Plan;
   cadence: string;
   current: boolean;
+  /** The subscription is already set to end with the current period. */
+  ending: boolean;
+  /** How this org gets another plan: provider portal, new checkout, or Telegram. */
+  mode: "portal" | "checkout" | "contact";
   index: number;
 }) {
   // Annual shows the effective per-month price (yearly total ÷ 12), matching the
@@ -164,6 +221,18 @@ function PlanCard({
             <Button variant="outline" className="w-full" disabled>
               Current plan
             </Button>
+          ) : mode === "portal" && (paid || !ending) ? (
+            <form action={portalAction}>
+              <SubmitButton variant="outline" className="w-full">
+                {paid ? `Switch to ${plan.name}` : "Cancel plan"}
+              </SubmitButton>
+            </form>
+          ) : paid && mode === "checkout" ? (
+            <form action={checkoutAction}>
+              <input type="hidden" name="plan" value={plan.code} />
+              <input type="hidden" name="cadence" value={cadence} />
+              <SubmitButton className="w-full">Get {plan.name}</SubmitButton>
+            </form>
           ) : paid ? (
             <a
               href={`${SITE}/upgrade?plan=${plan.code}&cadence=${cadence}`}

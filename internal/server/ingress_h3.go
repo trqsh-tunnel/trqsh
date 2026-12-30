@@ -34,8 +34,6 @@ import (
 // SETTINGS_ENABLE_CONNECT_PROTOCOL. Leaving it off means browsers keep doing
 // WebSockets over the TCP h1.1 path and use h3 only for ordinary
 // request/response — exactly the traffic that suffers from HOL blocking.
-// Cross-edge forwarding is likewise h1.1-only for now: an h3 request for a
-// tunnel homed on another edge 404s locally rather than being forwarded.
 type h3Ingress struct {
 	srv    *http3.Server
 	conn   net.PacketConn
@@ -130,11 +128,17 @@ func (s *Server) startH3(ctx context.Context) error {
 // raw net.Conn, so it serves both the QUIC (h3) ingress and the h2 half of the
 // TCP ingress. WebSockets never reach here — they stay on the HTTP/1.1 path.
 func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
-	const scheme = "https" // h2 and h3 are both TLS-only
+	s.routeRequest(w, r, "https", false) // h2 and h3 are both TLS-only
+}
+
+// routeRequest serves one request. forwarded marks a request relayed by a peer
+// edge, which is never forwarded again: if the binding was stale it 404s here
+// instead of looping between edges.
+func (s *Server) routeRequest(w http.ResponseWriter, r *http.Request, scheme string, forwarded bool) {
 	host := hostOnly(r.Host)
 	if _, ok := s.passthroughFor(host); ok {
 		// Its TLS is terminated by its own backend, never by the edge.
-		http.Error(w, "421 misdirected request", http.StatusMisdirectedRequest)
+		misdirected(w, r, host, scheme)
 		return
 	}
 	if s.isPlatformHost(host) {
@@ -154,7 +158,7 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 			s.proxyToUpstreamH3(w, r, scheme, up)
 			return
 		}
-		if s.forwardingEnabled() && s.forwardHTTPSRequest(w, r, host, scheme) {
+		if !forwarded && s.forwardingEnabled() && s.forwardHTTPSRequest(w, r, host, scheme) {
 			return
 		}
 		s.metrics.Errors.WithLabelValues("no_route").Inc()
@@ -166,7 +170,7 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 	if bt.ttype == proto.TunnelType_TLS {
 		// TLS passthrough tunnels own their own TLS termination; tell coalesced
 		// H2/H3 browsers to open a fresh connection with this host's SNI.
-		http.Error(w, "421 misdirected request", http.StatusMisdirectedRequest)
+		misdirected(w, r, host, scheme)
 		return
 	}
 	if !bt.allowsRemote(r.RemoteAddr) {
@@ -181,6 +185,10 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !checkBasicAuth(r, bt.options) {
+		if forwarded {
+			// Slow down password guessing, as the HTTP/1.1 path does.
+			time.Sleep(basicAuthDelay(1))
+		}
 		w.Header().Set("WWW-Authenticate", `Basic realm="trqsh"`)
 		http.Error(w, "401 unauthorized", http.StatusUnauthorized)
 		return
@@ -266,7 +274,7 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 		if respMeta.ContentLength >= 0 {
 			bodyReader = io.LimitReader(sbr, respMeta.ContentLength)
 		}
-		responseBytes, _ = copyWithFlush(w, bodyReader, shouldFlushHeaders(respMeta.Headers))
+		responseBytes, _ = copyWithFlush(w, bodyReader, respMeta.ContentLength < 0 || shouldFlushHeaders(respMeta.Headers))
 		return
 	}
 
@@ -308,6 +316,16 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 	s.setAltSvc(w.Header())
 	w.WriteHeader(resp.StatusCode)
 	responseBytes, _ = copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
+}
+
+// misdirected answers a request for a host whose TLS the edge does not
+// terminate: plain HTTP is sent to HTTPS, anything else must reconnect.
+func misdirected(w http.ResponseWriter, r *http.Request, host, scheme string) {
+	if scheme == "http" {
+		http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusMovedPermanently) // #nosec G710 -- host matched a configured or bound hostname, so this only switches it to HTTPS
+		return
+	}
+	http.Error(w, "421 misdirected request", http.StatusMisdirectedRequest)
 }
 
 // proxyToUpstreamH3 reverse-proxies one h3 request to an internal reserved-host
@@ -354,18 +372,18 @@ func (s *Server) proxyToUpstreamH3(w http.ResponseWriter, r *http.Request, schem
 	s.metrics.Requests.WithLabelValues(scheme).Inc()
 }
 
+// shouldFlushResponse reports whether a response must be relayed as it arrives.
+// One of unknown length may be generated over time (streamed HTML, AI chat
+// output, long polling), so buffering it would hide its first byte until the app
+// finishes. Reads return everything already received, so a fast body is still
+// written in large chunks.
 func shouldFlushResponse(resp *http.Response) bool {
-	if resp == nil {
-		return false
-	}
-	return shouldFlushHeaders(resp.Header)
+	return resp != nil && (resp.ContentLength < 0 || shouldFlushHeaders(resp.Header))
 }
 
-// shouldFlushHeaders returns true only for genuinely streaming response types
-// (SSE, NDJSON, gRPC, multipart streams, or explicit X-Accel-Buffering: no).
-// Regular HTML/JS/CSS/JSON responses that happen to use chunked transfer
-// encoding are NOT force-flushed per read so HTTP/2 and HTTP/3 can coalesce
-// full-MSS frames cleanly.
+// shouldFlushHeaders reports whether the headers alone mark a streaming response
+// (SSE, NDJSON, gRPC, multipart streams, or explicit X-Accel-Buffering: no),
+// whatever its declared length.
 func shouldFlushHeaders(h http.Header) bool {
 	if h == nil {
 		return false
@@ -394,8 +412,7 @@ func (f *flushingWriter) Write(p []byte) (int, error) {
 }
 
 // copyWithFlush copies from src to w using a pooled 32 KiB buffer. When flush
-// is true (SSE, NDJSON, gRPC, or X-Accel-Buffering: no), it flushes after
-// every chunk so HTTP/2 and HTTP/3 frames are delivered immediately instead of
+// is true (see shouldFlushResponse), it flushes after every chunk so HTTP/2 and HTTP/3 frames are delivered immediately instead of
 // sitting in response buffers.
 func copyWithFlush(w http.ResponseWriter, src io.Reader, flush bool) (int64, error) {
 	if !flush {
