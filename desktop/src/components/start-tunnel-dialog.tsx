@@ -15,9 +15,9 @@ import { InlineAlert } from "./ui/inline-alert";
 const PROTOS: { value: TunnelProto; label: string }[] = [
   { value: "http", label: "HTTP" },
   { value: "https", label: "HTTPS (local TLS)" },
+  { value: "tls", label: "TLS (SNI passthrough)" },
   { value: "tcp", label: "TCP" },
   { value: "udp", label: "UDP" },
-  { value: "tls", label: "TLS" },
 ];
 
 /** Start-tunnel form. Fields adapt to the selected protocol. */
@@ -39,11 +39,16 @@ export function StartTunnelDialog({
   const [hostHeader, setHostHeader] = useState("");
   const [remotePort, setRemotePort] = useState("");
   const [basicAuth, setBasicAuth] = useState("");
+  const [allowCidrs, setAllowCidrs] = useState("");
+  const [proxyProtocol, setProxyProtocol] = useState("");
+  const [upstreamProto, setUpstreamProto] = useState("");
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isHTTP = proto === "http" || proto === "https" || proto === "tls";
+  const isHostRouted = proto === "http" || proto === "https" || proto === "tls";
+  const isHTTP = proto === "http" || proto === "https";
+  const supportsProxyProto = proto === "tcp" || proto === "tls";
 
   const reset = () => {
     setProto("http");
@@ -54,6 +59,9 @@ export function StartTunnelDialog({
     setHostHeader("");
     setRemotePort("");
     setBasicAuth("");
+    setAllowCidrs("");
+    setProxyProtocol("");
+    setUpstreamProto("");
     setAdvanced(false);
     setError(null);
   };
@@ -73,11 +81,18 @@ export function StartTunnelDialog({
       name: name.trim(),
       proto,
       addr: addr.trim(),
-      subdomain: isHTTP ? subdomain.trim() || undefined : undefined,
-      custom_domain: isHTTP ? customDomain.trim() || undefined : undefined,
+      subdomain: isHostRouted ? subdomain.trim() || undefined : undefined,
+      custom_domain: isHostRouted
+        ? customDomain.trim() || undefined
+        : undefined,
       host_header: isHTTP ? hostHeader.trim() || undefined : undefined,
       basic_auth: isHTTP ? basicAuth.trim() || undefined : undefined,
-      remote_port: !isHTTP && remotePort ? Number(remotePort) : undefined,
+      upstream_proto: isHTTP ? upstreamProto || undefined : undefined,
+      proxy_protocol: supportsProxyProto
+        ? proxyProtocol || undefined
+        : undefined,
+      allow_cidrs: allowCidrs.trim() || undefined,
+      remote_port: !isHostRouted && remotePort ? Number(remotePort) : undefined,
     };
     try {
       const t = await agent.startTunnel(spec);
@@ -109,7 +124,11 @@ export function StartTunnelDialog({
             <span>THE INTERNET</span>
             <strong>
               Public{" "}
-              {isHTTP ? "HTTPS address" : `${proto.toUpperCase()} endpoint`}
+              {isHTTP
+                ? "HTTPS address"
+                : proto === "tls"
+                  ? "TLS SNI passthrough"
+                  : `${proto.toUpperCase()} endpoint`}
             </strong>
           </div>
         </div>
@@ -134,7 +153,15 @@ export function StartTunnelDialog({
               id="addr"
               required
               autoFocus
-              placeholder={isHTTP ? "3000 or localhost:3000" : "22"}
+              placeholder={
+                isHTTP
+                  ? proto === "https"
+                    ? "8443 or localhost:8443"
+                    : "3000 or localhost:3000"
+                  : proto === "tls"
+                    ? "443 or localhost:8443"
+                    : "22 or 5432"
+              }
               value={addr}
               onChange={(e) => setAddr(e.target.value)}
               className="font-mono"
@@ -169,7 +196,7 @@ export function StartTunnelDialog({
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
-            {isHTTP ? (
+            {isHostRouted ? (
               <>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="sub">Reserved subdomain (optional)</Label>
@@ -191,30 +218,52 @@ export function StartTunnelDialog({
                     className="font-mono"
                   />
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="hostheader">
-                    Host header rewrite (optional)
-                  </Label>
-                  <Input
-                    id="hostheader"
-                    placeholder="localhost:3000"
-                    value={hostHeader}
-                    onChange={(e) => setHostHeader(e.target.value)}
-                    className="font-mono"
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="auth">Basic auth (user:pass, optional)</Label>
-                  <Input
-                    id="auth"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="user:secret"
-                    value={basicAuth}
-                    onChange={(e) => setBasicAuth(e.target.value)}
-                    className="font-mono"
-                  />
-                </div>
+                {isHTTP && (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="hostheader">
+                        Host header rewrite (optional)
+                      </Label>
+                      <Input
+                        id="hostheader"
+                        placeholder="localhost:3000"
+                        value={hostHeader}
+                        onChange={(e) => setHostHeader(e.target.value)}
+                        className="font-mono"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="auth">
+                        Basic auth (user:pass, optional)
+                      </Label>
+                      <Input
+                        id="auth"
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder="user:secret"
+                        value={basicAuth}
+                        onChange={(e) => setBasicAuth(e.target.value)}
+                        className="font-mono"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label htmlFor="upstream-proto">
+                        Local upstream protocol
+                      </Label>
+                      <Select
+                        id="upstream-proto"
+                        value={upstreamProto}
+                        onChange={(e) => setUpstreamProto(e.target.value)}
+                      >
+                        <option value="">HTTP/1.1 (default)</option>
+                        <option value="h2c">
+                          gRPC / HTTP/2 cleartext (h2c)
+                        </option>
+                        <option value="h2">HTTP/2 over TLS (h2)</option>
+                      </Select>
+                    </div>
+                  </>
+                )}
               </>
             ) : (
               <div className="flex flex-col gap-1.5">
@@ -222,15 +271,43 @@ export function StartTunnelDialog({
                 <Input
                   id="rport"
                   type="number"
-                  min={1}
-                  max={65535}
-                  placeholder="auto-assigned"
+                  min={10000}
+                  max={49999}
+                  placeholder="auto-assigned (10000–49999)"
                   value={remotePort}
                   onChange={(e) => setRemotePort(e.target.value)}
                   className="font-mono"
                 />
               </div>
             )}
+            {supportsProxyProto && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="proxy-proto">
+                  PROXY protocol (preserve real visitor IP)
+                </Label>
+                <Select
+                  id="proxy-proto"
+                  value={proxyProtocol}
+                  onChange={(e) => setProxyProtocol(e.target.value)}
+                >
+                  <option value="">Off (raw bytes)</option>
+                  <option value="v2">PROXY protocol v2 (binary)</option>
+                  <option value="v1">PROXY protocol v1 (text)</option>
+                </Select>
+              </div>
+            )}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="allow-cidrs">
+                IP allowlist (CIDRs or IPs, optional)
+              </Label>
+              <Input
+                id="allow-cidrs"
+                placeholder="203.0.113.0/24, 198.51.100.7"
+                value={allowCidrs}
+                onChange={(e) => setAllowCidrs(e.target.value)}
+                className="font-mono"
+              />
+            </div>
           </div>
         )}
 

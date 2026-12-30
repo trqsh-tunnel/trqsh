@@ -43,7 +43,7 @@ const accentTone: Record<ReturnType<typeof dotFor>, string> = {
   offline: "bg-muted",
 };
 
-const isWebProto = (p: string) => p === "http" || p === "https" || p === "tls";
+const isWebProto = (p: string) => p === "http" || p === "https";
 
 function fmtUptime(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -165,12 +165,14 @@ function TunnelCard({ t, onChanged }: { t: Tunnel; onChanged: () => void }) {
             {stopping ? <Spinner /> : <Square className="size-3.5" />}
             Stop
           </Button>
-          <CopyButton
-            value={tunnelCurl(t)}
-            label="cURL"
-            variant="ghost"
-            onCopied={() => toast.success("cURL command copied")}
-          />
+          {web && (
+            <CopyButton
+              value={tunnelCurl(t)}
+              label="cURL"
+              variant="ghost"
+              onCopied={() => toast.success("cURL command copied")}
+            />
+          )}
         </div>
       </div>
 

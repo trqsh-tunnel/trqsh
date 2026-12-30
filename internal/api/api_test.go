@@ -364,3 +364,38 @@ func TestDeviceFlow(t *testing.T) {
 		t.Fatalf("device token did not return an api key: %q", tok.APIKey)
 	}
 }
+
+func TestHandleMeIncludesProtocolLimits(t *testing.T) {
+	ts := testServer(t)
+	_, apiKey := signupAndKey(t, ts, "me-limits@example.com")
+
+	req, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/me", nil)
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("GET /v1/me: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /v1/me status %d", resp.StatusCode)
+	}
+	var out struct {
+		Limits struct {
+			AllowTCP     bool `json:"allow_tcp"`
+			AllowUDP     bool `json:"allow_udp"`
+			AllowTLS     bool `json:"allow_tls"`
+			RateLimitRPS int  `json:"rate_limit_rps"`
+		} `json:"limits"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("decode /v1/me: %v", err)
+	}
+	free := api.PlanFor("free")
+	if out.Limits.AllowTCP != free.AllowTCP ||
+		out.Limits.AllowUDP != free.AllowUDP ||
+		out.Limits.AllowTLS != free.AllowTLS ||
+		out.Limits.RateLimitRPS != free.RateLimitRPS {
+		t.Fatalf("unexpected /v1/me limits: got %+v, want tcp=%v udp=%v tls=%v rps=%v",
+			out.Limits, free.AllowTCP, free.AllowUDP, free.AllowTLS, free.RateLimitRPS)
+	}
+}

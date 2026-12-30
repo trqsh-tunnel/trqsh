@@ -15,13 +15,33 @@ export interface Status {
 /** Request to open a tunnel. Mirrors agent.TunnelSpec. */
 export interface TunnelSpec {
   name: string;
-  proto: string; // http | tls | tcp | udp
+  proto: string; // http | https | tls | tcp | udp
   addr: string; // local target, e.g. "localhost:3000" or "3000"
   subdomain?: string;
   custom_domain?: string;
   basic_auth?: string;
   host_header?: string;
+  allow_cidrs?: string;
+  proxy_protocol?: string; // "v1" | "v2"
+  upstream_proto?: string; // "h2c" | "h2"
   remote_port?: number;
+}
+
+/** Mutable agent runtime settings mirrored from GET/POST /config. */
+export interface AgentRuntimeConfig {
+  region: string;
+  local_tls_insecure: boolean;
+}
+
+/** Edge PoP entry returned by GET /cloud/regions. */
+export interface EdgeRegion {
+  code: string;
+  name: string;
+  city?: string;
+  country?: string;
+  continent: string;
+  endpoint: string;
+  default?: boolean;
 }
 
 export interface TunnelMetrics {
@@ -132,6 +152,10 @@ export interface Me {
     max_concurrent_tunnels: number;
     max_reserved_subdomains: number;
     max_custom_domains: number;
+    allow_tcp?: boolean;
+    allow_udp?: boolean;
+    allow_tls?: boolean;
+    rate_limit_rps?: number;
   };
 }
 

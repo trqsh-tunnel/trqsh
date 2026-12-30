@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, DownloadCloud, LogOut, QrCode } from "lucide-react";
 import {
   agent,
+  cloud,
   host,
   type AppSettings,
   type HostInfo,
@@ -12,7 +13,7 @@ import { type Theme } from "@/lib/theme";
 import { friendlyError } from "@/lib/errors";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import type { Status } from "@/lib/types";
+import type { AgentRuntimeConfig, EdgeRegion, Status } from "@/lib/types";
 
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -61,6 +62,31 @@ export function Settings({
 }) {
   const toast = useToast();
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [runtimeCfg, setRuntimeCfg] = useState<AgentRuntimeConfig>({
+    region: "auto",
+    local_tls_insecure: false,
+  });
+  const [regions, setRegions] = useState<EdgeRegion[]>([
+    {
+      code: "eu",
+      name: "Europe (Stockholm)",
+      continent: "EU",
+      endpoint: "eu.edge.trqsh.uz:4443",
+      default: true,
+    },
+    {
+      code: "us",
+      name: "US East (Virginia)",
+      continent: "NA",
+      endpoint: "us.edge.trqsh.uz:4443",
+    },
+    {
+      code: "ap",
+      name: "Asia Pacific (Singapore)",
+      continent: "AS",
+      endpoint: "ap.edge.trqsh.uz:4443",
+    },
+  ]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -75,6 +101,16 @@ export function Settings({
       .settings()
       .then((s) => setSettings({ ...s, theme }))
       .catch((e) => setLoadError(friendlyError(e)));
+    agent
+      .config()
+      .then(setRuntimeCfg)
+      .catch(() => {});
+    cloud
+      .regions()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setRegions(list);
+      })
+      .catch(() => {});
     host
       .env()
       .then(setEnv)
@@ -92,6 +128,7 @@ export function Settings({
     setSaving(true);
     try {
       await agent.saveSettings({ ...settings, theme });
+      await agent.saveConfig(runtimeCfg);
       onThemeChange(theme);
       onSettingsSaved({ ...settings, theme });
       setSaved(true);
@@ -150,7 +187,28 @@ export function Settings({
         <CardHeader>
           <CardTitle>Connection</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="divide-y divide-border">
+          <Row
+            title="Edge region"
+            hint="Auto selects the closest regional edge for lowest latency."
+          >
+            <div className="w-52">
+              <Select
+                aria-label="Edge region"
+                value={runtimeCfg.region}
+                onChange={(e) =>
+                  setRuntimeCfg((c) => ({ ...c, region: e.target.value }))
+                }
+              >
+                <option value="auto">Auto (Nearest)</option>
+                {regions.map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </Row>
           <Row
             title="Edge server"
             hint="Your current connection to the trqsh network."
@@ -163,6 +221,18 @@ export function Settings({
             <span className="text-xs font-semibold">
               {status.connected ? status.kind.toUpperCase() : "Automatic"}
             </span>
+          </Row>
+          <Row
+            title="Allow self-signed local HTTPS"
+            hint="Skip certificate verification for local https:// or h2 dev servers."
+          >
+            <Switch
+              label="Allow self-signed local HTTPS"
+              checked={runtimeCfg.local_tls_insecure}
+              onChange={(v) =>
+                setRuntimeCfg((c) => ({ ...c, local_tls_insecure: v }))
+              }
+            />
           </Row>
         </CardContent>
       </Card>

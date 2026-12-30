@@ -114,6 +114,21 @@ func (l *LocalAPI) Handler() http.Handler {
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
 		apiWriteJSON(w, http.StatusOK, l.core.Status())
 	})
+	mux.HandleFunc("GET /config", func(w http.ResponseWriter, _ *http.Request) {
+		apiWriteJSON(w, http.StatusOK, l.core.RuntimeConfig())
+	})
+	mux.HandleFunc("POST /config", func(w http.ResponseWriter, r *http.Request) {
+		var rc RuntimeConfig
+		if err := json.NewDecoder(r.Body).Decode(&rc); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := l.core.UpdateRuntimeConfig(rc); err != nil {
+			apiWriteJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		apiWriteJSON(w, http.StatusOK, l.core.RuntimeConfig())
+	})
 	mux.HandleFunc("GET /session", func(w http.ResponseWriter, _ *http.Request) {
 		apiWriteJSON(w, http.StatusOK, l.sessionInfo())
 	})
@@ -213,6 +228,7 @@ func (l *LocalAPI) Handler() http.Handler {
 	// hosted API through here, with the stored API key as the bearer. The WebView
 	// never talks to the cloud directly (no CORS) and never sees the key.
 	mux.HandleFunc("GET /cloud/me", l.cloudGET("/v1/me"))
+	mux.HandleFunc("GET /cloud/regions", l.cloudGET("/v1/regions"))
 	mux.HandleFunc("GET /cloud/usage", l.cloudGET("/v1/usage"))
 	mux.HandleFunc("GET /cloud/plans", l.cloudGET("/v1/plans"))
 	mux.HandleFunc("GET /cloud/keys", l.cloudGET("/v1/api-keys"))

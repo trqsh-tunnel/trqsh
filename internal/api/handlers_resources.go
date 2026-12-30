@@ -333,6 +333,10 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 			"max_concurrent_tunnels":  plan.MaxConcurrentTunnels,
 			"max_reserved_subdomains": plan.MaxReservedSubdomains,
 			"max_custom_domains":      plan.MaxCustomDomains,
+			"allow_tcp":               plan.AllowTCP,
+			"allow_udp":               plan.AllowUDP,
+			"allow_tls":               plan.AllowTLS,
+			"rate_limit_rps":          plan.RateLimitRPS,
 		},
 	})
 }

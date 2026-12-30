@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"runtime"
 	"strings"
@@ -67,7 +69,15 @@ func (a *Agent) connect(ctx context.Context) error {
 	}
 	cfg, identityGen := a.cfg, a.identityGen
 	a.mu.Unlock()
-	sess, err := a.dialer.Dial(ctx, cfg.Server)
+
+	serverAddr := resolveEdgeServer(ctx, cfg)
+	sess, err := a.dialer.Dial(ctx, serverAddr)
+	if err != nil && serverAddr != cfg.Server {
+		// Fall back to the configured default endpoint if the regional PoP is unreachable.
+		a.log.Warn("regional edge dial failed; falling back to default", "regional", serverAddr, "fallback", cfg.Server, "err", err)
+		serverAddr = cfg.Server
+		sess, err = a.dialer.Dial(ctx, serverAddr)
+	}
 	if err != nil {
 		return &Error{Code: proto.CodeUpstreamUnreachable, Message: "cannot reach edge: " + err.Error()}
 	}
@@ -124,10 +134,11 @@ func (a *Agent) connect(ctx context.Context) error {
 	a.accountID = ar.AccountId
 	a.plan = ar.Plan
 	a.kind = string(sess.Kind())
+	a.activeEdge = serverAddr
 	gen := a.sessGen.Add(1)
 	a.mu.Unlock()
 
-	a.log.Info("connected to edge", "edge", cfg.Server, "kind", sess.Kind(), "plan", ar.Plan)
+	a.log.Info("connected to edge", "edge", serverAddr, "kind", sess.Kind(), "plan", ar.Plan)
 	st := a.Status()
 	a.emit(Event{Type: "status", Status: &st})
 
@@ -320,4 +331,61 @@ func randHex(n int) string {
 	buf := make([]byte, n)
 	_, _ = rand.Read(buf)
 	return hex.EncodeToString(buf)
+}
+
+var geoHTTPClient = &http.Client{Timeout: 2 * time.Second}
+
+type geoRegion struct {
+	Code     string `json:"code"`
+	Endpoint string `json:"endpoint"`
+}
+
+type geoResp struct {
+	Region  geoRegion   `json:"region"`
+	Regions []geoRegion `json:"regions"`
+}
+
+// resolveEdgeServer selects the regional edge endpoint via /v1/geo when the
+// agent is using the hosted DefaultServer. Explicit custom servers (including
+// local dev and test edges) are dialed verbatim without any external lookup.
+func resolveEdgeServer(ctx context.Context, cfg Config) string {
+	if cfg.Server != DefaultServer {
+		return cfg.Server
+	}
+	base := strings.TrimRight(strings.TrimSpace(cfg.APIBase), "/")
+	if base == "" {
+		return cfg.Server
+	}
+	gctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	// #nosec G704 -- base is our own configured APIBase (default https://api.trqsh.uz), never untrusted request input
+	req, err := http.NewRequestWithContext(gctx, http.MethodGet, base+"/v1/geo", nil)
+	if err != nil {
+		return cfg.Server
+	}
+	resp, err := geoHTTPClient.Do(req) // #nosec G704 -- fixed /v1/geo endpoint on configured APIBase
+	if err != nil {
+		return cfg.Server
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return cfg.Server
+	}
+	var g geoResp
+	if err := json.NewDecoder(resp.Body).Decode(&g); err != nil {
+		return cfg.Server
+	}
+	want := strings.ToLower(strings.TrimSpace(cfg.Region))
+	if want == "" || want == "auto" {
+		if ep := strings.TrimSpace(g.Region.Endpoint); ep != "" {
+			return ep
+		}
+		return cfg.Server
+	}
+	for _, r := range g.Regions {
+		if strings.EqualFold(r.Code, want) && strings.TrimSpace(r.Endpoint) != "" {
+			return strings.TrimSpace(r.Endpoint)
+		}
+	}
+	return cfg.Server
 }
