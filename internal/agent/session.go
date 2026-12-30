@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/trqsh-uz/trqsh/pkg/proto"
@@ -333,7 +335,11 @@ func randHex(n int) string {
 	return hex.EncodeToString(buf)
 }
 
-var geoHTTPClient = &http.Client{Timeout: 2 * time.Second}
+var (
+	geoHTTPClient     = &http.Client{Timeout: 2 * time.Second}
+	rttProbeTimeout   = 800 * time.Millisecond
+	probeEndpointFunc = tcpProbeEndpoint
+)
 
 type geoRegion struct {
 	Code     string `json:"code"`
@@ -345,9 +351,94 @@ type geoResp struct {
 	Regions []geoRegion `json:"regions"`
 }
 
+// tcpProbeEndpoint tests TCP reachability/RTT to an edge endpoint and closes
+// the socket immediately upon handshake completion.
+func tcpProbeEndpoint(ctx context.Context, addr string) error {
+	d := net.Dialer{Timeout: rttProbeTimeout}
+	c, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	_ = c.Close()
+	return nil
+}
+
+// selectFastestEndpoint races parallel TCP probes across candidate regional
+// edge endpoints and returns the first one to complete its handshake,
+// canceling the remaining probes immediately. Returns "" if none succeed.
+func selectFastestEndpoint(ctx context.Context, endpoints []string) string {
+	seen := make(map[string]struct{}, len(endpoints))
+	unique := make([]string, 0, len(endpoints))
+	for _, ep := range endpoints {
+		ep = strings.TrimSpace(ep)
+		if ep == "" {
+			continue
+		}
+		if _, dup := seen[ep]; dup {
+			continue
+		}
+		seen[ep] = struct{}{}
+		unique = append(unique, ep)
+	}
+	if len(unique) == 0 {
+		return ""
+	}
+	if len(unique) == 1 {
+		return unique[0]
+	}
+
+	pctx, cancel := context.WithTimeout(ctx, rttProbeTimeout)
+	defer cancel()
+
+	winner := make(chan string, len(unique))
+	var wg sync.WaitGroup
+	probe := probeEndpointFunc
+	for _, ep := range unique {
+		wg.Add(1)
+		go func(addr string) {
+			defer wg.Done()
+			if err := probe(pctx, addr); err == nil {
+				select {
+				case winner <- addr:
+					cancel()
+				default:
+				}
+			}
+		}(ep)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+
+	select {
+	case ep := <-winner:
+		return ep
+	case <-done:
+		select {
+		case ep := <-winner:
+			return ep
+		default:
+			return ""
+		}
+	case <-pctx.Done():
+		select {
+		case ep := <-winner:
+			return ep
+		default:
+			return ""
+		}
+	}
+}
+
 // resolveEdgeServer selects the regional edge endpoint via /v1/geo when the
-// agent is using the hosted DefaultServer. Explicit custom servers (including
-// local dev and test edges) are dialed verbatim without any external lookup.
+// agent is using the hosted DefaultServer. In "auto" mode it races TCP probes
+// across all published regional endpoints to pick the genuinely lowest-latency
+// healthy PoP, falling back to /v1/geo's suggested region and then cfg.Server.
+// Explicit custom servers (including local dev and test edges) are dialed
+// verbatim without any external lookup.
 func resolveEdgeServer(ctx context.Context, cfg Config) string {
 	if cfg.Server != DefaultServer {
 		return cfg.Server
@@ -377,6 +468,15 @@ func resolveEdgeServer(ctx context.Context, cfg Config) string {
 	}
 	want := strings.ToLower(strings.TrimSpace(cfg.Region))
 	if want == "" || want == "auto" {
+		candidates := make([]string, 0, len(g.Regions))
+		for _, r := range g.Regions {
+			if ep := strings.TrimSpace(r.Endpoint); ep != "" {
+				candidates = append(candidates, ep)
+			}
+		}
+		if fastest := selectFastestEndpoint(ctx, candidates); fastest != "" {
+			return fastest
+		}
 		if ep := strings.TrimSpace(g.Region.Endpoint); ep != "" {
 			return ep
 		}

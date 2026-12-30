@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestResolveEdgeServer(t *testing.T) {
@@ -24,8 +27,8 @@ func TestResolveEdgeServer(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"region": map[string]string{
-				"code":     "ap",
-				"endpoint": "ap.edge.trqsh.uz:4443",
+				"code":     "eu",
+				"endpoint": "eu.edge.trqsh.uz:4443",
 			},
 			"regions": []map[string]string{
 				{"code": "eu", "endpoint": "eu.edge.trqsh.uz:4443"},
@@ -36,27 +39,55 @@ func TestResolveEdgeServer(t *testing.T) {
 	}))
 	defer geoSrv.Close()
 
-	// 1. Auto selects nearest region.endpoint from /v1/geo.
+	origProbe := probeEndpointFunc
+	t.Cleanup(func() { probeEndpointFunc = origProbe })
+
+	// 1. Auto races all regional endpoints and picks the lowest-latency PoP
+	// even when /v1/geo defaulted to a different region ("eu").
+	probeEndpointFunc = func(ctx context.Context, addr string) error {
+		delays := map[string]time.Duration{
+			"ap.edge.trqsh.uz:4443": 5 * time.Millisecond,
+			"eu.edge.trqsh.uz:4443": 120 * time.Millisecond,
+			"us.edge.trqsh.uz:4443": 200 * time.Millisecond,
+		}
+		timer := time.NewTimer(delays[addr])
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+
 	cfg := DefaultConfig()
 	cfg.APIBase = geoSrv.URL
 	cfg.Region = "auto"
 	if got := resolveEdgeServer(context.Background(), cfg); got != "ap.edge.trqsh.uz:4443" {
-		t.Fatalf("auto region: got %q, want ap.edge.trqsh.uz:4443", got)
+		t.Fatalf("auto region lowest RTT: got %q, want ap.edge.trqsh.uz:4443", got)
 	}
 
-	// 2. Explicit region picks matching region from regions list (case-insensitive).
+	// 2. If all TCP probes fail, auto falls back to /v1/geo's default region.endpoint.
+	probeEndpointFunc = func(_ context.Context, _ string) error {
+		return errors.New("tcp blocked")
+	}
+	if got := resolveEdgeServer(context.Background(), cfg); got != "eu.edge.trqsh.uz:4443" {
+		t.Fatalf("auto region probe fallback: got %q, want eu.edge.trqsh.uz:4443", got)
+	}
+
+	// 3. Explicit region picks matching region from regions list (case-insensitive) without probing.
 	cfg.Region = "US"
 	if got := resolveEdgeServer(context.Background(), cfg); got != "us.edge.trqsh.uz:4443" {
 		t.Fatalf("explicit US region: got %q, want us.edge.trqsh.uz:4443", got)
 	}
 
-	// 3. Unknown explicit region falls back to DefaultServer.
+	// 4. Unknown explicit region falls back to DefaultServer.
 	cfg.Region = "mars"
 	if got := resolveEdgeServer(context.Background(), cfg); got != DefaultServer {
 		t.Fatalf("unknown region: got %q, want %q", got, DefaultServer)
 	}
 
-	// 4. Custom Server bypasses /v1/geo completely.
+	// 5. Custom Server bypasses /v1/geo completely.
 	before := hits.Load()
 	custom := DefaultConfig()
 	custom.Server = "127.0.0.1:14443"
@@ -68,7 +99,7 @@ func TestResolveEdgeServer(t *testing.T) {
 		t.Fatalf("custom server should not query /v1/geo (hits increased from %d to %d)", before, hits.Load())
 	}
 
-	// 5. /v1/geo HTTP error falls back to DefaultServer cleanly.
+	// 6. /v1/geo HTTP error falls back to DefaultServer cleanly.
 	errSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)
 	}))
@@ -77,6 +108,36 @@ func TestResolveEdgeServer(t *testing.T) {
 	cfg.Region = "auto"
 	if got := resolveEdgeServer(context.Background(), cfg); got != DefaultServer {
 		t.Fatalf("geo 500 fallback: got %q, want %q", got, DefaultServer)
+	}
+}
+
+func TestSelectFastestEndpointRealTCP(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer func() { _ = ln.Close() }()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+
+	// Obtain a closed port so one candidate immediately fails while the live listener wins.
+	deadLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen dead: %v", err)
+	}
+	deadAddr := deadLn.Addr().String()
+	_ = deadLn.Close()
+
+	got := selectFastestEndpoint(context.Background(), []string{deadAddr, ln.Addr().String()})
+	if got != ln.Addr().String() {
+		t.Fatalf("expected healthy listener %q, got %q", ln.Addr().String(), got)
 	}
 }
 
