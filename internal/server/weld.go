@@ -15,10 +15,16 @@ var copyBufPool = sync.Pool{
 	},
 }
 
-// copyPooled copies from src to dst using a pooled 32 KiB buffer. Go's
-// io.CopyBuffer still checks ReaderFrom/WriterTo first, so direct TCP-to-TCP
-// transfers continue to use Linux splice(2) zero-copy automatically.
+// copyPooled copies from src to dst using a pooled 32 KiB buffer, skipping the
+// buffer when src implements io.WriterTo or dst implements io.ReaderFrom so
+// kernel splice(2) / zero-copy fast paths avoid userspace buffer overhead.
 func copyPooled(dst io.Writer, src io.Reader) (int64, error) {
+	if _, ok := src.(io.WriterTo); ok {
+		return io.Copy(dst, src)
+	}
+	if _, ok := dst.(io.ReaderFrom); ok {
+		return io.Copy(dst, src)
+	}
 	bp := copyBufPool.Get().(*[]byte)
 	defer copyBufPool.Put(bp)
 	return io.CopyBuffer(dst, src, *bp)

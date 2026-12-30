@@ -31,7 +31,10 @@ const (
 
 var (
 	bufioReaderPool = sync.Pool{
-		New: func() any { return bufio.NewReaderSize(nil, 4096) },
+		New: func() any { return bufio.NewReaderSize(nil, 32<<10) },
+	}
+	bufioWriterPool = sync.Pool{
+		New: func() any { return bufio.NewWriterSize(nil, 32<<10) },
 	}
 	reqIDPrefix = randSubdomain(6) + "_"
 	reqIDSeq    atomic.Uint64
@@ -46,6 +49,17 @@ func getBufioReader(r io.Reader) *bufio.Reader {
 func putBufioReader(br *bufio.Reader) {
 	br.Reset(nil)
 	bufioReaderPool.Put(br)
+}
+
+func getBufioWriter(w io.Writer) *bufio.Writer {
+	bw := bufioWriterPool.Get().(*bufio.Writer)
+	bw.Reset(w)
+	return bw
+}
+
+func putBufioWriter(bw *bufio.Writer) {
+	bw.Reset(nil)
+	bufioWriterPool.Put(bw)
 }
 
 func (s *Server) startHTTP(ctx context.Context) error {
@@ -274,24 +288,31 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 		// client even across an inter-edge hop (forwardedConn.RemoteAddr).
 		setForwardedIP(req.Header, conn.RemoteAddr().String())
 
-		init := &proto.StreamInit{
-			ClientTunnelId: bt.clientTunnelID,
-			RemoteAddr:     conn.RemoteAddr().String(),
-			Proto:          scheme,
-			Meta:           map[string]string{"host": host, "request_id": rid},
-		}
-		octx, ocancel := context.WithTimeout(context.Background(), openStreamTimeout)
-		st, err := bt.session.openDataStream(octx, init)
-		ocancel()
-		if err != nil {
-			s.metrics.Errors.WithLabelValues("open_stream").Inc()
-			writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 tunnel unreachable\n")
-			return
-		}
-
 		if isUpgrade(req) {
-			// Forward the request head, then weld raw bytes both ways.
-			if err := req.Write(st); err != nil {
+			init := &proto.StreamInit{
+				ClientTunnelId: bt.clientTunnelID,
+				RemoteAddr:     conn.RemoteAddr().String(),
+				Proto:          scheme,
+				Meta:           map[string]string{"host": host, "request_id": rid},
+			}
+			octx, ocancel := context.WithTimeout(context.Background(), openStreamTimeout)
+			st, err := bt.session.openDataStreamRaw(octx)
+			ocancel()
+			if err != nil {
+				s.metrics.Errors.WithLabelValues("open_stream").Inc()
+				writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 tunnel unreachable\n")
+				return
+			}
+			sbw := getBufioWriter(st)
+			werr := proto.WriteStreamInit(sbw, init)
+			if werr == nil {
+				werr = req.Write(sbw)
+			}
+			if werr == nil {
+				werr = sbw.Flush()
+			}
+			putBufioWriter(sbw)
+			if werr != nil {
 				_ = st.Close()
 				return
 			}
@@ -309,30 +330,127 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 			return
 		}
 
+		octx, ocancel := context.WithTimeout(context.Background(), openStreamTimeout)
+		st, err := bt.session.openDataStreamRaw(octx)
+		ocancel()
+		if err != nil {
+			s.metrics.Errors.WithLabelValues("open_stream").Inc()
+			writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 tunnel unreachable\n")
+			return
+		}
+
 		requestBody := countBody(req.Body)
 		req.Body = requestBody
-		if err := req.Write(st); err != nil {
-			s.recordUsage(bt, requestBody.n, 0, 1)
-			_ = st.Close()
-			return
+		var (
+			resp        *http.Response
+			sbr         *bufio.Reader
+			clientClose bool
+		)
+		if bt.session.supportsBinaryHTTP {
+			init := &proto.StreamInit{
+				ClientTunnelId: bt.clientTunnelID,
+				RemoteAddr:     conn.RemoteAddr().String(),
+				Proto:          proto.FeatureBinaryHTTP,
+				Meta:           map[string]string{"host": host, "request_id": rid, "scheme": scheme},
+			}
+			reqMeta := &proto.HTTPRequestMeta{
+				Method:        req.Method,
+				RequestURI:    req.URL.RequestURI(),
+				Host:          req.Host,
+				ContentLength: req.ContentLength,
+				Headers:       req.Header,
+			}
+			if err := proto.WriteStreamInitAndHTTPRequest(st, init, reqMeta); err != nil {
+				s.recordUsage(bt, requestBody.n, 0, 1)
+				_ = st.Close()
+				return
+			}
+			if req.ContentLength != 0 && req.Body != nil && req.Body != http.NoBody {
+				if _, err := copyPooled(st, requestBody); err != nil {
+					s.recordUsage(bt, requestBody.n, 0, 1)
+					_ = st.Close()
+					return
+				}
+				closeWrite(st)
+			}
+			sbr = getBufioReader(st)
+			respMeta, rerr := proto.ReadHTTPResponseMeta(sbr)
+			if rerr != nil {
+				putBufioReader(sbr)
+				s.recordUsage(bt, requestBody.n, 0, 1)
+				_ = st.Close()
+				s.metrics.Errors.WithLabelValues("bad_response").Inc()
+				writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 bad upstream response\n")
+				return
+			}
+			var bodyReader io.Reader = sbr
+			if req.Method == http.MethodHead || respMeta.StatusCode == http.StatusNoContent || respMeta.StatusCode == http.StatusNotModified || (respMeta.StatusCode >= 100 && respMeta.StatusCode < 200) {
+				bodyReader = http.NoBody
+			} else if respMeta.ContentLength >= 0 {
+				bodyReader = io.LimitReader(sbr, respMeta.ContentLength)
+			}
+			if respMeta.Headers == nil {
+				respMeta.Headers = make(http.Header)
+			}
+			resp = &http.Response{
+				StatusCode:    respMeta.StatusCode,
+				Proto:         "HTTP/1.1",
+				ProtoMajor:    1,
+				ProtoMinor:    1,
+				Header:        respMeta.Headers,
+				ContentLength: respMeta.ContentLength,
+				Body:          io.NopCloser(bodyReader),
+				Request:       req,
+			}
+			if respMeta.ContentLength < 0 && bodyReader != http.NoBody {
+				resp.TransferEncoding = []string{"chunked"}
+			}
+			clientClose = req.Close
+		} else {
+			init := &proto.StreamInit{
+				ClientTunnelId: bt.clientTunnelID,
+				RemoteAddr:     conn.RemoteAddr().String(),
+				Proto:          scheme,
+				Meta:           map[string]string{"host": host, "request_id": rid},
+			}
+			sbw := getBufioWriter(st)
+			werr := proto.WriteStreamInit(sbw, init)
+			if werr == nil {
+				werr = req.Write(sbw)
+			}
+			if werr == nil {
+				werr = sbw.Flush()
+			}
+			putBufioWriter(sbw)
+			if werr != nil {
+				s.recordUsage(bt, requestBody.n, 0, 1)
+				_ = st.Close()
+				return
+			}
+			sbr = getBufioReader(st)
+			resp, err = http.ReadResponse(sbr, req)
+			if err != nil {
+				putBufioReader(sbr)
+				s.recordUsage(bt, requestBody.n, 0, 1)
+				_ = st.Close()
+				s.metrics.Errors.WithLabelValues("bad_response").Inc()
+				writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 bad upstream response\n")
+				return
+			}
+			clientClose = req.Close || resp.Close
 		}
-		sbr := getBufioReader(st)
-		resp, err := http.ReadResponse(sbr, req)
-		if err != nil {
-			putBufioReader(sbr)
-			s.recordUsage(bt, requestBody.n, 0, 1)
-			_ = st.Close()
-			s.metrics.Errors.WithLabelValues("bad_response").Inc()
-			writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 bad upstream response\n")
-			return
-		}
-		clientClose := req.Close || resp.Close
+
 		// Advertise HTTP/3 so the browser upgrades subsequent requests off this
 		// HOL-blocking HTTP/1.1 connection (no-op when h3 is disabled).
 		s.setAltSvc(resp.Header)
 		responseBody := countBody(resp.Body)
 		resp.Body = responseBody
-		writeErr := resp.Write(conn)
+		cbw := getBufioWriter(conn)
+		writeErr := resp.Write(cbw)
+		if writeErr == nil {
+			writeErr = cbw.Flush()
+		}
+		putBufioWriter(cbw)
 		s.recordUsage(bt, requestBody.n, responseBody.n, 1)
 		_ = resp.Body.Close()
 		putBufioReader(sbr)

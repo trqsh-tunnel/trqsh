@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -43,6 +44,7 @@ type Config struct {
 	APIBase          string `yaml:"api_base,omitempty"`           // control-plane API base (desktop cloud calls)
 	Insecure         bool   `yaml:"insecure,omitempty"`           // skip TLS verify (dev)
 	LocalTLSInsecure bool   `yaml:"local_tls_insecure,omitempty"` // allow self-signed certs on local HTTPS/H2 upstreams
+	HAConnections    int    `yaml:"ha_connections,omitempty"`     // total parallel edge sessions (default 3; 1 disables pool)
 }
 
 // DefaultConfig returns the agent defaults (dev-friendly).
@@ -116,6 +118,11 @@ func (c *Config) applyEnv() {
 	}
 	if v, ok := os.LookupEnv("TRQSH_LOCAL_TLS_INSECURE"); ok {
 		c.LocalTLSInsecure = truthy(v)
+	}
+	if v, ok := os.LookupEnv("TRQSH_HA_CONNECTIONS"); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+			c.HAConnections = n
+		}
 	}
 }
 

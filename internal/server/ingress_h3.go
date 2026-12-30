@@ -198,14 +198,8 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 	r.Header.Set("X-Request-Id", rid)
 	setForwardedIP(r.Header, r.RemoteAddr)
 
-	init := &proto.StreamInit{
-		ClientTunnelId: bt.clientTunnelID,
-		RemoteAddr:     r.RemoteAddr,
-		Proto:          scheme,
-		Meta:           map[string]string{"host": host, "request_id": rid},
-	}
 	octx, ocancel := context.WithTimeout(r.Context(), openStreamTimeout)
-	st, err := bt.session.openDataStream(octx, init)
+	st, err := bt.session.openDataStreamRaw(octx)
 	ocancel()
 	if err != nil {
 		s.metrics.Errors.WithLabelValues("open_stream").Inc()
@@ -214,14 +208,86 @@ func (s *Server) routeHTTPS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = st.Close() }()
 
-	// Serialize the request to the agent as HTTP/1.1 (agents speak h1.x on the
-	// data stream) and relay its response back over h2/h3. r.Write streams the
-	// body, so large uploads aren't buffered in memory.
 	requestBody := countBody(r.Body)
 	r.Body = requestBody
 	var responseBytes int64
 	defer func() { s.recordUsage(bt, requestBody.n, responseBytes, 1) }()
-	if err := r.Write(st); err != nil {
+
+	if bt.session.supportsBinaryHTTP {
+		// Binary HTTP framing: coalesce StreamInit + HTTPRequestMeta into a
+		// single pooled write, stream raw request/response body bytes directly
+		// without HTTP/1.1 text serialization or chunked framing overhead.
+		init := &proto.StreamInit{
+			ClientTunnelId: bt.clientTunnelID,
+			RemoteAddr:     r.RemoteAddr,
+			Proto:          proto.FeatureBinaryHTTP,
+			Meta:           map[string]string{"host": host, "request_id": rid, "scheme": scheme},
+		}
+		reqMeta := &proto.HTTPRequestMeta{
+			Method:        r.Method,
+			RequestURI:    r.URL.RequestURI(),
+			Host:          r.Host,
+			ContentLength: r.ContentLength,
+			Headers:       r.Header,
+		}
+		if err := proto.WriteStreamInitAndHTTPRequest(st, init, reqMeta); err != nil {
+			http.Error(w, "502 tunnel write failed", http.StatusBadGateway)
+			return
+		}
+		if r.ContentLength != 0 && r.Body != nil && r.Body != http.NoBody {
+			if _, err := copyPooled(st, requestBody); err != nil {
+				http.Error(w, "502 tunnel write failed", http.StatusBadGateway)
+				return
+			}
+			closeWrite(st)
+		}
+		sbr := getBufioReader(st)
+		defer putBufioReader(sbr)
+		respMeta, err := proto.ReadHTTPResponseMeta(sbr)
+		if err != nil {
+			s.metrics.Errors.WithLabelValues("bad_response").Inc()
+			http.Error(w, "502 bad upstream response", http.StatusBadGateway)
+			return
+		}
+		if respMeta.Headers == nil {
+			respMeta.Headers = make(http.Header)
+		}
+		removeHopByHopHeaders(respMeta.Headers)
+		copyHeader(w.Header(), respMeta.Headers)
+		if respMeta.ContentLength >= 0 && w.Header().Get("Content-Length") == "" {
+			w.Header().Set("Content-Length", strconv.FormatInt(respMeta.ContentLength, 10))
+		}
+		s.setAltSvc(w.Header())
+		w.WriteHeader(respMeta.StatusCode)
+		if r.Method == http.MethodHead || respMeta.StatusCode == http.StatusNoContent || respMeta.StatusCode == http.StatusNotModified || (respMeta.StatusCode >= 100 && respMeta.StatusCode < 200) {
+			return
+		}
+		var bodyReader io.Reader = sbr
+		if respMeta.ContentLength >= 0 {
+			bodyReader = io.LimitReader(sbr, respMeta.ContentLength)
+		}
+		responseBytes, _ = copyWithFlush(w, bodyReader, shouldFlushHeaders(respMeta.Headers))
+		return
+	}
+
+	// Legacy HTTP/1.1 data-stream path for older agents: still coalesce
+	// StreamInit + HTTP request head through a 32 KiB buffered writer.
+	init := &proto.StreamInit{
+		ClientTunnelId: bt.clientTunnelID,
+		RemoteAddr:     r.RemoteAddr,
+		Proto:          scheme,
+		Meta:           map[string]string{"host": host, "request_id": rid},
+	}
+	sbw := getBufioWriter(st)
+	werr := proto.WriteStreamInit(sbw, init)
+	if werr == nil {
+		werr = r.Write(sbw)
+	}
+	if werr == nil {
+		werr = sbw.Flush()
+	}
+	putBufioWriter(sbw)
+	if werr != nil {
 		http.Error(w, "502 tunnel write failed", http.StatusBadGateway)
 		return
 	}
@@ -292,11 +358,26 @@ func shouldFlushResponse(resp *http.Response) bool {
 	if resp == nil {
 		return false
 	}
-	if resp.ContentLength < 0 {
+	return shouldFlushHeaders(resp.Header)
+}
+
+// shouldFlushHeaders returns true only for genuinely streaming response types
+// (SSE, NDJSON, gRPC, multipart streams, or explicit X-Accel-Buffering: no).
+// Regular HTML/JS/CSS/JSON responses that happen to use chunked transfer
+// encoding are NOT force-flushed per read so HTTP/2 and HTTP/3 can coalesce
+// full-MSS frames cleanly.
+func shouldFlushHeaders(h http.Header) bool {
+	if h == nil {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(h.Get("X-Accel-Buffering")), "no") {
 		return true
 	}
-	ct := strings.ToLower(resp.Header.Get("Content-Type"))
-	return strings.HasPrefix(ct, "text/event-stream") || strings.HasPrefix(ct, "application/x-ndjson")
+	ct := strings.ToLower(h.Get("Content-Type"))
+	return strings.HasPrefix(ct, "text/event-stream") ||
+		strings.HasPrefix(ct, "application/x-ndjson") ||
+		strings.HasPrefix(ct, "application/grpc") ||
+		strings.HasPrefix(ct, "multipart/x-mixed-replace")
 }
 
 // copyWithFlush copies from src to w using a pooled 32 KiB buffer. When flush

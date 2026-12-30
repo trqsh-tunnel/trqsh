@@ -14,13 +14,24 @@ import (
 // worth of simultaneous request streams at full link speed. keepAlive<=0 uses
 // the package default.
 func quicConfig(keepAlive time.Duration) *quic.Config {
+	return quicConfigForAddr(keepAlive, nil)
+}
+
+func quicConfigForAddr(keepAlive time.Duration, raddr *net.UDPAddr) *quic.Config {
 	if keepAlive <= 0 {
 		keepAlive = defaultKeepAlive
 	}
+	initPkt := quicInitialPacketSizeIPv4
+	if raddr != nil && raddr.IP != nil && raddr.IP.To4() == nil {
+		initPkt = quicInitialPacketSizeIPv6
+	}
 	return &quic.Config{
+		HandshakeIdleTimeout:           5 * time.Second,
 		KeepAlivePeriod:                keepAlive,
 		MaxIdleTimeout:                 defaultMaxIdle,
 		EnableDatagrams:                true,
+		InitialPacketSize:              initPkt,
+		DisablePathMTUDiscovery:        false,
 		InitialStreamReceiveWindow:     quicInitialStreamWindow,
 		MaxStreamReceiveWindow:         quicMaxStreamWindow,
 		InitialConnectionReceiveWindow: quicInitialConnWindow,

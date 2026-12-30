@@ -22,8 +22,8 @@ const ALPNProto = "trqsh/1"
 // Transport tuning applied when the corresponding Dialer/Listen field is zero.
 const (
 	defaultDialTimeout  = 10 * time.Second
-	defaultKeepAlive    = 10 * time.Second
-	defaultMaxIdle      = 25 * time.Second
+	defaultKeepAlive    = 5 * time.Second
+	defaultMaxIdle      = 20 * time.Second
 	happyEyeballsDelay  = 250 * time.Millisecond
 	tcpHandshakeTimeout = 10 * time.Second
 )
@@ -41,6 +41,11 @@ const (
 	// Conservative RFC 9221 QUIC datagram payload cap (leaves headroom for
 	// IPv4/IPv6 + UDP + QUIC headers without triggering DatagramTooLargeError).
 	quicMaxDatagramPayload = 1180
+
+	// Conservative initial QUIC packet sizes prevent IP fragmentation on
+	// PPPoE/VPN/mobile paths while PMTUD probes up to full link MTU.
+	quicInitialPacketSizeIPv4 uint16 = 1232
+	quicInitialPacketSizeIPv6 uint16 = 1252
 )
 
 // QUIC flow-control and stream tuning, shared by the dialer and the listener.
@@ -54,7 +59,7 @@ const (
 	quicMaxStreamWindow     = 16 << 20 // 16 MB
 	quicInitialConnWindow   = 8 << 20  // 8 MB
 	quicMaxConnWindow       = 64 << 20 // 64 MB
-	quicMaxIncomingStreams  = 4096     // concurrent data streams per session
+	quicMaxIncomingStreams  = 1 << 20  // high concurrency ceiling per session
 )
 
 // Stream is one multiplexed, bidirectional channel within a Session. It behaves

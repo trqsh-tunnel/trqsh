@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/trqsh-uz/trqsh/pkg/proto"
@@ -66,14 +67,27 @@ func (s *Server) serveSession(ctx context.Context, sess tunnel.Session) {
 		return
 	}
 
+	// Optional HA data-only pool attachment: when an agent opens extra parallel
+	// QUIC sessions advertising "pool:<primarySessionID>", attach them to the
+	// existing primary session owned by the same account so outbound data streams
+	// spread across multiple independent congestion windows without duplicating
+	// tunnel registrations or quota counts.
+	for _, feat := range hello.Features {
+		if targetID, ok := strings.CutPrefix(feat, "pool:"); ok && targetID != "" {
+			s.servePoolSession(ctx, sess, control, targetID, accountID, plan)
+			return
+		}
+	}
+
 	a := &agentSession{
-		sess:      sess,
-		control:   control,
-		sessionID: newSessionID(),
-		accountID: accountID,
-		plan:      plan,
-		apiKey:    hello.ApiKey,
-		tunnels:   make(map[string]*boundTunnel),
+		sess:               sess,
+		control:            control,
+		sessionID:          newSessionID(),
+		accountID:          accountID,
+		plan:               plan,
+		apiKey:             hello.ApiKey,
+		tunnels:            make(map[string]*boundTunnel),
+		supportsBinaryHTTP: slices.Contains(hello.Features, proto.FeatureBinaryHTTP),
 	}
 	if ds, ok := sess.(tunnel.DatagramSession); ok && slices.Contains(hello.Features, "udp-dgram") {
 		a.dgramSess = ds
@@ -178,10 +192,46 @@ func (s *Server) teardownSession(ctx context.Context, a *agentSession) {
 	a.tunnels = make(map[string]*boundTunnel)
 	a.mu.Unlock()
 
+	a.closePoolSessions()
 	for _, bt := range tunnels {
 		s.releaseTunnel(ctx, bt)
 	}
 	s.hub.removeSession(a)
+}
+
+func (s *Server) servePoolSession(ctx context.Context, sess tunnel.Session, control tunnel.Stream, targetID, accountID, plan string) {
+	primary := s.hub.LookupSession(targetID)
+	if primary == nil || primary.accountID != accountID {
+		_ = rejectSession(control, proto.CodeAuthInvalid, "unknown primary session for pool")
+		return
+	}
+	if err := proto.WriteMsg(control, &proto.Envelope{Msg: &proto.Envelope_AuthResp{AuthResp: &proto.AuthResp{
+		Ok:        true,
+		AccountId: accountID,
+		Plan:      plan,
+		SessionId: targetID,
+	}}}); err != nil {
+		return
+	}
+	primary.attachPoolSession(sess)
+	defer primary.detachPoolSession(sess)
+	s.log.Debug("agent pool session attached", "primary", targetID, "kind", sess.Kind())
+
+	// Keep the pool session alive until closed or primary drops.
+	for {
+		if s.cfg.SessionIdle > 0 {
+			_ = control.SetReadDeadline(time.Now().Add(s.cfg.SessionIdle))
+		}
+		env, err := proto.ReadMsg(control)
+		if err != nil {
+			return
+		}
+		if p := env.GetPing(); p != nil {
+			_ = proto.WriteMsg(control, &proto.Envelope{Msg: &proto.Envelope_Pong{Pong: &proto.Pong{
+				TsUnixMs: p.TsUnixMs,
+			}}})
+		}
+	}
 }
 
 func readHello(r tunnel.Stream) (*proto.Hello, error) {

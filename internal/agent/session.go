@@ -100,7 +100,7 @@ func (a *Agent) connect(ctx context.Context) error {
 		Arch:            runtime.GOARCH,
 		ApiKey:          apiKey,
 		RegionHint:      cfg.Region,
-		Features:        []string{"quic", "tcp", "udp", "udp-dgram"},
+		Features:        []string{"quic", "tcp", "udp", "udp-dgram", proto.FeatureBinaryHTTP},
 		ClientKind:      ClientKind(),
 	}
 	if err := proto.WriteMsg(control, &proto.Envelope{Msg: &proto.Envelope_Hello{Hello: hello}}); err != nil {
@@ -130,8 +130,13 @@ func (a *Agent) connect(ctx context.Context) error {
 		_ = sess.CloseWithError(0, "identity changed during connection")
 		return &Error{Code: proto.CodeAuthRequired, Message: "identity changed during connection"}
 	}
+	if prevCancel := a.poolCancel; prevCancel != nil {
+		prevCancel()
+	}
+	poolCtx, poolCancel := context.WithCancel(a.ctx)
 	a.sess = sess
 	a.control = control
+	a.poolCancel = poolCancel
 	a.connected = true
 	a.accountID = ar.AccountId
 	a.plan = ar.Plan
@@ -149,7 +154,127 @@ func (a *Agent) connect(ctx context.Context) error {
 	if ds, ok := sess.(tunnel.DatagramSession); ok {
 		go a.datagramLoop(ds, gen)
 	}
+	// Spawn extra parallel HA data-only sessions attached to this primary
+	// session so concurrent HTTP streams spread across multiple independent
+	// QUIC congestion windows (default 3 total = 1 primary + 2 pooled).
+	haTotal := cfg.HAConnections
+	if haTotal <= 0 {
+		haTotal = 3
+	}
+	if haTotal > 4 {
+		haTotal = 4
+	}
+	if ar.SessionId != "" && haTotal > 1 {
+		for i := 1; i < haTotal; i++ {
+			go a.maintainPoolSession(poolCtx, serverAddr, apiKey, cfg.Region, ar.SessionId, gen, i)
+		}
+	}
 	return nil
+}
+
+// maintainPoolSession keeps one extra parallel data-only session attached to
+// the active primary session. If this pooled session drops, it reconnects
+// silently without disturbing the primary session or any bound tunnels.
+func (a *Agent) maintainPoolSession(ctx context.Context, serverAddr, apiKey, region, primarySessionID string, gen uint64, idx int) {
+	// Stagger slightly so the primary session + initial tunnel bind take priority.
+	stagger := time.NewTimer(time.Duration(idx) * 150 * time.Millisecond)
+	select {
+	case <-stagger.C:
+	case <-ctx.Done():
+		stagger.Stop()
+		return
+	}
+	stagger.Stop()
+
+	for {
+		if ctx.Err() != nil || gen != a.sessGen.Load() {
+			return
+		}
+		sess, err := a.dialer.Dial(ctx, serverAddr)
+		if err != nil {
+			if !sleepContext(ctx, 2*time.Second) {
+				return
+			}
+			continue
+		}
+		control, err := sess.OpenStream(ctx)
+		if err != nil {
+			_ = sess.CloseWithError(0, "pool no control stream")
+			if !sleepContext(ctx, 2*time.Second) {
+				return
+			}
+			continue
+		}
+		hello := &proto.Hello{
+			ProtocolVersion: "1",
+			AgentVersion:    Version,
+			Os:              runtime.GOOS,
+			Arch:            runtime.GOARCH,
+			ApiKey:          apiKey,
+			RegionHint:      region,
+			Features:        []string{"pool:" + primarySessionID, proto.FeatureBinaryHTTP},
+			ClientKind:      ClientKind(),
+		}
+		if err := proto.WriteMsg(control, &proto.Envelope{Msg: &proto.Envelope_Hello{Hello: hello}}); err != nil {
+			_ = sess.CloseWithError(0, "pool hello failed")
+			if !sleepContext(ctx, 2*time.Second) {
+				return
+			}
+			continue
+		}
+		_ = control.SetReadDeadline(time.Now().Add(10 * time.Second))
+		env, err := proto.ReadMsg(control)
+		_ = control.SetReadDeadline(time.Time{})
+		if err != nil || env.GetAuthResp() == nil || !env.GetAuthResp().Ok {
+			_ = sess.CloseWithError(0, "pool auth rejected")
+			// Older edges that don't support pool:<id> reject cleanly; back off
+			// rather than tight-looping.
+			if !sleepContext(ctx, 30*time.Second) {
+				return
+			}
+			continue
+		}
+
+		// Close this pool session as soon as the primary generation ends.
+		done := make(chan struct{})
+		go func() {
+			select {
+			case <-ctx.Done():
+				_ = sess.CloseWithError(0, "primary ended")
+			case <-done:
+			}
+		}()
+
+		// Serve incoming data streams on this pooled session until it closes.
+		for {
+			st, err := sess.AcceptStream(ctx)
+			if err != nil {
+				break
+			}
+			if gen != a.sessGen.Load() {
+				_ = st.Close()
+				break
+			}
+			go a.handleDataStream(st)
+		}
+		close(done)
+		_ = sess.CloseWithError(0, "pool closed")
+
+		if !sleepContext(ctx, 2*time.Second) {
+			return
+		}
+	}
+}
+
+func sleepContext(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func (a *Agent) controlLoop(control tunnel.Stream, gen uint64) {

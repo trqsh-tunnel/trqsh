@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -207,7 +208,16 @@ func (d *Dialer) dialQUIC(ctx context.Context, addr string) (Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	udpConn, err := net.ListenUDP("udp", nil)
+	// On macOS, dual-stack "udp" prevents setting the DF bit required by PMTUD.
+	udpNet := "udp"
+	if runtime.GOOS == "darwin" {
+		if raddr.IP != nil && raddr.IP.To4() != nil {
+			udpNet = "udp4"
+		} else {
+			udpNet = "udp6"
+		}
+	}
+	udpConn, err := net.ListenUDP(udpNet, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +229,7 @@ func (d *Dialer) dialQUIC(ctx context.Context, addr string) (Session, error) {
 		}
 	}
 	tr := &quic.Transport{Conn: udpConn}
-	conn, err := tr.Dial(dctx, raddr, tlsConf, quicConfig(d.keepAlive()))
+	conn, err := tr.Dial(dctx, raddr, tlsConf, quicConfigForAddr(d.keepAlive(), raddr))
 	if err != nil {
 		_ = tr.Close()
 		_ = udpConn.Close()

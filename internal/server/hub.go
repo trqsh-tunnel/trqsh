@@ -70,6 +70,72 @@ type agentSession struct {
 	udpFlowSeq atomic.Uint64
 	udpFlowsMu sync.RWMutex
 	udpFlows   map[uint64]*udpFlow
+
+	// supportsBinaryHTTP is set when the agent advertises proto.FeatureBinaryHTTP
+	// ("http-bin"), enabling binary HTTP header framing + raw body streaming.
+	supportsBinaryHTTP bool
+
+	// Extra parallel data-only sessions attached by the same agent (HA pool)
+	// to provide multiple independent congestion windows per tunnel.
+	poolMu  sync.RWMutex
+	pool    []tunnel.Session
+	poolSeq atomic.Uint64
+}
+
+func (a *agentSession) attachPoolSession(s tunnel.Session) {
+	a.poolMu.Lock()
+	a.pool = append(a.pool, s)
+	a.poolMu.Unlock()
+}
+
+func (a *agentSession) detachPoolSession(s tunnel.Session) {
+	a.poolMu.Lock()
+	for i, existing := range a.pool {
+		if existing == s {
+			a.pool = append(a.pool[:i], a.pool[i+1:]...)
+			break
+		}
+	}
+	a.poolMu.Unlock()
+}
+
+func (a *agentSession) closePoolSessions() {
+	a.poolMu.Lock()
+	extra := append([]tunnel.Session(nil), a.pool...)
+	a.pool = nil
+	a.poolMu.Unlock()
+	for _, s := range extra {
+		_ = s.CloseWithError(0, "primary session closed")
+	}
+}
+
+// openDataStreamRaw opens a fresh data stream across the primary session and
+// any attached HA pool sessions round-robin, falling back to the primary
+// session if a pooled session fails.
+func (a *agentSession) openDataStreamRaw(ctx context.Context) (tunnel.Stream, error) {
+	a.poolMu.RLock()
+	n := len(a.pool)
+	var chosen tunnel.Session
+	if n > 0 {
+		idx := int(a.poolSeq.Add(1) % uint64(n+1)) // #nosec G115 -- bounded by len(a.pool)+1
+		if idx == 0 {
+			chosen = a.sess
+		} else {
+			chosen = a.pool[idx-1]
+		}
+	} else {
+		chosen = a.sess
+	}
+	a.poolMu.RUnlock()
+
+	st, err := chosen.OpenStream(ctx)
+	if err != nil && chosen != a.sess {
+		st, err = a.sess.OpenStream(ctx)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open data stream: %w", err)
+	}
+	return st, nil
 }
 
 func (a *agentSession) registerUDPFlow(f *udpFlow) uint64 {
@@ -112,9 +178,9 @@ func (a *agentSession) writeControl(env *proto.Envelope) error {
 // openDataStream opens a fresh data stream to the agent and writes the
 // StreamInit header, returning the stream ready for welding.
 func (a *agentSession) openDataStream(ctx context.Context, init *proto.StreamInit) (tunnel.Stream, error) {
-	st, err := a.sess.OpenStream(ctx)
+	st, err := a.openDataStreamRaw(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("open data stream: %w", err)
+		return nil, err
 	}
 	if err := proto.WriteStreamInit(st, init); err != nil {
 		_ = st.Close()
@@ -210,6 +276,13 @@ func (h *Hub) unbind(bt *boundTunnel) {
 			delete(pm, bt.port)
 		}
 	}
+}
+
+// LookupSession returns an active primary agent session by ID, or nil.
+func (h *Hub) LookupSession(id string) *agentSession {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.sessions[id]
 }
 
 // LookupHost returns the tunnel bound to a hostname, or nil.
