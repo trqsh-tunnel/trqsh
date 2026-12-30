@@ -1,6 +1,6 @@
 [package]
 name = "trqsh-desktop"
-version = "0.3.3"
+version = "0.3.4"
 description = "trqsh — expose your localhost to the internet, fast."
 authors = ["trqsh"]
 edition = "2021"
