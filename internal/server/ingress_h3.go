@@ -380,9 +380,22 @@ func shouldFlushHeaders(h http.Header) bool {
 		strings.HasPrefix(ct, "multipart/x-mixed-replace")
 }
 
+type flushingWriter struct {
+	dst   io.Writer
+	flush func() error
+}
+
+func (f *flushingWriter) Write(p []byte) (int, error) {
+	n, err := f.dst.Write(p)
+	if n > 0 {
+		_ = f.flush()
+	}
+	return n, err
+}
+
 // copyWithFlush copies from src to w using a pooled 32 KiB buffer. When flush
-// is true (SSE, chunked streams, LLM token streams), it flushes after every
-// chunk so HTTP/2 and HTTP/3 frames are delivered immediately instead of
+// is true (SSE, NDJSON, gRPC, or X-Accel-Buffering: no), it flushes after
+// every chunk so HTTP/2 and HTTP/3 frames are delivered immediately instead of
 // sitting in response buffers.
 func copyWithFlush(w http.ResponseWriter, src io.Reader, flush bool) (int64, error) {
 	if !flush {
@@ -392,30 +405,7 @@ func copyWithFlush(w http.ResponseWriter, src io.Reader, flush bool) (int64, err
 	_ = rc.Flush() // push headers immediately for streaming responses
 	bp := copyBufPool.Get().(*[]byte)
 	defer copyBufPool.Put(bp)
-	buf := *bp
-	var written int64
-	for {
-		nr, rerr := src.Read(buf)
-		if nr > 0 {
-			nw, werr := w.Write(buf[:nr])
-			if nw > 0 {
-				written += int64(nw)
-			}
-			_ = rc.Flush()
-			if werr != nil {
-				return written, werr
-			}
-			if nr != nw {
-				return written, io.ErrShortWrite
-			}
-		}
-		if rerr != nil {
-			if rerr == io.EOF {
-				return written, nil
-			}
-			return written, rerr
-		}
-	}
+	return io.CopyBuffer(&flushingWriter{dst: w, flush: rc.Flush}, src, *bp)
 }
 
 // setAltSvc advertises the HTTP/3 endpoint on a response header when the h3

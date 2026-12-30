@@ -226,7 +226,7 @@ func readRawFrame(r io.Reader) ([]byte, func(), error) {
 }
 
 func appendStr(dst []byte, s string) []byte {
-	dst = binary.AppendUvarint(dst, uint64(len(s)))
+	dst = binary.AppendUvarint(dst, uint64(len(s))) // #nosec G115 -- len(s) is non-negative
 	return append(dst, s...)
 }
 
