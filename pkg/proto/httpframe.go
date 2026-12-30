@@ -232,10 +232,11 @@ func appendStr(dst []byte, s string) []byte {
 
 func readStr(buf []byte, off *int) (string, bool) {
 	n, ok := readUvarint(buf, off)
-	if !ok || n > uint64(len(buf)-*off) {
+	rem := len(buf) - *off
+	if !ok || rem < 0 || n > uint64(rem) { // #nosec G115 -- rem >= 0 checked above
 		return "", false
 	}
-	end := *off + int(n) // #nosec G115 -- bounded by len(buf)-*off <= MaxFrameSize
+	end := *off + int(n) // #nosec G115 -- bounded by rem <= MaxFrameSize
 	s := string(buf[*off:end])
 	*off = end
 	return s, true
