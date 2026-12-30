@@ -7,11 +7,12 @@ import (
 	"strings"
 
 	"github.com/trqsh-uz/trqsh/internal/api/store"
+	"github.com/trqsh-uz/trqsh/internal/billing/polar"
 	"github.com/trqsh-uz/trqsh/internal/billing/stripe"
 )
 
 // logEscaper escapes newlines/carriage-returns in a value before it's written
-// to a log line, so a Stripe-supplied field can't forge fake log entries.
+// to a log line, so a provider-supplied field can't forge fake log entries.
 var logEscaper = strings.NewReplacer("\n", "\\n", "\r", "\\r")
 
 func sanitizeLog(s string) string { return logEscaper.Replace(s) }
@@ -22,16 +23,17 @@ const (
 	MetricRequests  = "requests"
 )
 
-// ErrBillingDisabled is returned by Checkout/Portal when Stripe is not configured.
-var ErrBillingDisabled = errors.New("billing: Stripe is not configured")
+// ErrBillingDisabled is returned by Checkout/Portal when no provider is configured.
+var ErrBillingDisabled = errors.New("billing: no payment provider is configured")
 
-// Service is the billing/monetization service: Stripe Checkout/Portal, webhooks
+// Service is the billing/monetization service: Stripe or Polar checkout, webhooks
 // that flip an org's plan, metered-usage collection, and quota enforcement. It
-// reuses Part 05's store and is safe to construct even when Stripe is disabled
+// reuses Part 05's store and is safe to construct even when billing is disabled
 // (quota enforcement still runs — the fail-safe path never yields unlimited).
 type Service struct {
 	store  store.Store
 	stripe stripe.API
+	polar  polar.API
 	cfg    Config
 	log    *slog.Logger
 }
@@ -45,13 +47,16 @@ func New(st store.Store, api stripe.API, cfg Config, log *slog.Logger) *Service 
 	return &Service{store: st, stripe: api, cfg: cfg, log: log}
 }
 
+// WithPolar attaches the Polar client. Call it once, before serving requests.
+func (s *Service) WithPolar(api polar.API) *Service { s.polar = api; return s }
+
 // Config exposes the billing config (for wiring/tests).
 func (s *Service) Config() Config { return s.cfg }
 
 // resolveCustomer returns the org's Stripe customer ID, creating (and persisting)
 // one on first use.
 func (s *Service) resolveCustomer(ctx context.Context, orgID string) (string, error) {
-	if !s.cfg.Enabled() || s.stripe == nil {
+	if !s.cfg.StripeEnabled() || s.stripe == nil {
 		return "", ErrBillingDisabled
 	}
 	org, err := s.store.GetOrg(ctx, orgID)

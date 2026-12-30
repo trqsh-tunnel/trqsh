@@ -229,7 +229,10 @@ func (s *Server) handleAdminSystem(w http.ResponseWriter, _ *http.Request) {
 			"db_max_open_conns": s.cfg.DBMaxOpenConns, "metrics_addr": s.cfg.MetricsAddr,
 		},
 		"billing": map[string]any{
-			"stripe_enabled": bc.Enabled(), "webhook_secret_set": bc.WebhookSecret != "",
+			"provider":       bc.ActiveProvider(),
+			"stripe_enabled": bc.StripeEnabled(), "webhook_secret_set": bc.WebhookSecret != "",
+			"polar_enabled": bc.PolarEnabled(), "polar_webhook_secret_set": bc.PolarWebhookSecret != "",
+			"polar_sandbox":     bc.PolarSandbox(),
 			"metering_interval": bc.MeteringInterval.String(), "trial_days": bc.TrialDays,
 			"dunning_grace": bc.DunningGrace.String(),
 		},

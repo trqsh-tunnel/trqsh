@@ -5,12 +5,25 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trqsh-uz/trqsh/internal/api/store"
 )
 
-// Config is the billing/Stripe configuration (env-sourced). Quota enforcement
-// works with a zero Config (Stripe disabled); only Checkout/Portal/webhooks and
-// the metered-usage push require the Stripe keys.
+// Config is the billing configuration (env-sourced). Quota enforcement works with
+// a zero Config (no provider); only Checkout/Portal/webhooks need a provider's
+// keys, and the metered-usage push needs Stripe's.
 type Config struct {
+	// Provider picks who handles NEW checkouts: "stripe" or "polar". Blank means
+	// Stripe when it is configured, else Polar. Webhooks and the customer portal
+	// keep working for both, so existing subscribers survive a switch.
+	Provider string // TRQSH_BILLING_PROVIDER
+
+	PolarAccessToken   string                  // TRQSH_POLAR_ACCESS_TOKEN (polar_oat_…)
+	PolarWebhookSecret string                  // TRQSH_POLAR_WEBHOOK_SECRET (whsec_…)
+	PolarServer        string                  // TRQSH_POLAR_SERVER: "production" (default) | "sandbox"
+	PolarAPIVersion    string                  // TRQSH_POLAR_API_VERSION (blank = polar.DefaultAPIVersion)
+	PolarProducts      map[string]PolarProduct // plan code -> Polar product IDs
+
 	SecretKey     string // TRQSH_STRIPE_SECRET_KEY (sk_test_… / sk_live_…)
 	WebhookSecret string // TRQSH_STRIPE_WEBHOOK_SECRET (whsec_…)
 
@@ -31,8 +44,107 @@ type Config struct {
 	MeteringInterval time.Duration // TRQSH_BILLING_METERING_INTERVAL (0 = off)
 }
 
-// Enabled reports whether Stripe is configured (checkout/portal/meter push).
-func (c Config) Enabled() bool { return c.SecretKey != "" }
+// PolarProduct holds the Polar product IDs that grant a plan. A Polar product has
+// exactly one billing interval, so monthly and annual are separate products.
+type PolarProduct struct {
+	Monthly string
+	Annual  string
+}
+
+// StripeEnabled reports whether the Stripe API can be called.
+func (c Config) StripeEnabled() bool { return c.SecretKey != "" }
+
+// PolarEnabled reports whether the Polar API can be called.
+func (c Config) PolarEnabled() bool { return c.PolarAccessToken != "" }
+
+// Enabled reports whether new checkouts are possible.
+func (c Config) Enabled() bool { return c.ActiveProvider() != "" }
+
+// ActiveProvider returns the provider for new checkouts, or "" when billing is
+// off. An explicitly chosen provider without keys is off, never a silent
+// fallback to the other one.
+func (c Config) ActiveProvider() string {
+	switch {
+	case (c.Provider == "" || c.Provider == store.ProviderStripe) && c.StripeEnabled():
+		return store.ProviderStripe
+	case (c.Provider == "" || c.Provider == store.ProviderPolar) && c.PolarEnabled():
+		return store.ProviderPolar
+	}
+	return ""
+}
+
+// PolarSandbox reports whether Polar calls go to the sandbox environment.
+func (c Config) PolarSandbox() bool { return c.PolarServer == "sandbox" }
+
+// ProductID resolves a plan+cadence to a configured Polar product ID.
+func (c Config) ProductID(plan, cadence string) string {
+	switch cadence {
+	case "monthly":
+		return c.PolarProducts[plan].Monthly
+	case "annual":
+		return c.PolarProducts[plan].Annual
+	}
+	return ""
+}
+
+// planForProductID translates a Polar product back into a plan code.
+func (c Config) planForProductID(id string) (string, bool) {
+	if id == "" {
+		return "", false
+	}
+	for code, p := range c.PolarProducts {
+		if p.Monthly == id || p.Annual == id {
+			return code, true
+		}
+	}
+	return "", false
+}
+
+// Problems lists misconfigurations worth logging at startup.
+func (c Config) Problems() []string {
+	var out []string
+	if c.Provider != "" && c.ActiveProvider() == "" {
+		out = append(out, "TRQSH_BILLING_PROVIDER must be stripe or polar, with that provider's key set; checkout is off")
+	}
+	if c.PolarEnabled() {
+		if c.PolarServer != "production" && c.PolarServer != "sandbox" {
+			out = append(out, "TRQSH_POLAR_SERVER must be production or sandbox; using production")
+		}
+		if c.PolarWebhookSecret == "" {
+			out = append(out, "TRQSH_POLAR_WEBHOOK_SECRET is not set; paid Polar checkouts will not change plans")
+		}
+		if c.ActiveProvider() == store.ProviderPolar {
+			for _, plan := range []string{PlanPro, PlanTeam} {
+				for _, cadence := range []string{"monthly", "annual"} {
+					if c.ProductID(plan, cadence) == "" {
+						out = append(out, "no Polar product configured for "+plan+" "+cadence)
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// WithAppURL points return URLs that are still at their localhost defaults at the
+// real dashboard origin. Explicit TRQSH_BILLING_*_URL values are kept.
+func (c Config) WithAppURL(appURL string) Config {
+	appURL = strings.TrimRight(appURL, "/")
+	if appURL == "" {
+		return c
+	}
+	d := DefaultConfig()
+	if c.SuccessURL == d.SuccessURL {
+		c.SuccessURL = appURL + "/billing?status=success"
+	}
+	if c.CancelURL == d.CancelURL {
+		c.CancelURL = appURL + "/billing?status=cancel"
+	}
+	if c.PortalReturnURL == d.PortalReturnURL {
+		c.PortalReturnURL = appURL + "/billing"
+	}
+	return c
+}
 
 // PriceID resolves a plan+cadence to a configured Stripe price ID.
 // cadence is "monthly" | "annual" | "metered".
@@ -63,10 +175,11 @@ func (c Config) MeterEventName(metric string) string {
 	}
 }
 
-// DefaultConfig returns dev-friendly defaults (Stripe disabled).
+// DefaultConfig returns dev-friendly defaults (no provider).
 func DefaultConfig() Config {
 	return Config{
 		Prices:           map[string]StripePrices{},
+		PolarServer:      "production",
 		SuccessURL:       "http://localhost:3000/billing?status=success",
 		CancelURL:        "http://localhost:3000/billing?status=cancel",
 		PortalReturnURL:  "http://localhost:3000/billing",
@@ -83,6 +196,19 @@ func LoadConfig() Config {
 	env(&c.WebhookSecret, "TRQSH_STRIPE_WEBHOOK_SECRET")
 	env(&c.MeterBandwidth, "TRQSH_STRIPE_METER_BANDWIDTH")
 	env(&c.MeterRequests, "TRQSH_STRIPE_METER_REQUESTS")
+	env(&c.Provider, "TRQSH_BILLING_PROVIDER")
+	c.Provider = strings.ToLower(c.Provider)
+	env(&c.PolarAccessToken, "TRQSH_POLAR_ACCESS_TOKEN")
+	env(&c.PolarWebhookSecret, "TRQSH_POLAR_WEBHOOK_SECRET")
+	env(&c.PolarServer, "TRQSH_POLAR_SERVER")
+	c.PolarServer = strings.ToLower(c.PolarServer)
+	env(&c.PolarAPIVersion, "TRQSH_POLAR_API_VERSION")
+	var pro, team PolarProduct
+	env(&pro.Monthly, "TRQSH_POLAR_PRODUCT_PRO_MONTHLY")
+	env(&pro.Annual, "TRQSH_POLAR_PRODUCT_PRO_ANNUAL")
+	env(&team.Monthly, "TRQSH_POLAR_PRODUCT_TEAM_MONTHLY")
+	env(&team.Annual, "TRQSH_POLAR_PRODUCT_TEAM_ANNUAL")
+	c.PolarProducts = map[string]PolarProduct{PlanPro: pro, PlanTeam: team}
 	env(&c.SuccessURL, "TRQSH_BILLING_SUCCESS_URL")
 	env(&c.CancelURL, "TRQSH_BILLING_CANCEL_URL")
 	env(&c.PortalReturnURL, "TRQSH_BILLING_PORTAL_RETURN_URL")

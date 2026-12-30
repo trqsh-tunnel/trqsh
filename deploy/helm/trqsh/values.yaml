@@ -29,6 +29,8 @@ secrets:
     TRQSH_REDIS_URL: ""
     TRQSH_STRIPE_SECRET_KEY: ""
     TRQSH_STRIPE_WEBHOOK_SECRET: ""
+    TRQSH_POLAR_ACCESS_TOKEN: ""
+    TRQSH_POLAR_WEBHOOK_SECRET: ""
     # Cloudflare API token (Zone.DNS:Edit) for the DNS-01 wildcard cert. Optional:
     # leave empty to use on-demand per-subdomain issuance instead.
     TRQSH_CLOUDFLARE_API_TOKEN: ""

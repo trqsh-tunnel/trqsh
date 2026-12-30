@@ -107,7 +107,7 @@ func (s *Server) handleAdminOrgRename(w http.ResponseWriter, r *http.Request) {
 
 // handleAdminOrgPlan sets an org's plan and optional expiry. months=0 means the
 // plan never expires; 1–120 expires that many months from now. Setting "free"
-// clears the expiry. A live Stripe subscription will overwrite this on its next
+// clears the expiry. A live provider subscription will overwrite this on its next
 // webhook, so the response says so the console can warn.
 func (s *Server) handleAdminOrgPlan(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r, "id")
@@ -204,7 +204,7 @@ func (s *Server) handleAdminOrgDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.liveSubscription(r, id) {
-		writeError(w, http.StatusConflict, "org has a live subscription; cancel it in Stripe first")
+		writeError(w, http.StatusConflict, "org has a live subscription; cancel it with the payment provider first")
 		return
 	}
 	members, _ := s.store.ListOrgMembers(r.Context(), id)

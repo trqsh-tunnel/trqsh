@@ -48,7 +48,7 @@ password when someone leaves.
 | **Tunnels** | Every session across all orgs with agent location; filters for state, type, region, text | – |
 | **API keys** | All keys across orgs | Revoke |
 | **Domains** | All custom domains and reserved subdomains | Force-verify, delete, release |
-| **Billing** | Stripe subscriptions, metering queue, plan catalog | Grant / revoke a plan by email |
+| **Billing** | Stripe and Polar subscriptions, metering queue, plan catalog | Grant / revoke a plan by email |
 | **Audit log** | Filterable history of every change | – |
 | **System** | Runtime, redacted configuration, features, regions | Copy diagnostics |
 
@@ -69,7 +69,7 @@ organizations, domains and subdomains.
 - **Deleting** is permanent. Deleting a user also deletes organizations they alone
   belong to; deleting an organization cascades to its keys, domains, subdomains,
   usage and tunnel history. The server refuses both while an organization still has a
-  live Stripe subscription — cancel it in Stripe first. The UI requires the exact
+  live subscription — cancel it with the payment provider first. The UI requires the exact
   name or email to be typed back.
 
 ## Upgrading

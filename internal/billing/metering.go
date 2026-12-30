@@ -86,7 +86,7 @@ func (s *Service) collectForOrg(ctx context.Context, orgID string, start, end ti
 // Stripe idempotency key, so a retry after a partial failure never double-counts.
 // Returns the number of rows successfully reported.
 func (s *Service) FlushMeteredUsage(ctx context.Context) (int, error) {
-	if !s.cfg.Enabled() || s.stripe == nil {
+	if !s.cfg.StripeEnabled() || s.stripe == nil {
 		return 0, ErrBillingDisabled
 	}
 	pending, err := s.store.PendingMeteredUsage(ctx, 500)

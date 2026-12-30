@@ -862,6 +862,9 @@ func (m *MemStore) UpsertSubscription(_ context.Context, s Subscription) (Subscr
 	if s.CreatedAt.IsZero() {
 		s.CreatedAt = time.Now()
 	}
+	if s.Provider == "" {
+		s.Provider = ProviderStripe
+	}
 	s.UpdatedAt = time.Now()
 	m.subsByOrg[s.OrgID] = s
 	if s.StripeSubID != "" {

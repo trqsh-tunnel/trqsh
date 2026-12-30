@@ -16,6 +16,7 @@ import (
 	"github.com/trqsh-uz/trqsh/internal/api/auth"
 	"github.com/trqsh-uz/trqsh/internal/api/store"
 	"github.com/trqsh-uz/trqsh/internal/billing"
+	"github.com/trqsh-uz/trqsh/internal/billing/polar"
 	"github.com/trqsh-uz/trqsh/internal/billing/stripe"
 	"github.com/trqsh-uz/trqsh/internal/geo"
 )
@@ -72,14 +73,20 @@ func New(cfg Config, log *slog.Logger) (*Server, error) {
 	}
 
 	// Billing (Part 07): always constructed so metered-quota enforcement runs
-	// even when Stripe is disabled (fail-safe — never widens limits). Checkout/
-	// Portal/webhooks are inert until Stripe keys are configured.
-	bcfg := billing.LoadConfig()
+	// even when billing is disabled (fail-safe — never widens limits). Checkout/
+	// Portal/webhooks are inert until a provider's keys are configured.
+	bcfg := billing.LoadConfig().WithAppURL(cfg.AppURL)
+	for _, p := range bcfg.Problems() {
+		log.Warn("billing config", "problem", p)
+	}
 	var sapi stripe.API
-	if bcfg.Enabled() {
+	if bcfg.StripeEnabled() {
 		sapi = stripe.New(bcfg.SecretKey)
 	}
 	s.billing = billing.New(st, sapi, bcfg, log)
+	if bcfg.PolarEnabled() {
+		s.billing.WithPolar(polar.New(bcfg.PolarAccessToken, bcfg.PolarSandbox()).WithAPIVersion(bcfg.PolarAPIVersion))
+	}
 	s.ent.SetQuota(s.billing)
 
 	// Geo/location service: powers /v1/geo region routing and enriches tunnel
@@ -218,8 +225,9 @@ func (s *Server) Router() http.Handler {
 			r.Post("/auth/device/token", s.handleDeviceToken)
 		})
 
-		// Stripe webhooks: public but signature-verified inside the handler.
-		r.Post("/billing/webhooks", s.billing.HandleWebhook)
+		// Provider webhooks: public but signature-verified inside the handlers.
+		r.Post("/billing/webhooks", s.billing.HandleWebhook) // Stripe
+		r.Post("/billing/webhooks/polar", s.billing.HandlePolarWebhook)
 
 		// Authenticated endpoints.
 		r.Group(func(r chi.Router) {
@@ -247,7 +255,7 @@ func (s *Server) Router() http.Handler {
 			r.Get("/tunnels/history", s.handleTunnelHistory)
 			r.Get("/plans", s.handleListPlans)
 
-			// Billing (Part 07): Stripe Checkout, Customer Portal, subscription.
+			// Billing (Part 07): checkout, customer portal, subscription.
 			r.Post("/billing/checkout", s.billing.HandleCheckout)
 			r.Post("/billing/portal", s.billing.HandlePortal)
 			r.Get("/billing/subscription", s.billing.HandleSubscription)
@@ -341,7 +349,7 @@ func (s *Server) opsHandler() http.Handler {
 // Run starts the HTTP server until ctx is canceled.
 func (s *Server) Run(ctx context.Context) error {
 	// Opt-in background metering: collect + push metered usage to Stripe.
-	if bc := s.billing.Config(); bc.Enabled() && bc.MeteringInterval > 0 {
+	if bc := s.billing.Config(); bc.StripeEnabled() && bc.MeteringInterval > 0 {
 		go s.billing.RunMeteringLoop(ctx, bc.MeteringInterval)
 		s.log.Info("billing metering loop started", "interval", bc.MeteringInterval)
 	}

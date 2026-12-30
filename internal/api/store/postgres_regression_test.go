@@ -104,6 +104,27 @@ func TestPostgresBillingAndUsageRegression(t *testing.T) {
 	if got, _ := p.GetOrg(ctx, org.ID); got.Plan != "pro" {
 		t.Fatal("retry did not commit")
 	}
+	eventAt := time.Now().UTC().Truncate(time.Microsecond)
+	for _, want := range []Subscription{
+		{OrgID: org.ID, StripeSubID: "sub_default", Plan: "pro", Status: "active", Provider: ProviderStripe},
+		{OrgID: org.ID, StripeSubID: "psub", Plan: "pro", Status: "active", Provider: ProviderPolar, ProviderEventAt: eventAt},
+	} {
+		in := want
+		if in.Provider == ProviderStripe {
+			in.Provider = "" // blank defaults to Stripe
+		}
+		if _, err := p.UpsertSubscription(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+		got, err := p.GetSubscriptionForOrg(ctx, org.ID)
+		if err != nil || got.Provider != want.Provider || got.StripeSubID != want.StripeSubID || !got.ProviderEventAt.Equal(want.ProviderEventAt) {
+			t.Fatalf("subscription round trip: %+v, %v", got, err)
+		}
+		list, _, err := p.ListSubscriptions(ctx, Query{}, "")
+		if err != nil || len(list) != 1 || list[0].Provider != want.Provider {
+			t.Fatalf("admin subscriptions: %+v, %v", list, err)
+		}
+	}
 	start := time.Now().UTC().Truncate(time.Second)
 	end := start.Add(time.Hour)
 	usage := UsageRecord{EventID: "stable-batch", OrgID: org.ID, BytesIn: 100, WindowStart: start, WindowEnd: end}

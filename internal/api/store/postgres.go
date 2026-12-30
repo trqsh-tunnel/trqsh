@@ -763,13 +763,17 @@ func (p *PostgresStore) UpsertSubscription(ctx context.Context, s Subscription) 
 	if s.CreatedAt.IsZero() {
 		s.CreatedAt = time.Now()
 	}
+	if s.Provider == "" {
+		s.Provider = ProviderStripe
+	}
 	s.UpdatedAt = time.Now()
 	// Upsert keyed by org_id (one active subscription per org).
 	_, err := p.db.ExecContext(ctx,
 		`INSERT INTO subscriptions
 		   (id, org_id, stripe_subscription_id, stripe_customer_id, plan, status,
-		    current_period_end, cancel_at_period_end, created_at, updated_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		    current_period_end, cancel_at_period_end, created_at, updated_at,
+		    provider, provider_event_at)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		 ON CONFLICT (org_id) DO UPDATE SET
 		    stripe_subscription_id = EXCLUDED.stripe_subscription_id,
 		    stripe_customer_id     = EXCLUDED.stripe_customer_id,
@@ -777,23 +781,31 @@ func (p *PostgresStore) UpsertSubscription(ctx context.Context, s Subscription) 
 		    status                 = EXCLUDED.status,
 		    current_period_end     = EXCLUDED.current_period_end,
 		    cancel_at_period_end   = EXCLUDED.cancel_at_period_end,
-		    updated_at             = EXCLUDED.updated_at`,
+		    updated_at             = EXCLUDED.updated_at,
+		    provider               = EXCLUDED.provider,
+		    provider_event_at      = EXCLUDED.provider_event_at`,
 		s.ID, s.OrgID, s.StripeSubID, s.StripeCustomerID, s.Plan, s.Status,
-		nullTime(s.CurrentPeriodEnd), s.CancelAtPeriodEnd, s.CreatedAt, s.UpdatedAt)
+		nullTime(s.CurrentPeriodEnd), s.CancelAtPeriodEnd, s.CreatedAt, s.UpdatedAt,
+		s.Provider, nullTime(s.ProviderEventAt))
 	return s, err
 }
 
 func (p *PostgresStore) GetSubscriptionForOrg(ctx context.Context, orgID string) (Subscription, error) {
 	var s Subscription
-	var end sql.NullTime
+	var end, eventAt sql.NullTime
 	err := p.db.QueryRowContext(ctx,
 		`SELECT id,org_id,stripe_subscription_id,stripe_customer_id,plan,status,
-		        current_period_end,cancel_at_period_end,created_at,updated_at
+		        current_period_end,cancel_at_period_end,created_at,updated_at,
+		        provider,provider_event_at
 		 FROM subscriptions WHERE org_id=$1`, orgID).
 		Scan(&s.ID, &s.OrgID, &s.StripeSubID, &s.StripeCustomerID, &s.Plan, &s.Status,
-			&end, &s.CancelAtPeriodEnd, &s.CreatedAt, &s.UpdatedAt)
+			&end, &s.CancelAtPeriodEnd, &s.CreatedAt, &s.UpdatedAt,
+			&s.Provider, &eventAt)
 	if end.Valid {
 		s.CurrentPeriodEnd = end.Time
+	}
+	if eventAt.Valid {
+		s.ProviderEventAt = eventAt.Time
 	}
 	return s, mapErr(err)
 }

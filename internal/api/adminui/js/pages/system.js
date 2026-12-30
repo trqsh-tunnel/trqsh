@@ -68,6 +68,7 @@ export default async function mount(host) {
             feature(!c.dev_auth, "Password-less sign-in disabled", c.dev_auth ? "ENABLED" : ""),
             ...["github", "google"].map((p) => feature(c.oauth_providers.includes(p), p)),
             feature(s.billing.stripe_enabled, "Stripe", s.billing.stripe_enabled ? (s.billing.webhook_secret_set ? "webhooks signed" : "webhook secret missing") : "off"),
+            feature(s.billing.polar_enabled, "Polar", s.billing.polar_enabled ? (s.billing.polar_webhook_secret_set ? "webhooks signed" : "webhook secret missing") : "off"),
             feature(!!s.geo.header || s.geo.lookup_api_set, "GeoIP", s.geo.header || (s.geo.lookup_api_set ? "lookup API" : "")),
           ),
         }),
@@ -76,7 +77,9 @@ export default async function mount(host) {
           { class: "grid g2" },
           card("Billing", {
             body: kv([
+              ["New checkouts", s.billing.provider ? { stripe: "Stripe", polar: "Polar" }[s.billing.provider] : "off"],
               ["Stripe", s.billing.stripe_enabled ? activeBadge("Configured") : offBadge("Not configured")],
+              ["Polar", s.billing.polar_enabled ? activeBadge(s.billing.polar_sandbox ? "Sandbox" : "Production") : offBadge("Not configured")],
               ["Metering interval", s.billing.metering_interval === "0s" ? "off" : s.billing.metering_interval],
               ["Trial", `${s.billing.trial_days} days`],
               ["Dunning grace", s.billing.dunning_grace],

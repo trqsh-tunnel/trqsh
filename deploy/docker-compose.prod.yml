@@ -133,7 +133,7 @@ services:
     #     dockerfile: deploy/docker/Dockerfile.api
     restart: unless-stopped
     # Load EVERY operator setting from deploy/.env in one shot — OAuth, admin
-    # console, Stripe/billing, and geo/location all come from there, so enabling a
+    # console, Stripe/Polar billing, and geo/location all come from there, so enabling a
     # feature is a `.env` edit + restart, never a compose or code change. The
     # explicit `environment:` block below still wins for the internal/derived
     # values it pins (addresses, DB DSN, TRQSH_ENV=production, …).

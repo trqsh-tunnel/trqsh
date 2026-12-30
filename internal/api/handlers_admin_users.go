@@ -9,7 +9,7 @@ import (
 
 // Admin user management: detail, rename, suspend/unsuspend, delete.
 
-// liveSubscription reports whether the org has a Stripe subscription that is still
+// liveSubscription reports whether the org has a provider subscription that is still
 // billing (so deleting the org or its owner would strand a paying customer).
 func (s *Server) liveSubscription(r *http.Request, orgID string) bool {
 	sub, err := s.store.GetSubscriptionForOrg(r.Context(), orgID)
@@ -17,7 +17,7 @@ func (s *Server) liveSubscription(r *http.Request, orgID string) bool {
 		return false
 	}
 	switch sub.Status {
-	case "active", "trialing", "past_due", "incomplete":
+	case "active", "trialing", "past_due", "incomplete", "paused":
 		return true
 	}
 	return false
@@ -119,7 +119,7 @@ func (s *Server) handleAdminUserEnable(w http.ResponseWriter, r *http.Request) {
 
 // handleAdminUserDelete removes the account, and the orgs it alone belongs to. It
 // is refused while any of those orgs has a billing subscription, because deleting
-// the row would leave Stripe charging a customer that no longer exists.
+// the row would leave the provider charging a customer that no longer exists.
 func (s *Server) handleAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r, "id")
 	u, err := s.store.GetUser(r.Context(), id)
@@ -139,7 +139,7 @@ func (s *Server) handleAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if s.liveSubscription(r, o.ID) {
-			writeError(w, http.StatusConflict, "org "+o.Name+" has a live subscription; cancel it in Stripe first")
+			writeError(w, http.StatusConflict, "org "+o.Name+" has a live subscription; cancel it with the payment provider first")
 			return
 		}
 		removedOrgs = append(removedOrgs, o.ID)

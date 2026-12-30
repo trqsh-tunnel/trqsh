@@ -1,16 +1,18 @@
 package billing
 
 import (
+	"errors"
 	"net/http"
 
+	"github.com/trqsh-uz/trqsh/internal/api/store"
 	"github.com/trqsh-uz/trqsh/internal/billing/stripe"
 )
 
-// HandleCheckout creates a Stripe Checkout Session for the caller's org to
-// subscribe to (or upgrade/downgrade to) a target plan, and returns its URL.
+// HandleCheckout creates a checkout session with the active provider for the
+// caller's org to subscribe to a target plan, and returns its URL.
 //
 //	POST /v1/billing/checkout  {"plan":"pro","cadence":"monthly"}
-//	-> 200 {"url":"https://checkout.stripe.com/...","session_id":"cs_..."}
+//	-> 200 {"url":"https://...","session_id":"..."}
 func (s *Service) HandleCheckout(w http.ResponseWriter, r *http.Request) {
 	if !s.cfg.Enabled() {
 		writeError(w, http.StatusServiceUnavailable, ErrBillingDisabled.Error())
@@ -31,13 +33,32 @@ func (s *Service) HandleCheckout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "unknown or non-billable plan")
 		return
 	}
+	orgID := orgOf(r)
+	current, err := s.store.GetSubscriptionForOrg(r.Context(), orgID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.log.Error("checkout: subscription lookup", "org", orgID, "err", err)
+		writeError(w, http.StatusInternalServerError, "subscription lookup failed")
+		return
+	}
+	provider := s.cfg.ActiveProvider()
+	// A second subscription would bill the org twice. Polar subscribers change
+	// plan in the portal; only a Stripe-to-Stripe checkout keeps its old behavior.
+	if (isLiveStatus(current.Status) || current.Status == "paused") &&
+		(provider == store.ProviderPolar || current.Provider == store.ProviderPolar) {
+		writeError(w, http.StatusConflict, "already subscribed; change or cancel the plan from the billing portal")
+		return
+	}
+	if provider == store.ProviderPolar {
+		s.polarCheckout(w, r, orgID, plan, req.Cadence, current)
+		return
+	}
+
 	priceID := s.cfg.PriceID(req.Plan, req.Cadence)
 	if priceID == "" {
 		writeError(w, http.StatusBadRequest, "no Stripe price configured for this plan/cadence")
 		return
 	}
 
-	orgID := orgOf(r)
 	customerID, err := s.resolveCustomer(r.Context(), orgID)
 	if err != nil {
 		s.log.Error("checkout: resolve customer", "org", orgID, "err", err)
@@ -67,12 +88,12 @@ func (s *Service) HandleCheckout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"url": sess.URL, "session_id": sess.ID})
 }
 
-// HandlePortal creates a Stripe Customer-Portal session so the caller can manage
-// their subscription (update card, cancel, download invoices).
+// HandlePortal creates a customer-portal session with the provider that owns the
+// caller's subscription (update card, cancel, download invoices).
 //
-//	POST /v1/billing/portal -> 200 {"url":"https://billing.stripe.com/..."}
+//	POST /v1/billing/portal -> 200 {"url":"https://..."}
 func (s *Service) HandlePortal(w http.ResponseWriter, r *http.Request) {
-	if !s.cfg.Enabled() {
+	if !s.cfg.StripeEnabled() && !s.cfg.PolarEnabled() {
 		writeError(w, http.StatusServiceUnavailable, ErrBillingDisabled.Error())
 		return
 	}
@@ -82,7 +103,16 @@ func (s *Service) HandlePortal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "org lookup failed")
 		return
 	}
-	if org.StripeCustomerID == "" {
+	sub, err := s.store.GetSubscriptionForOrg(r.Context(), orgID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusInternalServerError, "subscription lookup failed")
+		return
+	}
+	if sub.Provider == store.ProviderPolar {
+		s.polarPortal(w, r, sub)
+		return
+	}
+	if !s.cfg.StripeEnabled() || org.StripeCustomerID == "" {
 		writeError(w, http.StatusBadRequest, "no subscription to manage yet")
 		return
 	}
