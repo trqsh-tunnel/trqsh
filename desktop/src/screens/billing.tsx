@@ -3,7 +3,7 @@ import { ArrowUpRight, CreditCard, RefreshCw } from "lucide-react";
 import { agent, cloud } from "@/lib/agent";
 import { friendlyError } from "@/lib/errors";
 import { bytes, count } from "@/lib/format";
-import { UPGRADE_URL } from "@/lib/links";
+import { SUPPORT_URL, UPGRADE_URL } from "@/lib/links";
 import type { Me } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -133,16 +133,22 @@ export function Billing() {
         </CardHeader>
         <CardContent className="flex flex-wrap items-center justify-between gap-4">
           <p className="max-w-md text-xs leading-7 text-secondary">
-            Free is free. Paid plans have a fixed price. Contact us to upgrade
-            or ask about a payment.
+            Free is free. Paid plans have a fixed price. Upgrade, update your
+            card or cancel on the billing page in your dashboard. Payments are
+            handled by Polar, our payment provider.
           </p>
-          <Button
-            variant="secondary"
-            onClick={() => agent.openURL(UPGRADE_URL)}
-          >
-            Manage your plan
-            <ArrowUpRight />
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={() => agent.openURL(SUPPORT_URL)}>
+              Ask on Telegram
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => agent.openURL(UPGRADE_URL)}
+            >
+              Manage your plan
+              <ArrowUpRight />
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>

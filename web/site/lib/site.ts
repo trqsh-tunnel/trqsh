@@ -14,8 +14,8 @@ const docsUrl = process.env.TRQSH_DOCS_URL || "https://docs.trqsh.uz";
 // Latest desktop release (tags are desktop-v<version> on githubRepo) — drives
 // direct installer URLs in lib/downloads.ts. Independent of the frozen CLI stream.
 const desktopVersion = process.env.TRQSH_DESKTOP_VERSION || "0.3.5";
-// Telegram handle (without @) users message to buy/upgrade a plan. There is no
-// self-serve checkout; the /upgrade page routes people here.
+// Telegram handle (without @) for support and pay-as-you-go questions. Paid
+// plans are bought in the dashboard (see billingUrl below), not here.
 const telegram = (process.env.TRQSH_TELEGRAM || "hamroqulovv").replace(
   /^@/,
   "",
@@ -42,7 +42,7 @@ export const site = {
   tunnelDomain: process.env.TRQSH_BASE_DOMAIN || "trqsh.uz",
   // NOTE (plan/13): /install.sh and /install.ps1 on this origin now serve
   // deprecation stubs (see public/install.sh) — they install nothing.
-  // Sales/upgrade contact (manual, Telegram-only — no Stripe).
+  // Support contact. Card payments run through Polar in the dashboard.
   telegram,
   telegramUrl: `https://t.me/${telegram}`,
 } as const;
@@ -50,6 +50,13 @@ export const site = {
 /** Where "Start free" / "Sign up" go — the dashboard's GitHub/Google OAuth entry (Part 06/05). */
 export const signupUrl = `${dashboardUrl}/login`;
 export const loginUrl = `${dashboardUrl}/login`;
+/**
+ * The dashboard's billing page, where paid plans are bought (Polar checkout).
+ * It goes through /login because that keeps the destination for signed-out
+ * buyers; the dashboard sends anyone already signed in straight on to `next`.
+ */
+export const billingUrl = (cadence: "monthly" | "annual" = "monthly") =>
+  `${dashboardUrl}/login?next=${encodeURIComponent(`/billing?cadence=${cadence}`)}`;
 /** OAuth deep-links straight into the control API (Part 05). */
 export const oauthUrl = (provider: "github" | "google") =>
   `${apiUrl}/v1/auth/oauth/${provider}`;

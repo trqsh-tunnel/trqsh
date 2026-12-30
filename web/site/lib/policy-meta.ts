@@ -2,7 +2,7 @@
 // sitemap can read the review date without loading every policy.
 
 /** Date (YYYY-MM-DD) the policies were last reviewed. Update it with the text. */
-export const policyUpdatedOn = "2026-10-20";
+export const policyUpdatedOn = "2026-12-30";
 
 export const policyLinks = [
   { href: "/privacy", label: "Privacy" },
