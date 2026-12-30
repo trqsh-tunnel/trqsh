@@ -307,8 +307,8 @@ paths:
         "409": { description: No console is currently attached to this session }
   /billing/checkout:
     post:
-      summary: Create a Stripe Checkout Session to subscribe to / change plan (Part 07)
-      description: Optional operator-enabled Stripe integration. The hosted website may use a manual contact-based upgrade flow instead.
+      summary: Create a checkout session to subscribe to a plan (Part 07)
+      description: Optional operator-enabled Stripe or Polar integration. The hosted website may use a manual contact-based upgrade flow instead.
       requestBody:
         required: true
         content:
@@ -321,15 +321,16 @@ paths:
                 cadence: { type: string, enum: [monthly, annual, metered], default: monthly }
       responses:
         "200": { description: Checkout URL, content: { application/json: { schema: { type: object, properties: { url: { type: string }, session_id: { type: string } } } } } }
-        "400": { description: Unknown/non-billable plan or no price configured }
-        "503": { description: Stripe not configured }
+        "400": { description: Unknown/non-billable plan or no price/product configured }
+        "409": { description: Already subscribed; change the plan from the billing portal }
+        "503": { description: No payment provider configured }
   /billing/portal:
     post:
-      summary: Create a Stripe Customer-Portal session (manage/cancel/invoices)
+      summary: Create a customer-portal session with the subscription's provider (manage/cancel/invoices)
       responses:
         "200": { description: Portal URL, content: { application/json: { schema: { type: object, properties: { url: { type: string } } } } } }
         "400": { description: No subscription to manage yet }
-        "503": { description: Stripe not configured }
+        "503": { description: Payment provider not configured }
   /billing/subscription:
     get:
       summary: The caller org's current plan + subscription
@@ -353,6 +354,19 @@ paths:
       responses:
         "200": { description: Processed (or duplicate ignored) }
         "400": { description: Invalid signature or payload }
+        "503": { description: Webhook secret not configured }
+  /billing/webhooks/polar:
+    post:
+      summary: Polar webhook receiver (public; Standard Webhooks signature verified). Source of truth for Polar plan state.
+      security: []
+      parameters:
+        - { name: webhook-id, in: header, required: true, schema: { type: string } }
+        - { name: webhook-timestamp, in: header, required: true, schema: { type: string } }
+        - { name: webhook-signature, in: header, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Processed, not relevant, or duplicate ignored }
+        "400": { description: Invalid signature or payload }
+        "500": { description: Temporary failure; the provider should retry }
         "503": { description: Webhook secret not configured }
 components:
   securitySchemes:
@@ -396,10 +410,11 @@ components:
       properties:
         id: { type: string }
         org_id: { type: string }
-        stripe_subscription_id: { type: string }
-        stripe_customer_id: { type: string }
+        provider: { type: string, enum: [stripe, polar] }
+        stripe_subscription_id: { type: string, description: "The provider's subscription ID" }
+        stripe_customer_id: { type: string, description: "The provider's customer ID" }
         plan: { type: string, enum: [free, pro, team, payg] }
-        status: { type: string, enum: [active, trialing, past_due, canceled, incomplete] }
+        status: { type: string, enum: [active, trialing, past_due, canceled, incomplete, incomplete_expired, unpaid, paused, trial_ended] }
         current_period_end: { type: string, format: date-time }
         cancel_at_period_end: { type: boolean }
     RemoteSession:
