@@ -162,6 +162,12 @@ func (s *Server) allowTLSName(ctx context.Context, name string) bool {
 	if platform.ControlPlaneHost(name, s.cfg.BaseDomain) {
 		return true
 	}
+	// Allow this edge's own configured public hostname (e.g. eu.edge.trqsh.uz)
+	// so Let's Encrypt TLS-ALPN-01 can certify regional edge endpoints for free
+	// without requiring a wildcard certificate.
+	if s.cfg.PublicHost != "" && strings.EqualFold(name, strings.TrimSuffix(s.cfg.PublicHost, ".")) {
+		return true
+	}
 	// Tunnel or custom domain: allow only if bound on this edge or present in the
 	// shared registry — i.e. an agent proved control and the control plane verified it.
 	// TLS passthrough tunnels own their own certificates, so never issue for them.

@@ -52,27 +52,28 @@ func ReadStreamInit(r io.Reader) (*StreamInit, error) {
 	return s, nil
 }
 
+func appendProtoMessageFrame(dst []byte, m proto.Message) ([]byte, error) {
+	start := len(dst)
+	dst = append(dst, 0, 0, 0, 0)
+	var err error
+	dst, err = proto.MarshalOptions{}.MarshalAppend(dst, m)
+	if err != nil {
+		return dst, fmt.Errorf("trqsh/proto: marshal: %w", err)
+	}
+	payloadLen := len(dst) - start - 4
+	if payloadLen > MaxFrameSize {
+		return dst, ErrFrameTooLarge
+	}
+	binary.BigEndian.PutUint32(dst[start:start+4], uint32(payloadLen)) // #nosec G115 -- payloadLen <= MaxFrameSize (1 MiB), checked above
+	return dst, nil
+}
+
 func writeFramed(w io.Writer, m proto.Message) error {
 	bp := frameBufPool.Get().(*[]byte)
-	buf := (*bp)[:4]
-	buf, err := proto.MarshalOptions{}.MarshalAppend(buf, m)
-	if err != nil {
-		if cap(buf) <= maxPooledFrameBuf {
-			*bp = buf[:0]
-			frameBufPool.Put(bp)
-		}
-		return fmt.Errorf("trqsh/proto: marshal: %w", err)
+	buf, err := appendProtoMessageFrame((*bp)[:0], m)
+	if err == nil {
+		_, err = w.Write(buf)
 	}
-	payloadLen := len(buf) - 4
-	if payloadLen > MaxFrameSize {
-		if cap(buf) <= maxPooledFrameBuf {
-			*bp = buf[:0]
-			frameBufPool.Put(bp)
-		}
-		return ErrFrameTooLarge
-	}
-	binary.BigEndian.PutUint32(buf[:4], uint32(payloadLen)) // #nosec G115 -- payloadLen <= MaxFrameSize (1 MiB), checked above
-	_, err = w.Write(buf)
 	if cap(buf) <= maxPooledFrameBuf {
 		*bp = buf[:0]
 		frameBufPool.Put(bp)

@@ -27,12 +27,17 @@ func (a *Agent) handleSessionDown(gen uint64, cause error) {
 	closed := a.closed
 	identityGen := a.identityGen
 	sess := a.sess
+	poolCancel := a.poolCancel
 	a.sess = nil
+	a.poolCancel = nil
 	prev := make([]*activeTunnel, 0, len(a.tunnels))
 	for _, t := range a.tunnels {
 		prev = append(prev, t)
 	}
 	a.mu.Unlock()
+	if poolCancel != nil {
+		poolCancel()
+	}
 	a.clearUDPFlows()
 	if sess != nil {
 		_ = sess.CloseWithError(0, "session down")

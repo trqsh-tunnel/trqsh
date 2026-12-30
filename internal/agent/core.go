@@ -173,6 +173,7 @@ type Agent struct {
 	plan        string
 	kind        string
 	activeEdge  string
+	poolCancel  context.CancelFunc
 	tunnels     map[string]*activeTunnel
 
 	udpFlowsMu sync.RWMutex
@@ -400,13 +401,17 @@ func (a *Agent) resetIdentity(token string, loggedOut bool) {
 	a.identityGen++
 	a.sessGen.Add(1)
 	sess := a.sess
-	a.sess, a.control = nil, nil
+	poolCancel := a.poolCancel
+	a.sess, a.control, a.poolCancel = nil, nil, nil
 	a.connected = false
 	a.accountID, a.plan, a.kind, a.activeEdge = "", "", "", ""
 	a.cfg.APIKey = token
 	a.loggedOut = loggedOut
 	a.tunnels = make(map[string]*activeTunnel)
 	a.mu.Unlock()
+	if poolCancel != nil {
+		poolCancel()
+	}
 	a.clearUDPFlows()
 	if sess != nil {
 		_ = sess.CloseWithError(0, "identity changed")
@@ -563,8 +568,13 @@ func (a *Agent) Shutdown(_ context.Context) error {
 	}
 	a.closed = true
 	sess := a.sess
+	poolCancel := a.poolCancel
+	a.poolCancel = nil
 	a.mu.Unlock()
 
+	if poolCancel != nil {
+		poolCancel()
+	}
 	a.cancel()
 	if sess != nil {
 		_ = sess.CloseWithError(0, "agent shutdown")

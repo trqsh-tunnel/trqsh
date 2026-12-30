@@ -2,12 +2,14 @@ package agent
 
 import (
 	"bufio"
+	"compress/gzip"
 	"crypto/tls"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,7 +31,18 @@ var (
 	}
 	agentBufioReaderPool = sync.Pool{
 		New: func() any {
-			return bufio.NewReaderSize(nil, 4096)
+			return bufio.NewReaderSize(nil, 32<<10)
+		},
+	}
+	agentBufioWriterPool = sync.Pool{
+		New: func() any {
+			return bufio.NewWriterSize(nil, 32<<10)
+		},
+	}
+	agentGzipPool = sync.Pool{
+		New: func() any {
+			zw, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+			return zw
 		},
 	}
 	agentUDPFramePool = sync.Pool{
@@ -83,6 +96,8 @@ func (a *Agent) handleDataStream(st tunnel.Stream) {
 	at.metrics.connections.Add(1)
 
 	switch strings.ToLower(si.Proto) {
+	case proto.FeatureBinaryHTTP:
+		a.forwardHTTPBinary(st, at, si)
 	case "http", "https":
 		a.forwardHTTP(st, at, si)
 	case "udp":
@@ -216,7 +231,14 @@ func (a *Agent) forwardHTTP(st tunnel.Stream, at *activeTunnel, si *proto.Stream
 		respHeaders = hdrMap(resp.Header)
 	}
 
-	writeErr := resp.Write(st)
+	bw := agentBufioWriterPool.Get().(*bufio.Writer)
+	bw.Reset(st)
+	writeErr := resp.Write(bw)
+	if writeErr == nil {
+		writeErr = bw.Flush()
+	}
+	bw.Reset(nil)
+	agentBufioWriterPool.Put(bw)
 	_ = resp.Body.Close()
 	if writeErr != nil {
 		return
@@ -245,6 +267,338 @@ func (a *Agent) forwardHTTP(st tunnel.Stream, at *activeTunnel, si *proto.Stream
 			LocalAddr:   localAddr,
 		})
 		a.emit(Event{Type: "request", Request: &captured})
+	}
+}
+
+// forwardHTTPBinary handles binary-framed HTTP streams (Proto="http-bin"):
+// reads a single length-prefixed HTTPRequestMeta frame, executes the local
+// RoundTrip over the pooled transport, optionally gzip-compresses uncompressed
+// text/JS/CSS/JSON responses before crossing the WAN, and streams a single
+// HTTPResponseMeta frame + raw body bytes straight back to the edge.
+func (a *Agent) forwardHTTPBinary(st tunnel.Stream, at *activeTunnel, si *proto.StreamInit) {
+	br := agentBufioReaderPool.Get().(*bufio.Reader)
+	br.Reset(st)
+	defer func() {
+		br.Reset(nil)
+		agentBufioReaderPool.Put(br)
+	}()
+
+	reqMeta, err := proto.ReadHTTPRequestMeta(br)
+	if err != nil {
+		return
+	}
+	start := time.Now()
+
+	parsedURL, err := url.ParseRequestURI(reqMeta.RequestURI)
+	if err != nil {
+		_ = proto.WriteHTTPResponseMeta(st, &proto.HTTPResponseMeta{
+			StatusCode:    http.StatusBadRequest,
+			ContentLength: int64(len("bad request\n")),
+			Headers:       http.Header{"Content-Type": []string{"text/plain"}},
+		})
+		_, _ = io.WriteString(st, "bad request\n")
+		return
+	}
+
+	inspectOn := a.cfg.Inspector.Enabled
+	reqMethod := reqMeta.Method
+	reqHost := reqMeta.Host
+	reqPath := reqMeta.RequestURI
+	var reqHeaders map[string]string
+	if inspectOn {
+		reqHeaders = hdrMap(reqMeta.Headers)
+	}
+
+	clientAcceptsGzip := acceptsGzip(reqMeta.Headers)
+
+	var body io.ReadCloser = http.NoBody
+	reqCap := &capWriter{max: 0}
+	if inspectOn {
+		reqCap.max = inspect.MaxBodyCapture
+	}
+	if reqMeta.ContentLength > 0 {
+		body = &teeReadCloser{r: io.TeeReader(io.LimitReader(br, reqMeta.ContentLength), reqCap), c: io.NopCloser(nil)}
+	} else if reqMeta.ContentLength < 0 {
+		body = &teeReadCloser{r: io.TeeReader(br, reqCap), c: io.NopCloser(nil)}
+	}
+
+	useHTTPS := isLocalHTTPS(at.spec)
+	upProto := strings.ToLower(strings.TrimSpace(at.spec.UpstreamProto))
+	if upProto == "h2" {
+		useHTTPS = true
+	}
+	localAddr := normalizeLocalAddr(at.spec.Addr)
+	if useHTTPS {
+		parsedURL.Scheme = "https"
+	} else {
+		parsedURL.Scheme = "http"
+	}
+	parsedURL.Host = localAddr
+
+	req := (&http.Request{
+		Method:        reqMethod,
+		URL:           parsedURL,
+		Proto:         "HTTP/1.1",
+		ProtoMajor:    1,
+		ProtoMinor:    1,
+		Header:        reqMeta.Headers,
+		Body:          body,
+		ContentLength: reqMeta.ContentLength,
+		Host:          reqHost,
+	}).WithContext(a.ctx)
+	if req.Header == nil {
+		req.Header = make(http.Header)
+	}
+	stripHopHeaders(req.Header)
+
+	var rt http.RoundTripper
+	switch upProto {
+	case "h2c", "grpc":
+		rt = a.localH2CTransport()
+	case "h2":
+		rt = a.localH2Transport()
+	default:
+		if useHTTPS {
+			rt = a.localTLSTransport()
+		} else {
+			rt = a.localTransport()
+		}
+	}
+
+	resp, err := rt.RoundTrip(req)
+	if err != nil {
+		const msg = "local service unreachable\n"
+		_ = proto.WriteHTTPResponseMeta(st, &proto.HTTPResponseMeta{
+			StatusCode:    http.StatusBadGateway,
+			ContentLength: int64(len(msg)),
+			Headers:       http.Header{"Content-Type": []string{"text/plain"}},
+		})
+		_, _ = io.WriteString(st, msg)
+		a.emit(Event{Type: "error", Err: "forward to " + at.spec.Addr + ": " + err.Error()})
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	status := resp.StatusCode
+	hdrs := resp.Header.Clone()
+	if hdrs == nil {
+		hdrs = make(http.Header)
+	}
+	stripHopHeaders(hdrs)
+
+	compress := clientAcceptsGzip && shouldCompressResponse(reqMethod, resp)
+	respCL := resp.ContentLength
+	if compress {
+		hdrs.Set("Content-Encoding", "gzip")
+		appendVary(hdrs, "Accept-Encoding")
+		hdrs.Del("Content-Length")
+		hdrs.Del("Accept-Ranges")
+		respCL = -1
+	}
+
+	var respHeaders map[string]string
+	if inspectOn {
+		respHeaders = hdrMap(hdrs)
+	}
+
+	respCap := &capWriter{max: 0}
+	if inspectOn && !shouldSkipInspectorBody(reqPath, hdrs) {
+		respCap.max = inspect.MaxBodyCapture
+	}
+	var srcBody io.Reader = http.NoBody
+	if resp.Body != nil && resp.Body != http.NoBody {
+		srcBody = io.TeeReader(resp.Body, respCap)
+	}
+
+	bw := agentBufioWriterPool.Get().(*bufio.Writer)
+	bw.Reset(st)
+	defer func() {
+		bw.Reset(nil)
+		agentBufioWriterPool.Put(bw)
+	}()
+
+	if err := proto.WriteHTTPResponseMeta(bw, &proto.HTTPResponseMeta{
+		StatusCode:    status,
+		ContentLength: respCL,
+		Headers:       hdrs,
+	}); err != nil {
+		return
+	}
+
+	noBody := reqMethod == http.MethodHead || status == http.StatusNoContent || status == http.StatusNotModified || (status >= 100 && status < 200)
+	var writeErr error
+	if !noBody {
+		if compress {
+			zw := agentGzipPool.Get().(*gzip.Writer)
+			zw.Reset(bw)
+			_, writeErr = copyPooled(zw, srcBody)
+			if cerr := zw.Close(); writeErr == nil {
+				writeErr = cerr
+			}
+			zw.Reset(io.Discard)
+			agentGzipPool.Put(zw)
+		} else if isStreamingResponseHeaders(hdrs) {
+			writeErr = bw.Flush()
+			if writeErr == nil {
+				writeErr = copyFlushToStream(st, srcBody)
+			}
+		} else {
+			_, writeErr = copyPooled(bw, srcBody)
+		}
+	}
+	if writeErr == nil {
+		writeErr = bw.Flush()
+	}
+	if writeErr != nil {
+		return
+	}
+
+	at.metrics.requests.Add(1)
+	at.metrics.bytesIn.Add(reqCap.total)
+	at.metrics.bytesOut.Add(respCap.total)
+
+	if inspectOn {
+		scheme := "http"
+		if si.Meta != nil && si.Meta["scheme"] != "" {
+			scheme = si.Meta["scheme"]
+		}
+		captured := a.insp.Add(inspect.CapturedRequest{
+			TunnelID:    at.clientTunnelID,
+			Proto:       scheme,
+			Method:      reqMethod,
+			Host:        reqHost,
+			Path:        reqPath,
+			Status:      status,
+			StartedAt:   start,
+			DurationMs:  time.Since(start).Milliseconds(),
+			ReqHeaders:  reqHeaders,
+			RespHeaders: respHeaders,
+			ReqBody:     reqCap.buf,
+			RespBody:    respCap.buf,
+			BytesIn:     reqCap.total,
+			BytesOut:    respCap.total,
+			LocalAddr:   localAddr,
+		})
+		a.emit(Event{Type: "request", Request: &captured})
+	}
+}
+
+func acceptsGzip(h http.Header) bool {
+	if h == nil {
+		return false
+	}
+	for _, v := range h.Values("Accept-Encoding") {
+		for _, part := range strings.Split(v, ",") {
+			enc, _, _ := strings.Cut(part, ";")
+			if strings.EqualFold(strings.TrimSpace(enc), "gzip") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func shouldCompressResponse(method string, resp *http.Response) bool {
+	if resp == nil || method == http.MethodHead {
+		return false
+	}
+	if resp.StatusCode < 200 || resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotModified || resp.StatusCode == http.StatusPartialContent {
+		return false
+	}
+	if resp.Header.Get("Content-Encoding") != "" {
+		return false
+	}
+	if resp.ContentLength >= 0 && resp.ContentLength < 1024 {
+		return false
+	}
+	if isStreamingResponseHeaders(resp.Header) {
+		return false
+	}
+	ct := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Type")))
+	if semi := strings.IndexByte(ct, ';'); semi >= 0 {
+		ct = strings.TrimSpace(ct[:semi])
+	}
+	if strings.HasPrefix(ct, "text/") {
+		return true
+	}
+	switch ct {
+	case "application/javascript",
+		"application/x-javascript",
+		"application/json",
+		"application/xml",
+		"application/xhtml+xml",
+		"application/rss+xml",
+		"application/atom+xml",
+		"application/wasm",
+		"image/svg+xml":
+		return true
+	}
+	return false
+}
+
+func isStreamingResponseHeaders(h http.Header) bool {
+	if h == nil {
+		return false
+	}
+	if strings.EqualFold(strings.TrimSpace(h.Get("X-Accel-Buffering")), "no") {
+		return true
+	}
+	ct := strings.ToLower(h.Get("Content-Type"))
+	return strings.HasPrefix(ct, "text/event-stream") ||
+		strings.HasPrefix(ct, "application/x-ndjson") ||
+		strings.HasPrefix(ct, "application/grpc") ||
+		strings.HasPrefix(ct, "multipart/x-mixed-replace")
+}
+
+func appendVary(h http.Header, token string) {
+	for _, v := range h.Values("Vary") {
+		for _, part := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), token) {
+				return
+			}
+		}
+	}
+	h.Add("Vary", token)
+}
+
+func shouldSkipInspectorBody(reqPath string, h http.Header) bool {
+	p := strings.ToLower(reqPath)
+	if q := strings.IndexByte(p, '?'); q >= 0 {
+		p = p[:q]
+	}
+	if strings.Contains(p, "/_next/static/") || strings.Contains(p, "/node_modules/") {
+		return true
+	}
+	for _, ext := range []string{".js", ".mjs", ".css", ".map", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".wasm", ".mp4", ".webm"} {
+		if strings.HasSuffix(p, ext) {
+			return true
+		}
+	}
+	ct := strings.ToLower(h.Get("Content-Type"))
+	return strings.HasPrefix(ct, "image/") ||
+		strings.HasPrefix(ct, "font/") ||
+		strings.HasPrefix(ct, "video/") ||
+		strings.HasPrefix(ct, "audio/") ||
+		strings.HasPrefix(ct, "application/wasm")
+}
+
+func copyFlushToStream(dst io.Writer, src io.Reader) error {
+	bp := agentCopyBufPool.Get().(*[]byte)
+	defer agentCopyBufPool.Put(bp)
+	buf := *bp
+	for {
+		nr, rerr := src.Read(buf)
+		if nr > 0 {
+			if _, werr := dst.Write(buf[:nr]); werr != nil {
+				return werr
+			}
+		}
+		if rerr != nil {
+			if rerr == io.EOF {
+				return nil
+			}
+			return rerr
+		}
 	}
 }
 
@@ -389,6 +743,12 @@ func writeAgentUDPFrame(st tunnel.Stream, payload []byte) error {
 }
 
 func copyPooled(dst io.Writer, src io.Reader) (int64, error) {
+	if _, ok := src.(io.WriterTo); ok {
+		return io.Copy(dst, src)
+	}
+	if _, ok := dst.(io.ReaderFrom); ok {
+		return io.Copy(dst, src)
+	}
 	bp := agentCopyBufPool.Get().(*[]byte)
 	defer agentCopyBufPool.Put(bp)
 	return io.CopyBuffer(dst, src, *bp)
