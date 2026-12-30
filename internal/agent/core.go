@@ -154,12 +154,11 @@ type Agent struct {
 
 	localRT      http.RoundTripper // pooled keep-alive transport to local HTTP services
 	localOnce    sync.Once
-	localTLSRT   http.RoundTripper // pooled keep-alive transport to local HTTPS services
-	localTLSOnce sync.Once
 	localH2CRT   http.RoundTripper // pooled HTTP/2 cleartext (h2c / gRPC) transport
 	localH2COnce sync.Once
+	localTLSMu   sync.Mutex
+	localTLSRT   http.RoundTripper // pooled keep-alive transport to local HTTPS services
 	localH2RT    http.RoundTripper // pooled HTTP/2 over TLS (h2 / gRPC-TLS) transport
-	localH2Once  sync.Once
 
 	mu          sync.RWMutex
 	connectMu   sync.Mutex
@@ -173,6 +172,7 @@ type Agent struct {
 	accountID   string
 	plan        string
 	kind        string
+	activeEdge  string
 	tunnels     map[string]*activeTunnel
 
 	udpFlowsMu sync.RWMutex
@@ -256,7 +256,9 @@ func (a *Agent) localTransport() http.RoundTripper {
 // Certificate verification is enabled by default and can be relaxed explicitly
 // for self-signed dev servers via TRQSH_LOCAL_TLS_INSECURE or TRQSH_INSECURE.
 func (a *Agent) localTLSConfig(nextProtos ...string) *tls.Config {
+	a.mu.RLock()
 	skipVerify := a.cfg.Insecure || a.cfg.LocalTLSInsecure
+	a.mu.RUnlock()
 	return &tls.Config{
 		MinVersion:         tls.VersionTLS12,
 		InsecureSkipVerify: skipVerify, // #nosec G402 -- explicit dev opt-in via TRQSH_LOCAL_TLS_INSECURE / TRQSH_INSECURE
@@ -267,7 +269,9 @@ func (a *Agent) localTLSConfig(nextProtos ...string) *tls.Config {
 // localTLSTransport returns a pooled keep-alive transport for local HTTPS
 // upstreams (e.g. https://localhost:8443).
 func (a *Agent) localTLSTransport() http.RoundTripper {
-	a.localTLSOnce.Do(func() {
+	a.localTLSMu.Lock()
+	defer a.localTLSMu.Unlock()
+	if a.localTLSRT == nil {
 		a.localTLSRT = &http.Transport{
 			DialContext: (&net.Dialer{
 				Timeout:   localDialTimeout,
@@ -283,7 +287,7 @@ func (a *Agent) localTLSTransport() http.RoundTripper {
 			DisableCompression:    true,
 			ExpectContinueTimeout: time.Second,
 		}
-	})
+	}
 	return a.localTLSRT
 }
 
@@ -314,7 +318,9 @@ func (a *Agent) localH2CTransport() http.RoundTripper {
 // localH2Transport returns a pooled HTTP/2-over-TLS transport for local TLS
 // gRPC and HTTP/2 services.
 func (a *Agent) localH2Transport() http.RoundTripper {
-	a.localH2Once.Do(func() {
+	a.localTLSMu.Lock()
+	defer a.localTLSMu.Unlock()
+	if a.localH2RT == nil {
 		var protos http.Protocols
 		protos.SetHTTP2(true)
 		a.localH2RT = &http.Transport{
@@ -332,7 +338,7 @@ func (a *Agent) localH2Transport() http.RoundTripper {
 			DisableCompression:    true,
 			ExpectContinueTimeout: time.Second,
 		}
-	})
+	}
 	return a.localH2RT
 }
 
@@ -396,7 +402,7 @@ func (a *Agent) resetIdentity(token string, loggedOut bool) {
 	sess := a.sess
 	a.sess, a.control = nil, nil
 	a.connected = false
-	a.accountID, a.plan, a.kind = "", "", ""
+	a.accountID, a.plan, a.kind, a.activeEdge = "", "", "", ""
 	a.cfg.APIKey = token
 	a.loggedOut = loggedOut
 	a.tunnels = make(map[string]*activeTunnel)
@@ -413,13 +419,71 @@ func (a *Agent) resetIdentity(token string, loggedOut bool) {
 func (a *Agent) Status() Status {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
+	edge := a.activeEdge
+	if edge == "" {
+		edge = a.cfg.Server
+	}
 	return Status{
 		Connected: a.connected,
 		AccountID: a.accountID,
 		Plan:      a.plan,
-		Edge:      a.cfg.Server,
+		Edge:      edge,
 		Kind:      a.kind,
 	}
+}
+
+// RuntimeConfig is the mutable subset of agent configuration exposed to the
+// Desktop Settings screen (region preference and local HTTPS TLS verification).
+type RuntimeConfig struct {
+	Region           string `json:"region"`
+	LocalTLSInsecure bool   `json:"local_tls_insecure"`
+}
+
+// RuntimeConfig returns the current mutable runtime settings.
+func (a *Agent) RuntimeConfig() RuntimeConfig {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	r := strings.TrimSpace(a.cfg.Region)
+	if r == "" {
+		r = "auto"
+	}
+	return RuntimeConfig{
+		Region:           r,
+		LocalTLSInsecure: a.cfg.LocalTLSInsecure,
+	}
+}
+
+// UpdateRuntimeConfig updates region / local_tls_insecure in memory and on
+// disk. Changing Region resets the active edge session (if connected) so the
+// reconnect loop immediately re-dials the newly chosen PoP and rebinds tunnels.
+func (a *Agent) UpdateRuntimeConfig(rc RuntimeConfig) error {
+	region := strings.ToLower(strings.TrimSpace(rc.Region))
+	if region == "" {
+		region = "auto"
+	}
+	a.mu.Lock()
+	regionChanged := !strings.EqualFold(a.cfg.Region, region)
+	tlsChanged := a.cfg.LocalTLSInsecure != rc.LocalTLSInsecure
+	a.cfg.Region = region
+	a.cfg.LocalTLSInsecure = rc.LocalTLSInsecure
+	cfgCopy := a.cfg
+	sess := a.sess
+	a.mu.Unlock()
+
+	if tlsChanged {
+		a.localTLSMu.Lock()
+		a.localTLSRT = nil
+		a.localH2RT = nil
+		a.localTLSMu.Unlock()
+	}
+
+	if err := cfgCopy.Save(DefaultConfigPath()); err != nil {
+		return err
+	}
+	if regionChanged && sess != nil {
+		_ = sess.CloseWithError(0, "region changed")
+	}
+	return nil
 }
 
 // List returns snapshots of all active tunnels.

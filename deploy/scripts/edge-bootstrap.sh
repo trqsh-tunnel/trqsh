@@ -28,6 +28,9 @@ net.ipv4.tcp_fastopen = 3
 # Keep OS outbound ephemeral ports cleanly above trqsh's 10000-49999 tunnel pool
 net.ipv4.ip_local_port_range = 50000 65535
 
+# Allow distroless nonroot container (uid 65532) to bind :80/:443 in hostNetwork mode
+net.ipv4.ip_unprivileged_port_start = 80
+
 # Conntrack headroom for high-PPS UDP & TCP tunnels
 net.netfilter.nf_conntrack_max = 524288
 EOF

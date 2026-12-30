@@ -18,11 +18,13 @@
 import type {
   AddedDomain,
   AgentEvent,
+  AgentRuntimeConfig,
   ApiKey,
   CapturedRequest,
   CreatedApiKey,
   CustomDomain,
   DeviceStart,
+  EdgeRegion,
   Me,
   OAuthPollResult,
   ReservedSubdomain,
@@ -212,6 +214,8 @@ export interface AgentAPI {
   replay(id: string): Promise<void>;
   settings(): Promise<AppSettings>;
   saveSettings(s: AppSettings): Promise<void>;
+  config(): Promise<AgentRuntimeConfig>;
+  saveConfig(c: AgentRuntimeConfig): Promise<AgentRuntimeConfig>;
   checkUpdate(): Promise<UpdateInfo>;
   /** Begin a QR remote-pairing session (phone viewer). */
   remoteStart(): Promise<RemoteStart>;
@@ -302,6 +306,8 @@ export const agent: AgentAPI = {
       /* ignore */
     }
   },
+  config: () => api<AgentRuntimeConfig>("GET", "/config"),
+  saveConfig: (c) => api<AgentRuntimeConfig>("POST", "/config", c),
 
   // Ask the agent for the latest published desktop release (it queries the
   // public GitHub releases from Go, so there's no WebView CORS/CSP issue), then
@@ -384,6 +390,8 @@ export const agent: AgentAPI = {
 export const cloud = {
   /** Profile + effective plan (+ expiry) + monthly usage in one call. */
   me: () => api<Me>("GET", "/cloud/me"),
+  /** Available regional edge PoPs (eu / us / ap). */
+  regions: () => api<EdgeRegion[]>("GET", "/cloud/regions"),
   keys: {
     list: () => api<ApiKey[]>("GET", "/cloud/keys"),
     create: (name: string) =>
