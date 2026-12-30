@@ -120,7 +120,12 @@ func generateForwardClientTLSConfig(token string) (*tls.Config, error) {
 
 // Forwarder hands a public connection off to the edge that actually owns a route.
 type Forwarder interface {
+	// Dial opens a dedicated connection, for upgrades and peers that can't pool.
 	Dial(ctx context.Context, edgeID string, route Route, scheme, clientAddr string) (net.Conn, error)
+	// RoundTrip relays one request over a shared connection (see forward_pool.go).
+	RoundTrip(ctx context.Context, edgeID string, fr *forwardRequest) (*http.Response, error)
+	// Close drops idle shared connections.
+	Close()
 }
 
 type cachedEdgeAddr struct {
@@ -136,9 +141,11 @@ type dialForwarder struct {
 	token     string
 	timeout   time.Duration
 	clientTLS *tls.Config
+	pool      *http.Transport
 
-	mu        sync.RWMutex
-	edgeCache map[string]cachedEdgeAddr
+	mu          sync.RWMutex
+	edgeCache   map[string]cachedEdgeAddr
+	legacyPeers map[string]time.Time // peer address -> when to try pooling again
 }
 
 type noForwarder struct{}
@@ -151,18 +158,27 @@ func newForwarder(cfg Config, reg Registry) Forwarder {
 	if err != nil {
 		return noForwarder{}
 	}
-	return &dialForwarder{
-		reg:       reg,
-		token:     cfg.InternalToken,
-		timeout:   forwardDialTimeout,
-		clientTLS: clientTLS,
-		edgeCache: make(map[string]cachedEdgeAddr),
+	f := &dialForwarder{
+		reg:         reg,
+		token:       cfg.InternalToken,
+		timeout:     forwardDialTimeout,
+		clientTLS:   clientTLS,
+		edgeCache:   make(map[string]cachedEdgeAddr),
+		legacyPeers: make(map[string]time.Time),
 	}
+	f.pool = f.newPool()
+	return f
 }
 
 func (noForwarder) Dial(context.Context, string, Route, string, string) (net.Conn, error) {
 	return nil, errNoForward
 }
+
+func (noForwarder) RoundTrip(context.Context, string, *forwardRequest) (*http.Response, error) {
+	return nil, errNoForward
+}
+
+func (noForwarder) Close() {}
 
 func (f *dialForwarder) lookupEdgeAddr(ctx context.Context, edgeID string) (string, bool, error) {
 	now := time.Now()
@@ -197,39 +213,51 @@ func (f *dialForwarder) Dial(ctx context.Context, edgeID string, route Route, sc
 	if !ok {
 		return nil, fmt.Errorf("server: forward %s: edge %q has no forwarding address", route.Key(), edgeID)
 	}
-	d := net.Dialer{Timeout: f.timeout}
-	raw, err := d.DialContext(ctx, "tcp", addr)
+	conn, err := f.connect(ctx, addr, f.clientTLS.Clone())
+	if err == nil {
+		err = f.writeHeader(conn, scheme, clientAddr)
+	}
 	if err != nil {
 		f.invalidateEdge(edgeID)
-		return nil, fmt.Errorf("server: forward %s: dial %s: %w", route.Key(), addr, err)
+		return nil, fmt.Errorf("server: forward %s: %w", route.Key(), err)
 	}
-	tlsConn := tls.Client(raw, f.clientTLS.Clone())
-	hctx, cancel := context.WithTimeout(ctx, f.timeout)
-	err = tlsConn.HandshakeContext(hctx)
-	cancel()
+	return conn, nil
+}
+
+// connect opens a mutually authenticated TLS connection to a peer edge.
+func (f *dialForwarder) connect(ctx context.Context, addr string, conf *tls.Config) (*tls.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, f.timeout)
+	defer cancel()
+	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 	if err != nil {
+		return nil, fmt.Errorf("dial %s: %w", addr, err)
+	}
+	conn := tls.Client(raw, conf)
+	if err := conn.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
-		f.invalidateEdge(edgeID)
-		return nil, fmt.Errorf("server: forward %s: tls handshake %s: %w", route.Key(), addr, err)
+		return nil, fmt.Errorf("tls handshake %s: %w", addr, err)
 	}
-	proof, err := forwardChannelProof(tlsConn.ConnectionState(), f.token)
+	return conn, nil
+}
+
+// writeHeader sends the forward header with this connection's token proof,
+// closing the connection on failure.
+func (f *dialForwarder) writeHeader(conn *tls.Conn, scheme, clientAddr string) error {
+	proof, err := forwardChannelProof(conn.ConnectionState(), f.token)
+	if err == nil {
+		_ = conn.SetWriteDeadline(time.Now().Add(f.timeout))
+		err = proto.WriteStreamInit(conn, &proto.StreamInit{
+			Proto:      scheme,
+			RemoteAddr: clientAddr,
+			Meta:       map[string]string{forwardTokenMeta: proof},
+		})
+		_ = conn.SetWriteDeadline(time.Time{})
+	}
 	if err != nil {
-		_ = tlsConn.Close()
-		return nil, err
+		_ = conn.Close()
+		return fmt.Errorf("write header: %w", err)
 	}
-	hdr := &proto.StreamInit{
-		Proto:      scheme,
-		RemoteAddr: clientAddr,
-		Meta:       map[string]string{forwardTokenMeta: proof},
-	}
-	_ = tlsConn.SetWriteDeadline(time.Now().Add(f.timeout))
-	if err := proto.WriteStreamInit(tlsConn, hdr); err != nil {
-		_ = tlsConn.Close()
-		f.invalidateEdge(edgeID)
-		return nil, fmt.Errorf("server: forward %s: write header to %s: %w", route.Key(), addr, err)
-	}
-	_ = tlsConn.SetWriteDeadline(time.Time{})
-	return tlsConn, nil
+	return nil
 }
 
 // forwardingEnabled reports whether this edge joins the forwarding mesh. An
@@ -247,58 +275,90 @@ func (s *Server) edgeTTL() time.Duration {
 	return 2 * s.cfg.HeartbeatInterval
 }
 
-// forwardHTTP hands an HTTP/1.1 connection to the edge that owns host when it
-// is homed elsewhere.
-func (s *Server) forwardHTTP(conn net.Conn, br *bufio.Reader, req *http.Request, host, scheme string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), forwardDialTimeout)
-	defer cancel()
-
-	b, ok, err := s.reg.Lookup(ctx, Route{Host: host})
+// forwardHTTP relays an HTTP/1.1 request to the edge that owns host when it is
+// homed elsewhere. handled is false when no other edge owns host; keepAlive
+// reports whether conn can serve another request.
+func (s *Server) forwardHTTP(conn net.Conn, br *bufio.Reader, req *http.Request, host, scheme string) (handled, keepAlive bool) {
+	lctx, lcancel := context.WithTimeout(context.Background(), forwardDialTimeout)
+	b, ok, err := s.reg.Lookup(lctx, Route{Host: host})
+	lcancel()
 	if err != nil || !ok || b.EdgeID == s.cfg.EdgeID {
-		return false
+		return false, false
 	}
 
+	if !isUpgrade(req) && req.Method != http.MethodConnect {
+		if keepAlive, err := s.forwardHTTPPooled(conn, req, b.EdgeID, host, scheme); err == nil {
+			return true, keepAlive
+		}
+	}
+
+	// Upgrades and older peers: weld this connection to a dedicated one.
+	ctx, cancel := context.WithTimeout(context.Background(), forwardDialTimeout)
+	defer cancel()
 	peer, err := s.dialForwardWithRetry(ctx, b.EdgeID, host, scheme, conn.RemoteAddr().String())
 	if err != nil {
 		s.metrics.Errors.WithLabelValues("forward_dial").Inc()
 		writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 tunnel unreachable\n")
-		return true
+		return true, false
 	}
 	if err := req.Write(peer); err != nil {
 		_ = peer.Close()
 		s.metrics.Errors.WithLabelValues("forward_write").Inc()
 		writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 tunnel unreachable\n")
-		return true
+		return true, false
 	}
 	s.metrics.Forwards.WithLabelValues("out").Inc()
 	up, down := rawJoin(conn, br, peer)
 	s.metrics.countBytes(up, down)
-	return true
+	return true, false
 }
 
 // forwardHTTPSRequest relays a single HTTP/2 or HTTP/3 request to the owning
-// peer edge over the encrypted inter-edge hop, returning true if it handled
-// the response (success or 502) and false if host is unknown on all peers.
+// peer edge, returning true if it handled the response (success or 502) and
+// false if host is unknown on all peers.
 func (s *Server) forwardHTTPSRequest(w http.ResponseWriter, r *http.Request, host, scheme string) bool {
-	ctx, cancel := context.WithTimeout(r.Context(), forwardDialTimeout)
-	defer cancel()
-
-	b, ok, err := s.reg.Lookup(ctx, Route{Host: host})
+	lctx, lcancel := context.WithTimeout(r.Context(), forwardDialTimeout)
+	b, ok, err := s.reg.Lookup(lctx, Route{Host: host})
+	lcancel()
 	if err != nil || !ok || b.EdgeID == s.cfg.EdgeID {
 		return false
 	}
-	peer, err := s.dialForwardWithRetry(ctx, b.EdgeID, host, scheme, r.RemoteAddr)
+
+	upload := r.Body
+	fr := newForwardRequest(r, scheme, r.RemoteAddr, func() { _ = upload.Close() })
+	resp, err := s.forwardRoundTrip(r.Context(), b.EdgeID, host, fr)
+	if errors.Is(err, errForwardLegacyPeer) {
+		s.forwardHTTPSDedicated(w, r, b.EdgeID, host, scheme)
+		return true
+	}
+	if err != nil {
+		s.countForwardError(r.Context(), err)
+		http.Error(w, "502 tunnel unreachable", http.StatusBadGateway)
+		return true
+	}
+	defer func() { _ = resp.Body.Close() }()
+	down := s.writeForwardedResponse(w, resp)
+	s.metrics.countBytes(fr.uploaded(), down)
+	return true
+}
+
+// forwardHTTPSDedicated relays one request to an older peer over a connection
+// of its own.
+func (s *Server) forwardHTTPSDedicated(w http.ResponseWriter, r *http.Request, edgeID, host, scheme string) {
+	ctx, cancel := context.WithTimeout(r.Context(), forwardDialTimeout)
+	defer cancel()
+	peer, err := s.dialForwardWithRetry(ctx, edgeID, host, scheme, r.RemoteAddr)
 	if err != nil {
 		s.metrics.Errors.WithLabelValues("forward_dial").Inc()
 		http.Error(w, "502 tunnel unreachable", http.StatusBadGateway)
-		return true
+		return
 	}
 	defer func() { _ = peer.Close() }()
 
 	if err := r.Write(peer); err != nil {
 		s.metrics.Errors.WithLabelValues("forward_write").Inc()
 		http.Error(w, "502 tunnel unreachable", http.StatusBadGateway)
-		return true
+		return
 	}
 	sbr := getBufioReader(peer)
 	defer putBufioReader(sbr)
@@ -306,18 +366,21 @@ func (s *Server) forwardHTTPSRequest(w http.ResponseWriter, r *http.Request, hos
 	if err != nil {
 		s.metrics.Errors.WithLabelValues("forward_bad_response").Inc()
 		http.Error(w, "502 bad upstream response", http.StatusBadGateway)
-		return true
+		return
 	}
 	defer func() { _ = resp.Body.Close() }()
+	s.metrics.countBytes(0, s.writeForwardedResponse(w, resp))
+}
 
+// writeForwardedResponse relays a peer edge's response and returns its body size.
+func (s *Server) writeForwardedResponse(w http.ResponseWriter, resp *http.Response) int64 {
 	s.metrics.Forwards.WithLabelValues("out").Inc()
 	removeHopByHopHeaders(resp.Header)
 	copyHeader(w.Header(), resp.Header)
 	s.setAltSvc(w.Header())
 	w.WriteHeader(resp.StatusCode)
 	down, _ := copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
-	s.metrics.countBytes(0, down)
-	return true
+	return down
 }
 
 // dialForwardWithRetry resolves the owning edge and dials it, retrying ONCE after a

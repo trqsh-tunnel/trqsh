@@ -221,13 +221,16 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 				}
 				return
 			}
-			// Cross-edge fallback: the tunnel may be homed on another edge. Hand the
-			// connection to the owning edge instead of 404ing. A connection that
+			// Cross-edge fallback: the tunnel may be homed on another edge. Relay to
+			// the owning edge instead of 404ing. A connection that
 			// itself arrived over the inter-edge hop is never forwarded again — the
 			// single-hop guard (a *forwardedConn) 404s locally instead of looping.
 			if s.forwardingEnabled() {
 				if _, isFwd := conn.(*forwardedConn); !isFwd {
-					if s.forwardHTTP(conn, br, req, host, scheme) {
+					if handled, keepAlive := s.forwardHTTP(conn, br, req, host, scheme); handled {
+						if keepAlive {
+							continue
+						}
 						return
 					}
 				}
@@ -445,12 +448,7 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 		s.setAltSvc(resp.Header)
 		responseBody := countBody(resp.Body)
 		resp.Body = responseBody
-		cbw := getBufioWriter(conn)
-		writeErr := resp.Write(cbw)
-		if writeErr == nil {
-			writeErr = cbw.Flush()
-		}
-		putBufioWriter(cbw)
+		writeErr := writeBufferedResponse(conn, resp)
 		s.recordUsage(bt, requestBody.n, responseBody.n, 1)
 		_ = resp.Body.Close()
 		putBufioReader(sbr)
@@ -463,6 +461,34 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 			return
 		}
 	}
+}
+
+// flushBeforeRead pushes out everything written so far before each read that may
+// block waiting for the tunneled app.
+type flushBeforeRead struct {
+	io.ReadCloser
+	flush func() error
+}
+
+func (f *flushBeforeRead) Read(p []byte) (int, error) {
+	if err := f.flush(); err != nil {
+		return 0, err
+	}
+	return f.ReadCloser.Read(p)
+}
+
+// writeBufferedResponse writes resp to an HTTP/1.1 client through a pooled
+// buffer. Responses that may be produced over time are flushed as they arrive.
+func writeBufferedResponse(conn net.Conn, resp *http.Response) error {
+	bw := getBufioWriter(conn)
+	defer putBufioWriter(bw)
+	if resp.Body != nil && shouldFlushResponse(resp) {
+		resp.Body = &flushBeforeRead{ReadCloser: resp.Body, flush: bw.Flush}
+	}
+	if err := resp.Write(bw); err != nil {
+		return err
+	}
+	return bw.Flush()
 }
 
 // redirectToHTTPS writes a 301 pointing at the same host+path over HTTPS.

@@ -25,8 +25,10 @@ func (s *Server) startForward(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("server: forward listen %s: %w", s.cfg.ForwardAddr, err)
 	}
+	tlsConf.NextProtos = []string{forwardPoolALPN} // older peers send no ALPN and stay unpooled
 	ln := tls.NewListener(raw, tlsConf)
 	s.forwardLn = ln
+	s.fwdPool = s.newForwardPoolServer(raw.Addr())
 
 	advertise := s.cfg.ForwardAdvertiseAddr
 	if advertise == "" {
@@ -44,6 +46,8 @@ func (s *Server) startForward(ctx context.Context) error {
 	s.log.Info("forward listener up (tls 1.3)", "addr", raw.Addr().String(), "advertise", advertise)
 	s.wg.Add(1)
 	go func() { defer s.wg.Done(); s.acceptForward(ctx, ln) }()
+	s.wg.Add(1)
+	go func() { defer s.wg.Done(); _ = s.fwdPool.srv.Serve(s.fwdPool.ln) }()
 	return nil
 }
 
@@ -95,6 +99,11 @@ func (s *Server) serveForward(peer net.Conn) {
 	if perr != nil || s.cfg.InternalToken == "" || subtle.ConstantTimeCompare([]byte(gotProof), []byte(wantProof)) != 1 {
 		s.metrics.Errors.WithLabelValues("forward_auth").Inc()
 		_ = peer.Close()
+		return
+	}
+
+	if tc.ConnectionState().NegotiatedProtocol == forwardPoolALPN {
+		s.fwdPool.ln.serve(tc) // now owned by the HTTP/2 server
 		return
 	}
 

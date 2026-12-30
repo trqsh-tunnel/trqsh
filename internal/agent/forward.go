@@ -233,6 +233,9 @@ func (a *Agent) forwardHTTP(st tunnel.Stream, at *activeTunnel, si *proto.Stream
 
 	bw := agentBufioWriterPool.Get().(*bufio.Writer)
 	bw.Reset(st)
+	if isStreamedResponse(resp) {
+		resp.Body = &flushBeforeRead{ReadCloser: resp.Body, flush: bw.Flush}
+	}
 	writeErr := resp.Write(bw)
 	if writeErr == nil {
 		writeErr = bw.Flush()
@@ -386,6 +389,7 @@ func (a *Agent) forwardHTTPBinary(st tunnel.Stream, at *activeTunnel, si *proto.
 	}
 	stripHopHeaders(hdrs)
 
+	streamed := isStreamedResponse(resp)
 	compress := clientAcceptsGzip && shouldCompressResponse(reqMethod, resp)
 	respCL := resp.ContentLength
 	if compress {
@@ -428,20 +432,34 @@ func (a *Agent) forwardHTTPBinary(st tunnel.Stream, at *activeTunnel, si *proto.
 	noBody := reqMethod == http.MethodHead || status == http.StatusNoContent || status == http.StatusNotModified || (status >= 100 && status < 200)
 	var writeErr error
 	if !noBody {
+		if streamed {
+			// The app may pause before (or between) body chunks: send the
+			// response head now rather than when the body ends.
+			writeErr = bw.Flush()
+		}
+		if writeErr != nil {
+			return
+		}
 		if compress {
 			zw := agentGzipPool.Get().(*gzip.Writer)
 			zw.Reset(bw)
-			_, writeErr = copyPooled(zw, srcBody)
+			if streamed {
+				writeErr = copyFlushing(zw, srcBody, func() error {
+					if err := zw.Flush(); err != nil {
+						return err
+					}
+					return bw.Flush()
+				})
+			} else {
+				_, writeErr = copyPooled(zw, srcBody)
+			}
 			if cerr := zw.Close(); writeErr == nil {
 				writeErr = cerr
 			}
 			zw.Reset(io.Discard)
 			agentGzipPool.Put(zw)
-		} else if isStreamingResponseHeaders(hdrs) {
-			writeErr = bw.Flush()
-			if writeErr == nil {
-				writeErr = copyFlushToStream(st, srcBody)
-			}
+		} else if streamed {
+			writeErr = copyFlushing(bw, srcBody, bw.Flush)
 		} else {
 			_, writeErr = copyPooled(bw, srcBody)
 		}
@@ -550,6 +568,14 @@ func isStreamingResponseHeaders(h http.Header) bool {
 		strings.HasPrefix(ct, "multipart/x-mixed-replace")
 }
 
+// isStreamedResponse reports whether a response must be relayed as it arrives.
+// A response of unknown length may be generated over time (streamed HTML, AI
+// chat output, long polling), so holding it in a 32 KiB buffer would delay its
+// first byte until the app finishes.
+func isStreamedResponse(resp *http.Response) bool {
+	return resp.ContentLength < 0 || isStreamingResponseHeaders(resp.Header)
+}
+
 func appendVary(h http.Header, token string) {
 	for _, v := range h.Values("Vary") {
 		for _, part := range strings.Split(v, ",") {
@@ -582,7 +608,23 @@ func shouldSkipInspectorBody(reqPath string, h http.Header) bool {
 		strings.HasPrefix(ct, "application/wasm")
 }
 
-func copyFlushToStream(dst io.Writer, src io.Reader) error {
+// flushBeforeRead pushes out everything written so far before each read that may
+// block waiting for the local service.
+type flushBeforeRead struct {
+	io.ReadCloser
+	flush func() error
+}
+
+func (f *flushBeforeRead) Read(p []byte) (int, error) {
+	if err := f.flush(); err != nil {
+		return 0, err
+	}
+	return f.ReadCloser.Read(p)
+}
+
+// copyFlushing copies src to dst, calling flush after every chunk. The last
+// chunk is left to the caller, which has to close or flush dst anyway.
+func copyFlushing(dst io.Writer, src io.Reader, flush func() error) error {
 	bp := agentCopyBufPool.Get().(*[]byte)
 	defer agentCopyBufPool.Put(bp)
 	buf := *bp
@@ -598,6 +640,11 @@ func copyFlushToStream(dst io.Writer, src io.Reader) error {
 				return nil
 			}
 			return rerr
+		}
+		if nr > 0 {
+			if ferr := flush(); ferr != nil {
+				return ferr
+			}
 		}
 	}
 }

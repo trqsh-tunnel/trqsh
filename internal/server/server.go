@@ -49,7 +49,8 @@ type Server struct {
 	h3        *h3Ingress    // optional HTTP/3 (QUIC) public ingress (nil when TRQSH_H3_ADDR is unset)
 	h2Server  *http2.Server //nolint:staticcheck // SA1019: shared HTTP/2 server for the TCP ingress (nil unless TRQSH_ENABLE_H2)
 	forwardLn net.Listener  // internal inter-edge forwarding listener (nil in single-edge mode)
-	fwdAddr   string        // address advertised to peers for this edge
+	fwdPool   *forwardPoolServer
+	fwdAddr   string // address advertised to peers for this edge
 	opsSrv    *http.Server
 
 	mu       sync.Mutex
@@ -712,6 +713,17 @@ func (s *Server) drain() error {
 		if s.forwardLn != nil {
 			_ = s.forwardLn.Close()
 		}
+		if s.fwdPool != nil {
+			// Tell peers to stop using their pooled connections (GOAWAY) while
+			// requests already in flight finish.
+			s.wg.Add(1)
+			go func() {
+				defer s.wg.Done()
+				sctx, scancel := context.WithTimeout(context.Background(), s.cfg.DrainTimeout)
+				defer scancel()
+				_ = s.fwdPool.srv.Shutdown(sctx)
+			}()
+		}
 	}
 
 	deadline := time.Now().Add(s.cfg.DrainTimeout)
@@ -758,6 +770,7 @@ func (s *Server) drain() error {
 	case <-time.After(s.cfg.DrainTimeout):
 		s.log.Warn("drain timed out; forcing exit")
 	}
+	s.fwd.Close()
 	return nil
 }
 
