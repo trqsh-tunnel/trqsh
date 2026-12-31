@@ -35,7 +35,7 @@ const nextConfig = {
     // Latest desktop version — drives direct installer URLs (desktop-v<version>
     // release assets, Tauri bundler naming). CLI distribution disabled (plan/13):
     // TRQSH_CLI_GITHUB_REPO / TRQSH_LATEST_VERSION are retired.
-    TRQSH_DESKTOP_VERSION: process.env.TRQSH_DESKTOP_VERSION || "0.3.5",
+    TRQSH_DESKTOP_VERSION: process.env.TRQSH_DESKTOP_VERSION || "0.3.6",
     // Telegram username (no @) shown as a support contact.
     TRQSH_TELEGRAM: process.env.TRQSH_TELEGRAM || "hamroqulovv",
   },
