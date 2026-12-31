@@ -61,8 +61,8 @@ export const CATALOG: CatalogPlan[] = [
     "rate_limit_rps": 600,
     "inspector_history": 2592000000000000,
     "metered_seats": false,
-    "price_monthly_cents": 300,
-    "price_annual_cents": 2400
+    "price_monthly_cents": 500,
+    "price_annual_cents": 5990
   },
   {
     "code": "team",
@@ -79,8 +79,8 @@ export const CATALOG: CatalogPlan[] = [
     "rate_limit_rps": 2000,
     "inspector_history": 2592000000000000,
     "metered_seats": false,
-    "price_monthly_cents": 500,
-    "price_annual_cents": 4440
+    "price_monthly_cents": 1200,
+    "price_annual_cents": 13990
   },
   {
     "code": "payg",
