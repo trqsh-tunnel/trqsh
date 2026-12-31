@@ -12,7 +12,7 @@ const MESSAGES: Record<string, string> = {
   ERR_SUBDOMAIN_TAKEN: "That subdomain is already taken. Try another.",
   ERR_SUBDOMAIN_FORBIDDEN: "That subdomain isn't available on your plan.",
   ERR_DOMAIN_UNVERIFIED: "That custom domain isn't verified yet.",
-  ERR_PLAN_FORBIDS: "Your plan doesn't include this, or it has ended. Choose a plan to continue. Your first one starts with a free trial.",
+  ERR_PLAN_FORBIDS: "Your plan doesn't include this, or it has ended.",
   ERR_PROTO_UNSUPPORTED: "That protocol isn't supported on your plan.",
   ERR_PORT_UNAVAILABLE: "That remote port is unavailable. Try another.",
   ERR_RATE_LIMITED: "Slow down a moment — you're being rate limited.",
@@ -24,6 +24,10 @@ const MESSAGES: Record<string, string> = {
 export function friendlyError(err: unknown): string {
   const raw =
     err instanceof Error ? err.message : typeof err === "string" ? err : String(err);
+  // The server says which limit it was, or that a plan or trial ended. The link
+  // after the dash is dropped: the app has its own button for it.
+  const refused = raw.match(/ERR_PLAN_FORBIDS: ([^\n—]+)/)?.[1].trim();
+  if (refused) return `${refused[0].toUpperCase()}${refused.slice(1)}.`;
   for (const code of Object.keys(MESSAGES)) {
     if (raw.includes(code)) return MESSAGES[code];
   }
