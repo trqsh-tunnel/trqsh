@@ -64,7 +64,7 @@ export const OS_DOWNLOADS: Record<OSId, OSDownload> = {
     assets: [
       installer("amd64", "Linux x64 (AppImage)", `trqsh_${v}_amd64.AppImage`, "AppImage"),
       installer("amd64", "Linux x64 (.deb)", `trqsh_${v}_amd64.deb`, "Debian package"),
-      installer("amd64", "Linux x64 (.rpm)", `trqsh_${v}_x86_64.rpm`, "RPM package"),
+      installer("amd64", "Linux x64 (.rpm)", `trqsh-${v}-1.x86_64.rpm`, "RPM package"),
     ],
     note: "ARM64 Linux installer is not published yet — see the release page.",
   },
