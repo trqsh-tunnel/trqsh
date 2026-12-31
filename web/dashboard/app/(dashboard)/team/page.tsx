@@ -1,16 +1,11 @@
-import Link from "next/link";
-import { ArrowUpRight, Crown, UserPlus, Users } from "lucide-react";
+import { Crown } from "lucide-react";
 import { api, safe } from "@/lib/api";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { stagger } from "@/lib/utils";
 
-export default async function TeamPage() {
-  const [account, subs] = await Promise.all([safe(api.account()), safe(api.subscription())]);
-  const plan = subs?.plan ?? "none";
-  const isTeam = plan === "team";
+export default async function MembersPage() {
+  const account = await safe(api.account());
   const user = account?.user;
   const org = account?.orgs.find((o) => o.id === account.active_org) ?? account?.orgs[0];
 
@@ -18,39 +13,11 @@ export default async function TeamPage() {
     <div>
       <PageHeader
         eyebrow="Account"
-        title="Team"
-        description="Members and roles for your organization."
-        action={
-          isTeam ? (
-            <Button disabled title="Team invitations are not available yet">
-              <UserPlus className="h-4 w-4" aria-hidden="true" /> Invite
-            </Button>
-          ) : undefined
-        }
+        title="Members"
+        description="People with access to your organization."
       />
 
-      {!isTeam && (
-        <Card spotlight className="rise mb-6">
-          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
-            <div className="flex items-start gap-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent">
-                <Users className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="font-medium">Collaborate with your team</p>
-                <p className="mt-1 text-sm text-secondary">
-                  Invites, roles, and SSO/SAML are part of the Team plan.
-                </p>
-              </div>
-            </div>
-            <Link href="/billing" className={buttonVariants()}>
-              Upgrade to Team <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card className="rise" style={stagger(1)}>
+      <Card className="rise">
         <CardHeader>
           <CardTitle>{org?.name ?? "Your organization"}</CardTitle>
           <CardDescription>People with access to this organization.</CardDescription>
@@ -79,7 +46,7 @@ export default async function TeamPage() {
       </Card>
 
       <p className="mt-4 max-w-2xl text-xs leading-relaxed text-muted">
-        Invitations, role changes, and SSO setup aren’t available here yet. Contact support if you need help setting up a team workspace.
+        You can’t invite other people yet.
       </p>
     </div>
   );

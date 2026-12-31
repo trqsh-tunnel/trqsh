@@ -57,7 +57,7 @@ See [Pricing](/pricing) for the displayed catalog.
 
 The dashboard currently includes a cloud-inspector page, but its capture relay/archive is not implemented. For working HTTP captures and replay, use the [local inspector](/docs/inspector) on the agent computer or the desktop app.
 
-A plan's history allowance alone does not upload your agent's captures or make the cloud view live.
+No plan uploads your captures to trqsh.
 
 ## Local stack URLs
 

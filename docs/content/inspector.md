@@ -61,7 +61,7 @@ Set `enabled: false` to stop serving the browser inspector. Restart the agent af
 
 ## Retention and cloud availability
 
-Local captures are not a time-based archive: they disappear when the agent stops and are overwritten as the buffer fills. Your plan's listed inspector-history allowance does not turn this local buffer into persistent storage.
+Local captures are not a time-based archive: they disappear when the agent stops and are overwritten as the buffer fills. This is the same on every plan.
 
 The current dashboard has a cloud-inspector page, but its capture relay/storage integration is not implemented. Use the local browser inspector or desktop inspector for working captures and replay. Normal local recording does not automatically upload those HTTP bodies to a cloud archive.
 

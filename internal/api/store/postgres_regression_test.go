@@ -165,14 +165,14 @@ func TestPostgresBillingAndUsageRegression(t *testing.T) {
 }
 
 // checkTrialOnlyMigration proves 00010 gives former Free accounts 7 days of Pro
-// and leaves everyone else alone. It removes the orgs it checks.
+// and leaves everyone else alone, and that 00011 renames Team to Max. It removes the orgs it checks.
 func checkTrialOnlyMigration(t *testing.T, p *PostgresStore) {
 	t.Helper()
 	ctx := context.Background()
 	for id, want := range map[string]struct {
 		plan string
 		days float64 // 0 = no expiry
-	}{"mig_free": {"pro", 7}, "mig_lapsed": {"pro", 7}, "mig_team": {"team", 90}, "mig_pro": {"pro", 0}} {
+	}{"mig_free": {"pro", 7}, "mig_lapsed": {"pro", 7}, "mig_team": {"max", 90}, "mig_pro": {"pro", 0}} {
 		o, err := p.GetOrg(ctx, id)
 		if err != nil {
 			t.Fatal(err)

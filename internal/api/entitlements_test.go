@@ -32,13 +32,13 @@ func setupOrgKey(t *testing.T, plan string) (*Entitlements, store.Store, string,
 }
 
 func TestAuthenticate(t *testing.T) {
-	ent, _, key, orgID := setupOrgKey(t, PlanTeam)
+	ent, _, key, orgID := setupOrgKey(t, PlanMax)
 	acct, plan, err := ent.Authenticate(context.Background(), key)
 	if err != nil {
 		t.Fatalf("Authenticate: %v", err)
 	}
-	if acct != orgID || plan != PlanTeam {
-		t.Fatalf("got (%s,%s), want (%s,team)", acct, plan, orgID)
+	if acct != orgID || plan != PlanMax {
+		t.Fatalf("got (%s,%s), want (%s,max)", acct, plan, orgID)
 	}
 	if _, _, err := ent.Authenticate(context.Background(), "tq_live_bogus_key"); err == nil {
 		t.Fatal("expected error for bogus key")

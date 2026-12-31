@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { cardPlans, type CatalogPlan } from "@/lib/plans";
-import { formatBytes, formatPrice, formatRetention } from "@/lib/format";
+import { formatBytes, formatPrice } from "@/lib/format";
 import { TRIAL_DAYS, billingUrl, site } from "@/lib/site";
 import { Reveal } from "./reveal";
 
 const descriptions: Record<string, string> = {
   pro: "Most popular. More room for what you build every day.",
-  team: "For shared workflows and growing teams.",
+  max: "For heavy use. The most tunnels, bandwidth and domains.",
 };
 function features(plan: CatalogPlan) {
   const list = [
@@ -20,11 +20,6 @@ function features(plan: CatalogPlan) {
     list.push(`${plan.max_custom_domains} custom domains`);
   if (plan.allow_udp && plan.allow_tls) list.push("UDP and TLS tunnels");
   else list.push("HTTP, HTTPS and TCP");
-  if (plan.code === "team") list.push("Team seats and SSO");
-  else
-    list.push(
-      `${formatRetention(plan.inspector_history)} of inspector history`,
-    );
   return list;
 }
 export function PricingTable() {
@@ -95,7 +90,7 @@ export function PricingTable() {
         <p>
           <strong>Pay-as-you-go.</strong> Metered tunnels, bandwidth and domains
           for variable or automated workloads. Request limits and support rise
-          with each plan: email on Pro, priority on Team. The free trial is for
+          with each plan: email on Pro, priority on Max. The free trial is for
           an account’s first plan.
         </p>
         <a

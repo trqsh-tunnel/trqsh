@@ -317,7 +317,7 @@ paths:
               type: object
               required: [plan]
               properties:
-                plan: { type: string, enum: [pro, team, payg] }
+                plan: { type: string, enum: [pro, max, payg] }
                 cadence: { type: string, enum: [monthly, annual, metered], default: monthly }
       responses:
         "200": { description: Checkout URL, content: { application/json: { schema: { type: object, properties: { url: { type: string }, session_id: { type: string } } } } } }
@@ -342,7 +342,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  plan: { type: string, enum: [none, pro, team, payg], description: "Plan in force; none means tunnels cannot be opened" }
+                  plan: { type: string, enum: [none, pro, max, payg], description: "Plan in force; none means tunnels cannot be opened" }
                   billing_enabled: { type: boolean }
                   trial_days: { type: integer, description: "Free trial the next checkout starts with; 0 once the organization has used it" }
                   subscription: { $ref: '#/components/schemas/Subscription' }
@@ -414,7 +414,7 @@ components:
         provider: { type: string, enum: [stripe, polar] }
         stripe_subscription_id: { type: string, description: "The provider's subscription ID" }
         stripe_customer_id: { type: string, description: "The provider's customer ID" }
-        plan: { type: string, enum: [none, pro, team, payg] }
+        plan: { type: string, enum: [none, pro, max, payg] }
         status: { type: string, enum: [active, trialing, past_due, canceled, incomplete, incomplete_expired, unpaid, paused, trial_ended] }
         current_period_end: { type: string, format: date-time }
         cancel_at_period_end: { type: boolean }

@@ -48,7 +48,7 @@ func testService(t *testing.T) (*Service, store.Store, *fakeStripe) {
 	cfg.WebhookSecret = "whsec_test"
 	cfg.Prices = map[string]StripePrices{
 		PlanPro:  {Monthly: "price_pro_m", Annual: "price_pro_y"},
-		PlanTeam: {Monthly: "price_team_m"},
+		PlanMax:  {Monthly: "price_max_m"},
 		PlanPAYG: {Metered: "price_payg"},
 	}
 	cfg.MeterBandwidth = "trqsh_bandwidth"

@@ -20,7 +20,7 @@ const (
 const (
 	PlanNone = billing.PlanNone
 	PlanPro  = billing.PlanPro
-	PlanTeam = billing.PlanTeam
+	PlanMax  = billing.PlanMax
 	PlanPAYG = billing.PlanPAYG
 )
 

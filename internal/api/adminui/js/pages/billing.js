@@ -69,7 +69,7 @@ export default async function mount(host) {
     fill(into, el("div", { class: "card" }, el("div", { class: "empty" }, icon("refresh", "spin"))));
     try {
       const { plans: unsorted } = await api.get(`${A}/plans`);
-      const rank = ["pro", "team", "payg"];
+      const rank = ["pro", "max", "payg"];
       const catalog = [...unsorted].sort((a, b) => (rank.indexOf(a.code) + 1 || 99) - (rank.indexOf(b.code) + 1 || 99));
       const feat = (on, label) => el("li", { class: on ? "" : "off" }, icon(on ? "check" : "x"), label);
       const grant = async () => {
@@ -78,7 +78,7 @@ export default async function mount(host) {
           intro: "Sets the plan on the account's first organization, with an expiry. Use an organization's page to change any other organization.",
           fields: [
             { name: "email", label: "Account email", type: "email", required: true },
-            { name: "plan", label: "Plan", type: "select", value: "pro", options: [{ value: "pro", label: "Pro" }, { value: "team", label: "Team" }, { value: "free", label: "Free (revoke)" }] },
+            { name: "plan", label: "Plan", type: "select", value: "pro", options: [{ value: "pro", label: "Pro" }, { value: "max", label: "Max" }] },
             { name: "months", label: "Months", type: "number", value: "1", min: 1, max: 60 },
           ],
           submitLabel: "Grant plan",

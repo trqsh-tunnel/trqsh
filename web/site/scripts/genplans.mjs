@@ -14,7 +14,7 @@
 import { writeFile } from "node:fs/promises";
 
 const apiUrl = process.env.TRQSH_API_URL || "https://api.trqsh.uz";
-const rank = { pro: 1, team: 2, payg: 3 };
+const rank = { pro: 1, max: 2, payg: 3 };
 
 async function main() {
   const url = `${apiUrl}/v1/plans/public`;
@@ -54,8 +54,6 @@ export interface CatalogPlan {
   allow_tls: boolean;
   allow_udp: boolean;
   rate_limit_rps: number;
-  /** Go time.Duration in nanoseconds (see formatRetention). */
-  inspector_history: number;
   metered_seats: boolean;
   price_monthly_cents: number;
   price_annual_cents: number;

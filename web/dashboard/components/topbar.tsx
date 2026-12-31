@@ -10,7 +10,7 @@ import type { Org, User } from "@/lib/api";
 const PLAN_LABELS: Record<string, string> = {
   none: "No plan",
   pro: "Pro",
-  team: "Team",
+  max: "Max",
   payg: "Pay-as-you-go",
 };
 

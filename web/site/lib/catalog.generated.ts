@@ -20,8 +20,6 @@ export interface CatalogPlan {
   allow_tls: boolean;
   allow_udp: boolean;
   rate_limit_rps: number;
-  /** Go time.Duration in nanoseconds (see formatRetention). */
-  inspector_history: number;
   metered_seats: boolean;
   price_monthly_cents: number;
   price_annual_cents: number;
@@ -41,14 +39,13 @@ export const CATALOG: CatalogPlan[] = [
     "allow_tls": true,
     "allow_udp": true,
     "rate_limit_rps": 600,
-    "inspector_history": 2592000000000000,
     "metered_seats": false,
     "price_monthly_cents": 500,
     "price_annual_cents": 5990
   },
   {
-    "code": "team",
-    "name": "Team",
+    "code": "max",
+    "name": "Max",
     "max_concurrent_tunnels": 25,
     "max_bandwidth_bytes_mo": 1099511627776,
     "max_requests_mo": 0,
@@ -59,7 +56,6 @@ export const CATALOG: CatalogPlan[] = [
     "allow_tls": true,
     "allow_udp": true,
     "rate_limit_rps": 2000,
-    "inspector_history": 2592000000000000,
     "metered_seats": false,
     "price_monthly_cents": 1200,
     "price_annual_cents": 13990
@@ -77,7 +73,6 @@ export const CATALOG: CatalogPlan[] = [
     "allow_tls": true,
     "allow_udp": true,
     "rate_limit_rps": 0,
-    "inspector_history": 2592000000000000,
     "metered_seats": true,
     "price_monthly_cents": 0,
     "price_annual_cents": 0

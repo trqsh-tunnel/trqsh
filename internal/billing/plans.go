@@ -24,7 +24,7 @@ const (
 	// It is not in the Catalog: it cannot be bought and opens no tunnels.
 	PlanNone = "none"
 	PlanPro  = "pro"
-	PlanTeam = "team"
+	PlanMax  = "max"
 	PlanPAYG = "payg"
 )
 
@@ -46,18 +46,17 @@ type Plan struct {
 	Name string `json:"name"`
 
 	// Quota limits (§11). 0 means unlimited/metered where noted.
-	MaxConcurrentTunnels  int           `json:"max_concurrent_tunnels"`
-	MaxBandwidthBytesMo   int64         `json:"max_bandwidth_bytes_mo"` // 0 = unlimited/metered
-	MaxRequestsMo         int64         `json:"max_requests_mo"`        // 0 = unlimited/metered
-	MaxReservedSubdomains int           `json:"max_reserved_subdomains"`
-	MaxCustomDomains      int           `json:"max_custom_domains"`
-	AllowCustomDomains    bool          `json:"allow_custom_domains"`
-	AllowTCP              bool          `json:"allow_tcp"`
-	AllowTLS              bool          `json:"allow_tls"`
-	AllowUDP              bool          `json:"allow_udp"`
-	RateLimitRPS          int           `json:"rate_limit_rps"`
-	InspectorHistory      time.Duration `json:"inspector_history"`
-	MeteredSeats          bool          `json:"metered_seats"`
+	MaxConcurrentTunnels  int   `json:"max_concurrent_tunnels"`
+	MaxBandwidthBytesMo   int64 `json:"max_bandwidth_bytes_mo"` // 0 = unlimited/metered
+	MaxRequestsMo         int64 `json:"max_requests_mo"`        // 0 = unlimited/metered
+	MaxReservedSubdomains int   `json:"max_reserved_subdomains"`
+	MaxCustomDomains      int   `json:"max_custom_domains"`
+	AllowCustomDomains    bool  `json:"allow_custom_domains"`
+	AllowTCP              bool  `json:"allow_tcp"`
+	AllowTLS              bool  `json:"allow_tls"`
+	AllowUDP              bool  `json:"allow_udp"`
+	RateLimitRPS          int   `json:"rate_limit_rps"`
+	MeteredSeats          bool  `json:"metered_seats"`
 
 	// Display pricing for the pricing page (cents, USD). Metered plans price by usage.
 	PriceMonthlyCents int `json:"price_monthly_cents"`
@@ -92,16 +91,16 @@ var Catalog = map[string]Plan{
 		MaxConcurrentTunnels: 10, MaxBandwidthBytesMo: 200 * GB, MaxRequestsMo: 0,
 		MaxReservedSubdomains: 10, MaxCustomDomains: 5,
 		AllowCustomDomains: true, AllowTCP: true, AllowTLS: true, AllowUDP: true,
-		RateLimitRPS: 600, InspectorHistory: 30 * 24 * time.Hour,
+		RateLimitRPS: 600,
 		// $5/mo or $59.90/yr. Keep equal to the Polar products, which set the charge.
 		PriceMonthlyCents: 500, PriceAnnualCents: 5990,
 	},
-	PlanTeam: {
-		Code: PlanTeam, Name: "Team",
+	PlanMax: {
+		Code: PlanMax, Name: "Max",
 		MaxConcurrentTunnels: 25, MaxBandwidthBytesMo: TB, MaxRequestsMo: 0,
 		MaxReservedSubdomains: 50, MaxCustomDomains: 50,
 		AllowCustomDomains: true, AllowTCP: true, AllowTLS: true, AllowUDP: true,
-		RateLimitRPS: 2000, InspectorHistory: 30 * 24 * time.Hour,
+		RateLimitRPS: 2000,
 		// $12/mo or $139.90/yr. Keep equal to the Polar products, which set the charge.
 		PriceMonthlyCents: 1200, PriceAnnualCents: 13990,
 	},
@@ -110,7 +109,7 @@ var Catalog = map[string]Plan{
 		MaxConcurrentTunnels: 0, MaxBandwidthBytesMo: 0, MaxRequestsMo: 0,
 		MaxReservedSubdomains: 1000, MaxCustomDomains: 1000,
 		AllowCustomDomains: true, AllowTCP: true, AllowTLS: true, AllowUDP: true,
-		RateLimitRPS: 0, InspectorHistory: 30 * 24 * time.Hour, MeteredSeats: true,
+		RateLimitRPS: 0, MeteredSeats: true,
 	},
 }
 
@@ -120,13 +119,12 @@ var Catalog = map[string]Plan{
 var noPlan = Plan{
 	Code: PlanNone, Name: "No plan",
 	MaxConcurrentTunnels: 1, MaxBandwidthBytesMo: GB, RateLimitRPS: 1,
-	InspectorHistory: time.Hour,
 }
 
 // PlanFor returns the plan for a code, defaulting to no plan for unknown codes.
 // This is the fail-safe path: an unrecognized plan never grants access.
 func PlanFor(code string) Plan {
-	if p, ok := Catalog[code]; ok {
+	if p, ok := Catalog[canonicalPlan(code)]; ok {
 		return p
 	}
 	return noPlan
@@ -136,13 +134,23 @@ func PlanFor(code string) Plan {
 // PlanNone when it has none or its expiry has passed. Service.PlanOf adds the
 // deployment's billing setup on top.
 func PlanInForce(o store.Org) string {
-	if _, ok := Catalog[o.Plan]; !ok {
+	plan := canonicalPlan(o.Plan)
+	if _, ok := Catalog[plan]; !ok {
 		return PlanNone
 	}
 	if o.PlanExpiresAt != nil && time.Now().After(*o.PlanExpiresAt) {
 		return PlanNone
 	}
-	return o.Plan
+	return plan
+}
+
+// canonicalPlan maps the Max plan's former code, which older apps, links and
+// Stripe metadata may still send, to its current one.
+func canonicalPlan(code string) string {
+	if code == "team" {
+		return PlanMax
+	}
+	return code
 }
 
 // LimitsForPlan returns the authz.Limits for a plan code (Part 05's CheckBind

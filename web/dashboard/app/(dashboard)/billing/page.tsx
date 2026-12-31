@@ -14,7 +14,7 @@ import { StatusDot } from "@/components/status-dot";
 import { formatBytes, formatPrice } from "@/lib/format";
 import { cn, stagger } from "@/lib/utils";
 
-const RANK: Record<string, number> = { pro: 1, team: 2 };
+const RANK: Record<string, number> = { pro: 1, max: 2 };
 const SUBSCRIBED = ["active", "trialing", "past_due", "paused"];
 const NOTICES: Record<string, string> = {
   success: "Thanks! Your subscription is set up. Your new plan shows up here within a minute; refresh if it hasn't.",
@@ -115,7 +115,7 @@ export default async function BillingPage({
           ) : (
             !billing.billing_enabled && (
               <a
-                href={`${SITE}/upgrade?plan=${currentPlan === "team" ? "team" : "pro"}&cadence=${cadence}`}
+                href={`${SITE}/upgrade?plan=${currentPlan === "max" ? "max" : "pro"}&cadence=${cadence}`}
                 className={cn(buttonVariants({ variant: "outline" }))}
               >
                 <Send className="h-4 w-4" aria-hidden="true" />

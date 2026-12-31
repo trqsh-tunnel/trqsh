@@ -7,7 +7,7 @@ import { auditEntry } from "./audit.js";
 const PLAN_OPTIONS = [
   { value: "none", label: "No plan" },
   { value: "pro", label: "Pro" },
-  { value: "team", label: "Team" },
+  { value: "max", label: "Max" },
   { value: "payg", label: "Pay-as-you-go" },
 ];
 

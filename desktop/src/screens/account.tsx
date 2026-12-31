@@ -17,7 +17,7 @@ const GB = 1024 ** 3;
  *  limits haven't loaded yet. Real numbers come from GET /cloud/me. */
 const PLAN_LIMITS: Record<string, number> = {
   pro: 200 * GB,
-  team: 1024 * GB,
+  max: 1024 * GB,
 };
 
 const PRO_PERKS = [

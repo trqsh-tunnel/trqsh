@@ -78,7 +78,7 @@ func TestAuditAdminSameSiteCSRF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("POST", "https://approve.example.test/v1/admin/grant", strings.NewReader(`{"email":"audit@example.test","plan":"team","months":12}`))
+	r := httptest.NewRequest("POST", "https://approve.example.test/v1/admin/grant", strings.NewReader(`{"email":"audit@example.test","plan":"max","months":12}`))
 	r.Header.Set("Content-Type", "text/plain")
 	r.Header.Set("Origin", "https://tenant.example.test")
 	r.Header.Set("Sec-Fetch-Site", "same-site")
@@ -86,8 +86,8 @@ func TestAuditAdminSameSiteCSRF(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.Router().ServeHTTP(w, r)
 	updated, _ := s.store.GetOrg(context.Background(), org.ID)
-	if w.Code == 200 && updated.Plan == PlanTeam {
-		t.Errorf("same-site cross-origin text/plain request granted team plan without CSRF proof")
+	if w.Code == 200 && updated.Plan == PlanMax {
+		t.Errorf("same-site cross-origin text/plain request granted a plan without CSRF proof")
 	}
 }
 func TestAuditUsageRPCDatabaseFailure(t *testing.T) {

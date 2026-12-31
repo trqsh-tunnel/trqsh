@@ -33,7 +33,7 @@ func testAdminControls(t *testing.T, s Store) {
 	}
 	ann, bob, cy := user("ann@admin.test", "Ann"), user("bob@admin.test", "100%_Bob"), user("cy@admin.test", "Cy")
 	annOrg, bobOrg := org("Ann Co", "pro", ann), org("Bob Co", "free", bob)
-	cyOrg := org("Cy Co", "team", cy)
+	cyOrg := org("Cy Co", "max", cy)
 
 	// Suspension round-trips through every read path.
 	now := time.Now()
@@ -140,7 +140,7 @@ func testAdminControls(t *testing.T, s Store) {
 	}
 
 	// Subscriptions, usage, tunnels.
-	_, err = s.UpsertSubscription(ctx, Subscription{OrgID: cyOrg.ID, StripeSubID: "sub_cy", StripeCustomerID: "cus_cy", Plan: "team", Status: "past_due"})
+	_, err = s.UpsertSubscription(ctx, Subscription{OrgID: cyOrg.ID, StripeSubID: "sub_cy", StripeCustomerID: "cus_cy", Plan: "max", Status: "past_due"})
 	must(err)
 	if subs, total, _ := s.ListSubscriptions(ctx, Query{Search: "cy co"}, "past_due"); total != 1 || subs[0].OrgName != "Cy Co" {
 		t.Fatalf("subscriptions = %+v", subs)

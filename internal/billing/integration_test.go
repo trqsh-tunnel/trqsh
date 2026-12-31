@@ -16,7 +16,7 @@ import (
 // TestUpgradeLiftsEntitlements proves the Qadam 6 gate end to end through Part
 // 05's CheckBind with Part 07 quota wired in: an org without a plan is denied (plan
 // gate); on Pro it opens tunnels until its bandwidth
-// quota is used up (billing gate), and an upgrade to Team lifts that.
+// quota is used up (billing gate), and an upgrade to Max lifts that.
 func TestUpgradeLiftsEntitlements(t *testing.T) {
 	st := store.NewMemStore()
 	a := auth.New(st, "test-secret")
@@ -67,11 +67,11 @@ func TestUpgradeLiftsEntitlements(t *testing.T) {
 		t.Fatalf("over quota: allow=%v code=%s, want deny QUOTA_BANDWIDTH", dec.Allow, dec.ErrorCode)
 	}
 
-	// Team's 1 TB fits it again.
-	if err := st.UpdateOrgPlan(ctx, org.ID, billing.PlanTeam); err != nil {
+	// Max's 1 TB fits it again.
+	if err := st.UpdateOrgPlan(ctx, org.ID, billing.PlanMax); err != nil {
 		t.Fatal(err)
 	}
 	if dec := bind("http"); !dec.Allow {
-		t.Fatalf("team should be allowed: %s", dec.ErrorCode)
+		t.Fatalf("max should be allowed: %s", dec.ErrorCode)
 	}
 }

@@ -99,7 +99,6 @@ export interface Plan {
   allow_tls: boolean;
   allow_udp: boolean;
   rate_limit_rps: number;
-  inspector_history: number;
   metered_seats: boolean;
   price_monthly_cents: number;
   price_annual_cents: number;

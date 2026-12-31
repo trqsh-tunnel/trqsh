@@ -43,14 +43,6 @@ export function timeAgo(iso?: string | null): string {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-/** Go time.Duration (nanoseconds) -> human retention string. */
-export function formatRetention(ns: number): string {
-  const hours = ns / 3.6e12;
-  if (hours >= 24) return `${Math.round(hours / 24)} days`;
-  if (hours >= 1) return `${Math.round(hours)} hour${hours === 1 ? "" : "s"}`;
-  return "1 hour";
-}
-
 /** Cents -> "$8" / "$8.50". */
 export function formatPrice(cents: number): string {
   if (!cents) return "$0";

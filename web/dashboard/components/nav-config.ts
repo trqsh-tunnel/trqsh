@@ -37,7 +37,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { href: "/usage", label: "Usage", icon: BarChart3, key: "u", description: "Bandwidth and request limits" },
       { href: "/billing", label: "Billing", icon: CreditCard, key: "b", description: "Plan and upgrades" },
-      { href: "/team", label: "Team", icon: Users, key: "m", description: "Members and roles" },
+      { href: "/team", label: "Members", icon: Users, key: "m", description: "People in your organization" },
       { href: "/settings", label: "Settings", icon: Settings, key: "s", description: "Account, organization, appearance" },
     ],
   },
