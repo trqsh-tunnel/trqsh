@@ -193,12 +193,12 @@ func (s *Server) adminOrgFor(r *http.Request, email string) (store.User, store.O
 	return u, orgs[0], nil
 }
 
-func adminOrgView(u store.User, o store.Org) map[string]any {
+func (s *Server) adminOrgView(u store.User, o store.Org) map[string]any {
 	return map[string]any{
 		"email":           u.Email,
 		"name":            u.Name,
 		"org_id":          o.ID,
-		"plan":            effectivePlan(o),
+		"plan":            s.billing.PlanOf(o),
 		"stored_plan":     o.Plan,
 		"plan_expires_at": o.PlanExpiresAt,
 	}
@@ -218,7 +218,7 @@ func (s *Server) handleAdminLookup(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no account with that email")
 		return
 	}
-	writeJSON(w, http.StatusOK, adminOrgView(u, o))
+	writeJSON(w, http.StatusOK, s.adminOrgView(u, o))
 }
 
 func (s *Server) handleAdminGrant(w http.ResponseWriter, r *http.Request) {
@@ -231,8 +231,8 @@ func (s *Server) handleAdminGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan := strings.ToLower(strings.TrimSpace(req.Plan))
-	if plan != PlanPro && plan != PlanTeam && plan != PlanFree {
-		writeError(w, http.StatusBadRequest, "plan must be pro, team, or free")
+	if plan != PlanPro && plan != PlanTeam {
+		writeError(w, http.StatusBadRequest, "plan must be pro or team")
 		return
 	}
 	if req.Months < 1 || req.Months > 60 {
@@ -250,10 +250,10 @@ func (s *Server) handleAdminGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "org.plan", "org", o.ID, "Granted "+plan+" to "+u.Email, map[string]any{
-		"from": effectivePlan(o), "to": plan, "months": req.Months, "expires_at": expires, "via": "email grant",
+		"from": s.billing.PlanOf(o), "to": plan, "months": req.Months, "expires_at": expires, "via": "email grant",
 	})
 	o.Plan, o.PlanExpiresAt = plan, &expires
-	writeJSON(w, http.StatusOK, adminOrgView(u, o))
+	writeJSON(w, http.StatusOK, s.adminOrgView(u, o))
 }
 
 func (s *Server) handleAdminRevoke(w http.ResponseWriter, r *http.Request) {
@@ -268,13 +268,13 @@ func (s *Server) handleAdminRevoke(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no account with that email")
 		return
 	}
-	if err := s.store.SetOrgPlan(r.Context(), o.ID, PlanFree, nil); err != nil {
+	if err := s.store.SetOrgPlan(r.Context(), o.ID, PlanNone, nil); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	s.audit(r, "org.plan", "org", o.ID, "Revoked plan for "+u.Email, map[string]any{
-		"from": effectivePlan(o), "to": PlanFree, "via": "email revoke",
+		"from": s.billing.PlanOf(o), "to": PlanNone, "via": "email revoke",
 	})
-	o.Plan, o.PlanExpiresAt = PlanFree, nil
-	writeJSON(w, http.StatusOK, adminOrgView(u, o))
+	o.Plan, o.PlanExpiresAt = PlanNone, nil
+	writeJSON(w, http.StatusOK, s.adminOrgView(u, o))
 }

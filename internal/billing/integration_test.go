@@ -14,9 +14,9 @@ import (
 )
 
 // TestUpgradeLiftsEntitlements proves the Qadam 6 gate end to end through Part
-// 05's CheckBind with Part 07 quota wired in: a Free org is denied UDP (plan
-// gate) and denied once over its bandwidth quota (billing gate); after an
-// upgrade to Pro both binds succeed.
+// 05's CheckBind with Part 07 quota wired in: an org without a plan is denied (plan
+// gate); on Pro it opens tunnels until its bandwidth
+// quota is used up (billing gate), and an upgrade to Team lifts that.
 func TestUpgradeLiftsEntitlements(t *testing.T) {
 	st := store.NewMemStore()
 	a := auth.New(st, "test-secret")
@@ -24,7 +24,7 @@ func TestUpgradeLiftsEntitlements(t *testing.T) {
 	ent.SetQuota(billing.New(st, nil, billing.DefaultConfig(), nil))
 
 	ctx := context.Background()
-	org, err := st.CreateOrg(ctx, store.Org{Name: "acme", Plan: billing.PlanFree})
+	org, err := st.CreateOrg(ctx, store.Org{Name: "acme", Plan: billing.PlanNone})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,32 +37,41 @@ func TestUpgradeLiftsEntitlements(t *testing.T) {
 	}
 	key := gen.Full
 
-	// Free plan: UDP denied by the protocol gate.
-	if dec, _ := ent.CheckBind(ctx, authz.BindRequest{APIKey: key, Type: "udp"}); dec.Allow || dec.ErrorCode != proto.CodePlanForbids {
-		t.Fatalf("free UDP: allow=%v code=%s, want deny PLAN_FORBIDS", dec.Allow, dec.ErrorCode)
+	bind := func(typ string) authz.Decision {
+		t.Helper()
+		dec, err := ent.CheckBind(ctx, authz.BindRequest{APIKey: key, Type: typ})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dec
+	}
+	if dec := bind("http"); dec.Allow || dec.ErrorCode != proto.CodePlanForbids {
+		t.Fatalf("no plan: allow=%v code=%s, want deny PLAN_FORBIDS", dec.Allow, dec.ErrorCode)
 	}
 
-	// Free plan under quota: HTTP allowed.
-	if dec, _ := ent.CheckBind(ctx, authz.BindRequest{APIKey: key, Type: "http"}); !dec.Allow {
-		t.Fatalf("free HTTP under quota should be allowed: %s", dec.ErrorCode)
-	}
-
-	// Push past the 10 GB Free cap -> HTTP now denied by the billing quota gate.
-	_ = st.UpsertUsage(ctx, store.UsageRecord{
-		OrgID: org.ID, BytesIn: 7 * billing.GB, BytesOut: 4 * billing.GB, WindowEnd: time.Now(),
-	})
-	if dec, _ := ent.CheckBind(ctx, authz.BindRequest{APIKey: key, Type: "http"}); dec.Allow || dec.ErrorCode != proto.CodeQuotaBandwidth {
-		t.Fatalf("over-quota HTTP: allow=%v code=%s, want deny QUOTA_BANDWIDTH", dec.Allow, dec.ErrorCode)
-	}
-
-	// Upgrade to Pro (what a Stripe webhook does): UDP and the 11 GB of usage now fit.
+	// Subscribe to Pro (what a provider webhook does).
 	if err := st.UpdateOrgPlan(ctx, org.ID, billing.PlanPro); err != nil {
 		t.Fatal(err)
 	}
-	if dec, _ := ent.CheckBind(ctx, authz.BindRequest{APIKey: key, Type: "udp"}); !dec.Allow {
-		t.Fatalf("pro UDP should be allowed: %s", dec.ErrorCode)
+	for _, typ := range []string{"http", "udp"} {
+		if dec := bind(typ); !dec.Allow {
+			t.Fatalf("pro %s should be allowed: %s", typ, dec.ErrorCode)
+		}
 	}
-	if dec, _ := ent.CheckBind(ctx, authz.BindRequest{APIKey: key, Type: "http"}); !dec.Allow {
-		t.Fatalf("pro HTTP (11 GB < 200 GB cap) should be allowed: %s", dec.ErrorCode)
+
+	// Push past the 200 GB Pro cap -> denied by the billing quota gate.
+	_ = st.UpsertUsage(ctx, store.UsageRecord{
+		OrgID: org.ID, BytesIn: 150 * billing.GB, BytesOut: 60 * billing.GB, WindowEnd: time.Now(),
+	})
+	if dec := bind("http"); dec.Allow || dec.ErrorCode != proto.CodeQuotaBandwidth {
+		t.Fatalf("over quota: allow=%v code=%s, want deny QUOTA_BANDWIDTH", dec.Allow, dec.ErrorCode)
+	}
+
+	// Team's 1 TB fits it again.
+	if err := st.UpdateOrgPlan(ctx, org.ID, billing.PlanTeam); err != nil {
+		t.Fatal(err)
+	}
+	if dec := bind("http"); !dec.Allow {
+		t.Fatalf("team should be allowed: %s", dec.ErrorCode)
 	}
 }

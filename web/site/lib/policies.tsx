@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { site } from "./site";
+import { TRIAL_DAYS, billingUrl, site } from "./site";
 
 export { policyLinks, policyUpdatedOn } from "./policy-meta";
 
@@ -14,6 +14,9 @@ export interface PolicyDocument {
 }
 
 const email = <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a>;
+const telegram = <a href={site.telegramUrl} target="_blank" rel="noopener noreferrer">Telegram</a>;
+const polarBuyerTerms = <a href="https://polar.sh/legal/checkout-buyer-terms" target="_blank" rel="noopener noreferrer">buyer terms</a>;
+const polarPrivacy = <a href="https://polar.sh/legal/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a>;
 
 export const privacyPolicy: PolicyDocument = {
   href: "/privacy",
@@ -36,7 +39,7 @@ export const privacyPolicy: PolicyDocument = {
         <tr><td>Workspace and access</td><td>Organization membership and roles; API-key name, identifier, prefix, hash, creation, last-use and revocation records; reserved subdomains and custom-domain verification records.</td></tr>
         <tr><td>Tunnel and usage history</td><td>Public address, tunnel type and identifier, edge/region, connection start and end times, status, transferred bytes, and request counts. These power history, usage views, and plan limits.</td></tr>
         <tr><td>Connection information</td><td>The agent’s public IP address and, when location resolution is configured, approximate country or city. Servers and network proxies also process connection data to route requests and control abuse.</td></tr>
-        <tr><td>Plan and support records</td><td>Your plan, activation or expiry details, and the information you send us when requesting an upgrade, support, or a privacy action. An installation using optional Stripe billing also keeps billing customer and subscription identifiers, status, and usage records.</td></tr>
+        <tr><td>Plan and support records</td><td>Your plan, activation or expiry details, and the information you send us when asking for support or a privacy action. If you buy a plan, we also keep the payment provider’s customer and subscription identifiers, the subscription status, and its renewal or end date.</td></tr>
       </tbody></table></div>
       <p>We use these records to authenticate accounts, authorize tunnels, enforce quotas, troubleshoot faults, and respond to misuse. You can browse the public documentation without creating an account; operating hosted tunnels requires credentials.</p>
     </> },
@@ -55,8 +58,9 @@ export const privacyPolicy: PolicyDocument = {
       <p>Anyone holding an active pairing link or code can view the shared information and issue allowed console commands without a separate viewer login. Treat that link like a temporary credential. See <Link href="/docs/remote-control">QR remote control</Link>.</p>
     </> },
     { id: "providers", title: "Other services involved", content: <>
-      <p>If you choose a configured GitHub or Google sign-in option, that provider handles your sign-in and returns profile information to trqsh. Its privacy policy also applies. The website’s upgrade flow sends you to Telegram; Telegram processes messages you choose to send there.</p>
-      <p>The backend supports optional Stripe billing. If that integration is enabled for your installation and you use it, payment details are entered on Stripe’s hosted pages; trqsh receives the billing identifiers and subscription information needed to manage the plan. The current public website’s upgrade flow is manual rather than a card checkout.</p>
+      <p>If you choose a configured GitHub or Google sign-in option, that provider handles your sign-in and returns profile information to trqsh. Its privacy policy also applies. If you contact us on {telegram}, Telegram processes the messages you send there.</p>
+      <p>Paid plans are sold through Polar (Polar Software, Inc.), our payment provider and merchant of record. When you start a checkout, we send Polar your workspace identifier and the workspace owner’s email address and name. You enter your payment and billing details on Polar’s pages, and Polar uses Stripe to process card payments. Your full card number does not reach trqsh.</p>
+      <p>Polar tells us which plan was bought and the status of the subscription, and we can see order and billing details for trqsh purchases in our Polar account. Polar handles the data it collects under its own {polarPrivacy}. A self-hosted installation can connect its own Polar or Stripe account; its operator is responsible for that data.</p>
       <p>Hosting, database, DNS, and network-proxy operators can process the information needed to deliver their part of the service. A deployment using Cloudflare routes requests through Cloudflare. If an external IP-location lookup is enabled, the configured provider receives the public IP being resolved; the code also supports location from a trusted proxy header without that external lookup.</p>
       <p>Provider choices and physical storage locations depend on the deployment. Contact {email} for current hosting and processing-location details, including before sending data that must remain in a particular country. The service does not promise a specific data-residency region.</p>
       <p>Information may also need to be disclosed to comply with applicable law or investigate abuse. Public issues and release discussions are visible to others; use email for personal account information.</p>
@@ -103,8 +107,12 @@ export const termsPolicy: PolicyDocument = {
     </> },
     { id: "plans", title: "Plans, upgrades, and payments", content: <>
       <p>The <Link href="/pricing">pricing page</Link> describes the public plans. Available protocols, simultaneous tunnels, names, domains, and traffic allowances depend on your active entitlement and the edge’s networking setup. A successful payment or plan change does not configure missing DNS, TLS, or ingress for a self-hosted installation.</p>
-      <p>The website currently handles paid upgrade requests through the <Link href="/upgrade">Telegram contact flow</Link>. It does not provide a self-service card checkout. Confirm the price, currency, payment method, activation period, renewal arrangement, and any cancellation or refund terms with us before paying.</p>
-      <p>Manually activated plans may have an expiry and return to Free when it is reached. The service can refuse new operations when a quota or entitlement is exceeded. Contact {email} about a payment, cancellation, refund request, or incorrect activation. Nothing here removes consumer rights that applicable law makes mandatory.</p>
+      <p>You can buy a paid plan on the billing page of your <a href={billingUrl()}>dashboard</a>. Polar (Polar Software, Inc.) is our payment provider and the merchant of record: you buy the plan from Polar, which charges your payment method, collects any sales tax or VAT that applies, and sends your receipt. Polar’s {polarBuyerTerms} apply to the purchase, and these terms apply to your use of trqsh. Check the price, tax, billing period, and any trial shown at checkout before you pay.</p>
+      <p>Paid plans are subscriptions. They renew automatically for the same period, monthly or yearly, until you cancel. You can cancel at any time from the billing page; your plan then stays active until the end of the trial or of the period you paid for.</p>
+      <p>An account’s first plan starts with a {TRIAL_DAYS}-day free trial, shown at checkout. It needs a payment method: billing starts when the trial ends unless you cancel first. The trial is available once per account, and may be refused where it has already been used.</p>
+      <p>trqsh has no free plan. Without an active plan or trial you cannot open tunnels, and open tunnels are closed. Your account, API keys, reserved names, and domains stay in place, so they work again when you choose a plan.</p>
+      <p>For a refund request, or a problem with a payment or plan, contact {email} or message us on {telegram}. Polar can also decide on refunds under its buyer terms. Nothing here removes consumer rights that applicable law makes mandatory.</p>
+      <p>Plans we activate by hand may have an expiry and end when it is reached. The service can refuse new operations when a quota or entitlement is exceeded.</p>
     </> },
     { id: "availability", title: "Availability and product changes", content: <>
       <p>trqsh is actively developed. Connections may be interrupted by maintenance, updates, network conditions, resource limits, or failures in services we depend on. Unless separately agreed in writing, we do not promise uninterrupted availability, a particular response time, or a service-level credit.</p>
@@ -117,7 +125,7 @@ export const termsPolicy: PolicyDocument = {
     </> },
     { id: "license", title: "Open-source software and third parties", content: <>
       <p>The current repository is distributed under the <a href={`${site.githubUrl}/blob/main/LICENSE`} target="_blank" rel="noopener noreferrer">Apache License 2.0</a>. Check the license bundled with the particular release or dependency you use. A proposed future licensing change does not change rights granted for an already published version.</p>
-      <p>Third-party sign-in, messaging, package hosting, and infrastructure services have their own terms. A link to one of those services does not make trqsh responsible for its availability or practices.</p>
+      <p>Third-party sign-in, payment, messaging, package hosting, and infrastructure services have their own terms. A link to one of those services does not make trqsh responsible for its availability or practices.</p>
     </> },
     { id: "responsibility", title: "Warranty and responsibility", content: <>
       <p>To the extent permitted by applicable law, the hosted service is provided “as is” and “as available,” without a guarantee that it will be uninterrupted, error-free, or suitable for your particular purpose. You are responsible for assessing whether it meets your reliability and security needs.</p>
@@ -151,7 +159,7 @@ export const cookiesPolicy: PolicyDocument = {
     </> },
     { id: "tracking", title: "Advertising, analytics, and third parties", content: <>
       <p>The public website source does not include advertising cookies or third-party analytics scripts. You do not need a trqsh account to read the public pages, and the theme preference is stored locally rather than sent to an advertising service.</p>
-      <p>Following a GitHub, Google sign-in, Telegram, or download link takes you to a service with its own storage practices. A network proxy such as Cloudflare may also apply its own security controls to the connection. These are separate from the theme preference and dashboard cookies described here.</p>
+      <p>Following a GitHub, Google sign-in, Polar checkout, Telegram, or download link takes you to a service with its own storage practices. A network proxy such as Cloudflare may also apply its own security controls to the connection. These are separate from the theme preference and dashboard cookies described here.</p>
     </> },
     { id: "controls", title: "How to manage browser storage", content: <>
       <p>Use the theme button in the site header to replace your saved preference. Use your browser’s privacy or site-settings controls to inspect cookies, block them, or clear cookies and local storage for the trqsh origin you visited.</p>

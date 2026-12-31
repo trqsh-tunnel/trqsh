@@ -73,6 +73,8 @@ export interface UsageResponse {
   usage: UsageRecord;
   limits: { bandwidth_bytes_mo: number; requests_mo: number };
   plan: string;
+  /** When the plan stops (or stopped), if it was given until a date. */
+  plan_expires_at?: string | null;
 }
 export interface Tunnel {
   id: string;
@@ -127,6 +129,8 @@ export interface Subscription {
 export interface SubscriptionResponse {
   plan: string;
   billing_enabled: boolean;
+  /** Free trial the next checkout starts with; 0 once the org has used it. */
+  trial_days: number;
   subscription?: Subscription;
 }
 

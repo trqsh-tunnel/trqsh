@@ -38,8 +38,8 @@ type Config struct {
 	CancelURL       string // TRQSH_BILLING_CANCEL_URL
 	PortalReturnURL string // TRQSH_BILLING_PORTAL_RETURN_URL
 
-	TrialDays        int           // TRQSH_BILLING_TRIAL_DAYS (Pro trial)
-	DunningGrace     time.Duration // TRQSH_BILLING_DUNNING_GRACE (past_due -> Free)
+	TrialDays        int           // TRQSH_BILLING_TRIAL_DAYS (first subscription of an org; 0 = none)
+	DunningGrace     time.Duration // TRQSH_BILLING_DUNNING_GRACE (past_due -> no plan)
 	WebhookTolerance time.Duration // signature timestamp tolerance
 	MeteringInterval time.Duration // TRQSH_BILLING_METERING_INTERVAL (0 = off)
 }
@@ -59,6 +59,13 @@ func (c Config) PolarEnabled() bool { return c.PolarAccessToken != "" }
 
 // Enabled reports whether new checkouts are possible.
 func (c Config) Enabled() bool { return c.ActiveProvider() != "" }
+
+// SellsPlans reports whether this deployment is meant to charge for plans. A
+// chosen provider with missing keys still counts, so a broken key never opens
+// the service to everyone.
+func (c Config) SellsPlans() bool {
+	return c.Provider != "" || c.StripeEnabled() || c.PolarEnabled()
+}
 
 // ActiveProvider returns the provider for new checkouts, or "" when billing is
 // off. An explicitly chosen provider without keys is off, never a silent
@@ -183,7 +190,7 @@ func DefaultConfig() Config {
 		SuccessURL:       "http://localhost:3000/billing?status=success",
 		CancelURL:        "http://localhost:3000/billing?status=cancel",
 		PortalReturnURL:  "http://localhost:3000/billing",
-		TrialDays:        14,
+		TrialDays:        7,
 		DunningGrace:     72 * time.Hour,
 		WebhookTolerance: 5 * time.Minute,
 	}

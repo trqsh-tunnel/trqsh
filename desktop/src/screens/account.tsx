@@ -16,7 +16,6 @@ const GB = 1024 ** 3;
 /** Fallback monthly bandwidth allowance per plan (bytes), used only if the cloud
  *  limits haven't loaded yet. Real numbers come from GET /cloud/me. */
 const PLAN_LIMITS: Record<string, number> = {
-  free: 10 * GB,
   pro: 200 * GB,
   team: 1024 * GB,
 };
@@ -29,7 +28,7 @@ const PRO_PERKS = [
 ];
 
 const planTone = (plan: string) =>
-  plan === "free" ? "neutral" : plan === "pro" ? "primary" : "good";
+  plan === "none" ? "neutral" : plan === "pro" ? "primary" : "good";
 
 function fmtDate(d: Date): string {
   return d.toLocaleDateString(undefined, {
@@ -78,18 +77,18 @@ export function Account({
     { requests: 0, bytes: 0 },
   );
 
-  const plan = (me?.plan || status.plan || "free").toLowerCase();
-  const isFree = plan === "free";
+  const plan = (me?.plan || status.plan || "none").toLowerCase();
+  const noPlan = plan === "none";
   const limitBytes =
-    me?.limits.bandwidth_bytes_mo || PLAN_LIMITS[plan] || PLAN_LIMITS.free;
+    me?.limits.bandwidth_bytes_mo || PLAN_LIMITS[plan] || PLAN_LIMITS.pro;
   const usedBytes = me ? me.usage.bytes_in + me.usage.bytes_out : session.bytes;
   const monthRequests = me ? me.usage.requests : session.requests;
 
   const expiresAt = me?.plan_expires_at ? new Date(me.plan_expires_at) : null;
   const expired = !!expiresAt && expiresAt.getTime() < Date.now();
   const planNote = !expiresAt
-    ? isFree
-      ? "Free plan"
+    ? noPlan
+      ? "No plan"
       : "Active"
     : expired
       ? `Expired ${fmtDate(expiresAt)}`
@@ -175,7 +174,7 @@ export function Account({
             <Skeleton className="h-[18px] w-14 rounded-full" />
           ) : (
             <Badge tone={planTone(plan)} className="uppercase">
-              {plan}
+              {noPlan ? "No plan" : plan}
             </Badge>
           )}
         </CardHeader>
@@ -266,7 +265,7 @@ export function Account({
       </Card>
 
       {/* Upgrade / manage */}
-      {isFree ? (
+      {noPlan ? (
         <Card className="border-primary/30 bg-primary/5">
           <CardHeader className="flex-row items-center gap-2">
             <Sparkles className="size-4 text-primary" />

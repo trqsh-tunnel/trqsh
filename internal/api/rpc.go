@@ -147,5 +147,19 @@ func (s *Server) rpcSyncTunnels(w http.ResponseWriter, r *http.Request) {
 	if closed > 0 {
 		s.log.Info("closed tunnel sessions the edge no longer serves", "edge", sanitizeLog(req.EdgeID), "count", closed)
 	}
-	w.WriteHeader(http.StatusOK)
+
+	// Plans are checked when a tunnel opens. One that ends while a tunnel is open
+	// (trial over, subscription canceled) is enforced here.
+	orgs, err := s.store.OrgsByActiveSession(r.Context(), req.EdgeID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "tunnel owners unavailable")
+		return
+	}
+	res := entitlerpc.TunnelSyncResult{}
+	for session, org := range orgs {
+		if s.billing.PlanOf(org) == PlanNone {
+			res.EndedSessions = append(res.EndedSessions, session)
+		}
+	}
+	writeJSON(w, http.StatusOK, res)
 }

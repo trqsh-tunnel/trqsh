@@ -292,11 +292,12 @@ func TestAdminOrgSuspensionBlocksKeys(t *testing.T) {
 }
 
 func TestAdminOrgPlanAndRename(t *testing.T) {
+	sellPlans(t)
 	h := newAdminHarness(t)
 	a := h.signup("plan@example.com")
 
 	if ok, _ := h.bindAllowed(a.Key, "udp"); ok {
-		t.Fatal("free plan should deny UDP")
+		t.Fatal("an org without a plan should be denied")
 	}
 	h.mustDo("POST", "/v1/admin/orgs/"+a.OrgID+"/plan", map[string]any{"plan": "enterprise", "months": 1}, nil, 400)
 	h.mustDo("POST", "/v1/admin/orgs/"+a.OrgID+"/plan", map[string]any{"plan": "pro", "months": 500}, nil, 400)
@@ -319,18 +320,18 @@ func TestAdminOrgPlanAndRename(t *testing.T) {
 		} `json:"entries"`
 	}
 	h.mustDo("GET", "/v1/admin/audit?action=org.plan&target_id="+a.OrgID, nil, &logged, 200)
-	if len(logged.Entries) != 1 || logged.Entries[0].Detail["from"] != "free" || logged.Entries[0].Detail["to"] != "pro" {
+	if len(logged.Entries) != 1 || logged.Entries[0].Detail["from"] != "none" || logged.Entries[0].Detail["to"] != "pro" {
 		t.Fatalf("plan audit detail = %+v", logged.Entries)
 	}
 
-	// months=0 never expires; free always clears the expiry.
+	// months=0 never expires; no plan always clears the expiry.
 	h.mustDo("POST", "/v1/admin/orgs/"+a.OrgID+"/plan", map[string]any{"plan": "team", "months": 0}, &row, 200)
 	if row.Plan != "team" || row.Exp != nil {
 		t.Fatalf("plan without expiry = %+v", row)
 	}
-	h.mustDo("POST", "/v1/admin/orgs/"+a.OrgID+"/plan", map[string]any{"plan": "free", "months": 6}, &row, 200)
-	if row.Plan != "free" || row.Exp != nil {
-		t.Fatalf("free should not carry an expiry: %+v", row)
+	h.mustDo("POST", "/v1/admin/orgs/"+a.OrgID+"/plan", map[string]any{"plan": "none", "months": 6}, &row, 200)
+	if row.Plan != "none" || row.Exp != nil {
+		t.Fatalf("no plan should not carry an expiry: %+v", row)
 	}
 
 	h.mustDo("PATCH", "/v1/admin/orgs/"+a.OrgID, map[string]string{"name": ""}, nil, 400)
@@ -417,7 +418,7 @@ func TestAdminResourceDirectories(t *testing.T) {
 	b := h.signup("res2@example.com")
 	h.mustDo("POST", "/v1/admin/orgs/"+a.OrgID+"/plan", map[string]any{"plan": "pro", "months": 1}, nil, 200)
 
-	// Subdomains: reserved by the admin, bypassing the free cap; platform names refused.
+	// Subdomains: reserved by the admin, bypassing the plan cap; platform names refused.
 	sub := "/v1/admin/orgs/" + a.OrgID + "/subdomains"
 	h.mustDo("POST", sub, map[string]string{"subdomain": "api"}, nil, 403)
 	h.mustDo("POST", sub, map[string]string{"subdomain": "Bad_Name"}, nil, 400)
@@ -560,7 +561,7 @@ func TestAdminReadViews(t *testing.T) {
 		Limits  map[string]any   `json:"limits"`
 	}
 	h.mustDo("GET", "/v1/admin/orgs/"+a.OrgID, nil, &detail, 200)
-	if detail.Tunnels.Active != 1 || len(detail.Members) != 1 || detail.Usage["bytes_out"] != float64(3000) || detail.Limits["code"] != "free" {
+	if detail.Tunnels.Active != 1 || len(detail.Members) != 1 || detail.Usage["bytes_out"] != float64(3000) || detail.Limits["code"] != "pro" {
 		t.Fatalf("org detail = %+v", detail)
 	}
 

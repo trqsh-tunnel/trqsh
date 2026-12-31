@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -98,8 +99,29 @@ func TestSignupAndAPIKeyLifecycle(t *testing.T) {
 	_ = r2.Body.Close()
 }
 
-func TestEntitlementsOverInternalRPC(t *testing.T) {
+// sellPlans makes the servers a test starts charge for plans, as in production.
+// Without a payment provider every org gets Pro.
+func sellPlans(t *testing.T) {
+	t.Helper()
+	t.Setenv("TRQSH_BILLING_PROVIDER", "polar")
+	t.Setenv("TRQSH_POLAR_ACCESS_TOKEN", "test-token")
+}
+
+// A self-hosted deployment has nowhere to buy a plan, so sign-up must be enough.
+func TestSelfHostedOrgsGetPro(t *testing.T) {
 	ts := testServer(t)
+	_, apiKey := signupAndKey(t, ts, "selfhost@example.com")
+	client := entitlerpc.NewClient(ts.URL, api.DefaultConfig().InternalToken)
+	dec, err := client.CheckBind(context.Background(), authz.BindRequest{APIKey: apiKey, Type: "udp"})
+	if err != nil || !dec.Allow || dec.Plan != "pro" {
+		t.Fatalf("bind without billing = %+v (%v), want allowed on pro", dec, err)
+	}
+}
+
+func TestEntitlementsOverInternalRPC(t *testing.T) {
+	sellPlans(t)
+	h := newAdminHarness(t)
+	ts := h.ts
 	_, apiKey := signupAndKey(t, ts, "b@example.com")
 
 	// The edge's entitlements client talks to the API's internal RPC.
@@ -107,26 +129,27 @@ func TestEntitlementsOverInternalRPC(t *testing.T) {
 	ctx := context.Background()
 
 	acct, plan, err := client.Authenticate(ctx, apiKey)
-	if err != nil || plan != "free" || acct == "" {
+	if err != nil || plan != "none" || acct == "" {
 		t.Fatalf("Authenticate over RPC: acct=%q plan=%q err=%v", acct, plan, err)
 	}
 
-	// Free plan denies UDP.
-	dec, err := client.CheckBind(ctx, authz.BindRequest{APIKey: apiKey, Type: "udp"})
+	// A new org has no plan, so nothing opens.
+	dec, err := client.CheckBind(ctx, authz.BindRequest{APIKey: apiKey, Type: "http"})
 	if err != nil {
-		t.Fatalf("CheckBind udp: %v", err)
+		t.Fatalf("CheckBind http: %v", err)
 	}
-	if dec.Allow || dec.ErrorCode != proto.CodePlanForbids {
-		t.Fatalf("free UDP should be denied with PLAN_FORBIDS, got allow=%v code=%s", dec.Allow, dec.ErrorCode)
+	if dec.Allow || dec.ErrorCode != proto.CodePlanForbids || dec.ErrorMessage == "" {
+		t.Fatalf("bind without a plan = %+v, want PLAN_FORBIDS with a reason", dec)
 	}
 
-	// Free plan allows HTTP with an assigned subdomain.
+	// With a plan, HTTP is allowed with an assigned subdomain.
+	h.mustDo("POST", "/v1/admin/grant", map[string]any{"email": "b@example.com", "plan": "pro", "months": 1}, nil, 200)
 	dec2, err := client.CheckBind(ctx, authz.BindRequest{APIKey: apiKey, Type: "http"})
 	if err != nil {
 		t.Fatalf("CheckBind http: %v", err)
 	}
 	if !dec2.Allow || dec2.AssignedSubdomain == "" {
-		t.Fatalf("free HTTP should be allowed with a subdomain, got %+v", dec2)
+		t.Fatalf("pro HTTP should be allowed with a subdomain, got %+v", dec2)
 	}
 
 	// A bad internal token is rejected.
@@ -155,7 +178,7 @@ func TestTunnelSyncClosesTunnelsTheEdgeDropped(t *testing.T) {
 			t.Fatalf("ReportTunnel open %s: %v", id, err)
 		}
 	}
-	if err := client.SyncTunnels(ctx, entitlerpc.TunnelSync{
+	if _, err := client.SyncTunnels(ctx, entitlerpc.TunnelSync{
 		EdgeID: "edge-1", At: time.Now(), Live: []entitlerpc.TunnelRef{{SessionID: "sess-1", TunnelID: "kept"}},
 	}); err != nil {
 		t.Fatalf("SyncTunnels: %v", err)
@@ -177,23 +200,74 @@ func TestTunnelSyncClosesTunnelsTheEdgeDropped(t *testing.T) {
 	}
 
 	bad := entitlerpc.NewClient(ts.URL, "wrong-token")
-	if err := bad.SyncTunnels(ctx, entitlerpc.TunnelSync{EdgeID: "edge-1", At: time.Now()}); err == nil {
+	if _, err := bad.SyncTunnels(ctx, entitlerpc.TunnelSync{EdgeID: "edge-1", At: time.Now()}); err == nil {
 		t.Fatal("tunnel sync accepted a wrong internal token")
 	}
 }
 
+// A plan that ends while a tunnel is open must not keep it open: the sync names
+// the sessions the edge has to close.
+func TestTunnelSyncEndsSessionsWithoutAPlan(t *testing.T) {
+	sellPlans(t)
+	h := newAdminHarness(t)
+	client := entitlerpc.NewClient(h.ts.URL, api.DefaultConfig().InternalToken)
+	ctx := context.Background()
+	open := func(email, session string) {
+		t.Helper()
+		_, key := signupAndKey(t, h.ts, email)
+		h.mustDo("POST", "/v1/admin/grant", map[string]any{"email": email, "plan": "pro", "months": 1}, nil, 200)
+		acct, _, err := client.Authenticate(ctx, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := client.ReportTunnel(ctx, entitlerpc.TunnelReport{Action: "open", EdgeID: "edge-1", SessionID: session, TunnelID: "t", AccountID: acct, Type: "http", At: time.Now().Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open("stays@example.com", "sess-stays")
+	open("ends@example.com", "sess-ends")
+	sync := func() []string {
+		t.Helper()
+		res, err := client.SyncTunnels(ctx, entitlerpc.TunnelSync{EdgeID: "edge-1", At: time.Now(), Live: []entitlerpc.TunnelRef{{SessionID: "sess-stays", TunnelID: "t"}, {SessionID: "sess-ends", TunnelID: "t"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.EndedSessions
+	}
+	if ended := sync(); len(ended) != 0 {
+		t.Fatalf("ended with both plans active = %v", ended)
+	}
+	h.mustDo("POST", "/v1/admin/revoke", map[string]any{"email": "ends@example.com"}, nil, 200)
+	if ended := sync(); len(ended) != 1 || ended[0] != "sess-ends" {
+		t.Fatalf("ended = %v, want [sess-ends]", ended)
+	}
+}
+
 func TestReservedSubdomainLimit(t *testing.T) {
+	sellPlans(t)
 	ts := testServer(t)
 	access, _ := signupAndKey(t, ts, "c@example.com")
 
-	// Free plan allows exactly 1 reserved subdomain.
+	// Reserving needs a plan.
 	r1 := postJSON(t, ts.URL+"/v1/subdomains", access, map[string]string{"subdomain": "first"}, nil)
-	if r1.StatusCode != http.StatusCreated {
-		t.Fatalf("first reserve: status %d", r1.StatusCode)
+	if r1.StatusCode != http.StatusForbidden {
+		t.Fatalf("reserve without a plan: status %d, want 403", r1.StatusCode)
 	}
-	r2 := postJSON(t, ts.URL+"/v1/subdomains", access, map[string]string{"subdomain": "second"}, nil)
-	if r2.StatusCode != http.StatusForbidden {
-		t.Fatalf("second reserve should hit plan limit (403), got %d", r2.StatusCode)
+
+	// Self-hosted (Pro) allows exactly 10.
+	t.Setenv("TRQSH_BILLING_PROVIDER", "")
+	t.Setenv("TRQSH_POLAR_ACCESS_TOKEN", "")
+	ts = testServer(t)
+	access, _ = signupAndKey(t, ts, "c@example.com")
+	limit := api.PlanFor("pro").MaxReservedSubdomains
+	for i := 0; i <= limit; i++ {
+		want := http.StatusCreated
+		if i == limit {
+			want = http.StatusForbidden
+		}
+		if r := postJSON(t, ts.URL+"/v1/subdomains", access, map[string]string{"subdomain": fmt.Sprintf("name-%d", i)}, nil); r.StatusCode != want {
+			t.Fatalf("reservation %d: status %d, want %d", i+1, r.StatusCode, want)
+		}
 	}
 }
 
@@ -248,15 +322,16 @@ func TestMeWithAPIKey(t *testing.T) {
 	}
 	_ = json.Unmarshal(b, &me)
 	// The profile for an API-key principal resolves to the org owner.
-	if me.User.Email != "me@example.com" || me.Plan != "free" || me.Org.ID == "" {
+	if me.User.Email != "me@example.com" || me.Plan != "pro" || me.Org.ID == "" {
 		t.Fatalf("unexpected /v1/me for api key: %+v (%s)", me, b)
 	}
 }
 
 // TestAdminGrantAndRevoke proves the approve.<base> flow: an admin logs in, grants
 // a plan by email (with an expiry), the customer's key then authenticates as that
-// plan, and revoke returns them to Free. Also checks the endpoints require auth.
+// plan, and revoke takes it away. Also checks the endpoints require auth.
 func TestAdminGrantAndRevoke(t *testing.T) {
+	sellPlans(t)
 	cfg := api.DefaultConfig()
 	cfg.DevAuth = true
 	cfg.AdminUser = "root"
@@ -328,7 +403,7 @@ func TestAdminGrantAndRevoke(t *testing.T) {
 		t.Fatalf("granted pro should allow UDP: %s", dec.ErrorCode)
 	}
 
-	// Revoke → back to Free (UDP denied).
+	// Revoke → no plan (UDP denied).
 	_ = req("POST", ts.URL+"/v1/admin/revoke", map[string]string{"email": "cust@example.com"}, nil).Body.Close()
 	if dec, _ := rpc.CheckBind(context.Background(), authz.BindRequest{APIKey: apiKey, Type: "udp"}); dec.Allow {
 		t.Fatal("revoked plan should deny UDP")
@@ -390,12 +465,12 @@ func TestHandleMeIncludesProtocolLimits(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		t.Fatalf("decode /v1/me: %v", err)
 	}
-	free := api.PlanFor("free")
-	if out.Limits.AllowTCP != free.AllowTCP ||
-		out.Limits.AllowUDP != free.AllowUDP ||
-		out.Limits.AllowTLS != free.AllowTLS ||
-		out.Limits.RateLimitRPS != free.RateLimitRPS {
+	want := api.PlanFor("pro")
+	if out.Limits.AllowTCP != want.AllowTCP ||
+		out.Limits.AllowUDP != want.AllowUDP ||
+		out.Limits.AllowTLS != want.AllowTLS ||
+		out.Limits.RateLimitRPS != want.RateLimitRPS {
 		t.Fatalf("unexpected /v1/me limits: got %+v, want tcp=%v udp=%v tls=%v rps=%v",
-			out.Limits, free.AllowTCP, free.AllowUDP, free.AllowTLS, free.RateLimitRPS)
+			out.Limits, want.AllowTCP, want.AllowUDP, want.AllowTLS, want.RateLimitRPS)
 	}
 }

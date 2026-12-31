@@ -30,10 +30,11 @@ export default async function UsagePage() {
   const bwPct = pctOf(bwUsed, bwLimit);
   const requests = usage?.usage.requests ?? 0;
   const requestLimit = usage?.limits.requests_mo ?? 0;
-  const planCode = usage?.plan ?? "free";
+  const planCode = usage?.plan ?? "none";
   const plan: Plan | undefined = (plans ?? []).find((p) => p.code === planCode);
   const resetsIn = daysUntil(usage?.usage.window_end);
-  const near = bwLimit > 0 && bwPct >= 80;
+  const noPlan = planCode === "none";
+  const near = !noPlan && bwLimit > 0 && bwPct >= 80;
 
   // Zeros from a failed request would read as "you've used nothing".
   if (usage === null) {
@@ -56,9 +57,9 @@ export default async function UsagePage() {
             : "Your monthly usage and limits."
         }
         action={
-          planCode === "free" && !near ? (
+          noPlan ? (
             <Link href="/billing" className={buttonVariants()}>
-              Upgrade <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              Choose a plan <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           ) : undefined
         }
@@ -86,9 +87,9 @@ export default async function UsagePage() {
         <Card spotlight className="rise p-5 sm:p-6" style={stagger(0)}>
           <span className="eyebrow">Monthly bandwidth</span>
           <div className="mt-5 flex flex-wrap items-center gap-x-8 gap-y-5">
-            <Ring value={bwPct} hatched={near} label="Bandwidth used">
+            <Ring value={noPlan ? 0 : bwPct} hatched={near} label="Bandwidth used">
               <span className="text-[1.75rem] font-semibold leading-none tracking-[-0.05em]">
-                {bwLimit ? <CountUp value={`${bwPct}%`} /> : "∞"}
+                {noPlan ? "—" : bwLimit ? <CountUp value={`${bwPct}%`} /> : "∞"}
               </span>
               <span className="mt-1 text-[11px] uppercase tracking-[0.14em] text-muted">used</span>
             </Ring>
@@ -99,7 +100,7 @@ export default async function UsagePage() {
               </div>
               <div>
                 <dt className="text-xs text-muted">Allowance</dt>
-                <dd className="mt-0.5 font-medium tabular">{bwLimit ? formatBytes(bwLimit) : "Metered"}</dd>
+                <dd className="mt-0.5 font-medium tabular">{noPlan ? "No plan" : bwLimit ? formatBytes(bwLimit) : "Metered"}</dd>
               </div>
               {resetsIn !== null && (
                 <div className="flex items-center gap-2 text-xs text-secondary">
@@ -151,7 +152,7 @@ export default async function UsagePage() {
         </SpotlightGroup>
       </div>
 
-      <Card className="rise mt-6" style={stagger(4)}>
+      {!noPlan && <Card className="rise mt-6" style={stagger(4)}>
         <CardHeader>
           <CardTitle>Plan limits</CardTitle>
           <CardDescription>What the {plan?.name ?? planCode} plan includes.</CardDescription>
@@ -166,7 +167,7 @@ export default async function UsagePage() {
             <LimitRow label="Rate limit" value={plan ? (plan.rate_limit_rps ? `${plan.rate_limit_rps} rps` : "Unlimited") : "—"} />
           </dl>
         </CardContent>
-      </Card>
+      </Card>}
 
       <p className={cn("mt-4 max-w-2xl text-xs leading-relaxed text-muted")}>
         Usage is aggregated from edge metering for the current billing period. Per-day time series will

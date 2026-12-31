@@ -387,7 +387,7 @@ func (m model) renderWelcome() []string {
 	account := stDim.Render("Not signed in · ") + stKey.Render("/login") + stDim.Render(" for reserved subdomains and custom domains")
 	if m.acct != nil {
 		title = "Welcome, " + firstNonEmpty(m.acct.User.Name, m.acct.User.Email, "you")
-		account = stSub.Render(firstNonEmpty(m.acct.Plan, m.acct.Org.Plan, "free") + " plan")
+		account = stSub.Render(firstNonEmpty(m.acct.Plan, m.acct.Org.Plan, "no") + " plan")
 		if m.acct.User.Email != "" {
 			account += stDim.Render(" · " + m.acct.User.Email)
 		}
@@ -458,7 +458,7 @@ func (m model) renderWelcomeCompact() []string {
 	accountLine := stDim.Render("Not signed in · ") + stKey.Render("/login")
 	if m.acct != nil {
 		title = "Welcome, " + firstNonEmpty(m.acct.User.Name, m.acct.User.Email, "you")
-		accountLine = stSub.Render(firstNonEmpty(m.acct.Plan, m.acct.Org.Plan, "free") + " plan")
+		accountLine = stSub.Render(firstNonEmpty(m.acct.Plan, m.acct.Org.Plan, "no") + " plan")
 		if m.acct.User.Email != "" {
 			accountLine += stDim.Render(" · " + m.acct.User.Email)
 		}

@@ -88,6 +88,14 @@ func New(cfg Config, log *slog.Logger) (*Server, error) {
 		s.billing.WithPolar(polar.New(bcfg.PolarAccessToken, bcfg.PolarSandbox()).WithAPIVersion(bcfg.PolarAPIVersion))
 	}
 	s.ent.SetQuota(s.billing)
+	billingURL := ""
+	if cfg.AppURL != "" {
+		billingURL = strings.TrimRight(cfg.AppURL, "/") + "/billing"
+	}
+	s.ent.SetPlans(s.billing.PlanOf, billingURL)
+	if !bcfg.SellsPlans() {
+		log.Info("no payment provider configured: every org without a plan gets Pro")
+	}
 
 	// Geo/location service: powers /v1/geo region routing and enriches tunnel
 	// history + the admin dashboard with country data. A bad TRQSH_REGIONS value is

@@ -34,7 +34,7 @@ func (s *Server) handleAdminUserDetail(w http.ResponseWriter, r *http.Request) {
 	orgs, _ := s.store.OrgsForUser(r.Context(), u.ID)
 	orgRows := make([]map[string]any, 0, len(orgs))
 	for _, o := range orgs {
-		row := adminOrgRow(o)
+		row := s.adminOrgRow(o)
 		members, _ := s.store.ListOrgMembers(r.Context(), o.ID)
 		row["members"] = len(members)
 		for _, m := range members {

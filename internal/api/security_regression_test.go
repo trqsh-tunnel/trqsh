@@ -55,13 +55,13 @@ func TestAuditReservedPlatformSubdomain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	org, _ := s.store.CreateOrg(context.Background(), store.Org{Name: "audit", Plan: PlanFree})
+	org, _ := s.store.CreateOrg(context.Background(), store.Org{Name: "audit", Plan: PlanPro})
 	r := httptest.NewRequest("POST", "/v1/subdomains", strings.NewReader(`{"subdomain":"api"}`))
 	r = r.WithContext(auth.WithPrincipal(r.Context(), auth.Principal{OrgID: org.ID}))
 	w := httptest.NewRecorder()
 	s.handleReserveSubdomain(w, r)
 	if w.Code == http.StatusCreated {
-		t.Errorf("platform subdomain api reserved by free org: status=%d", w.Code)
+		t.Errorf("platform subdomain api reserved by an org: status=%d", w.Code)
 	}
 }
 func TestAuditAdminSameSiteCSRF(t *testing.T) {

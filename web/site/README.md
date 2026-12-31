@@ -35,7 +35,9 @@ dashboard and its login, device approval and remote screens share the same visua
 language while retaining their existing session and action handling.
 
 Pricing amounts and limits come from the generated catalog, including annual
-billing. Paid plans open the existing Telegram upgrade flow. Downloads offer the current
+billing. Paid plans open the dashboard's billing page, where Polar
+handles the checkout; `/upgrade` explains the steps for older links, and Telegram is a
+support contact. Downloads offer the current
 desktop installers for Windows, macOS and Linux, with platform selection and
 explicit notes where native ARM64 installers are unavailable. The docs guide
 search filters locally and provides a clear empty state.
@@ -52,7 +54,9 @@ section navigation, concise summaries, and the confirmed contact `hello@trqsh.uz
 Policy dates are explicit content revision dates, not the current build year.
 Keep the claims in `lib/policies.tsx` aligned with the implementation: local
 captures are bounded in-memory records, QR relay sessions are temporary, usage
-and tunnel history are server-side records, and public upgrades are manual.
+and tunnel history are server-side records, and card payments go through Polar as
+merchant of record. Take claims about tax, receipts and refunds from Polar's current
+[buyer terms](https://polar.sh/legal/checkout-buyer-terms), not from memory.
 Do not infer production hosting locations or retention schedules from optional
 deployment templates, or promise account export/deletion controls that do not exist.
 

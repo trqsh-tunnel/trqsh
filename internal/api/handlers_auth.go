@@ -125,6 +125,7 @@ func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	orgs, _ := s.store.OrgsForUser(r.Context(), p.UserID)
+	s.showPlansInForce(orgs)
 	providers, _ := s.store.ListOAuthProviders(r.Context(), p.UserID)
 	writeJSON(w, http.StatusOK, map[string]any{"user": u, "orgs": orgs, "active_org": p.OrgID, "providers": providers})
 }
@@ -599,7 +600,7 @@ func (s *Server) createUserWithOrg(ctx context.Context, user store.User) (store.
 	if err != nil {
 		return store.User{}, store.Org{}, err
 	}
-	org, err := s.store.CreateOrg(ctx, store.Org{Name: u.Name + "'s org", Plan: PlanFree})
+	org, err := s.store.CreateOrg(ctx, store.Org{Name: u.Name + "'s org", Plan: PlanNone})
 	if err != nil {
 		return store.User{}, store.Org{}, err
 	}

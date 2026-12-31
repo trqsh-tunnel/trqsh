@@ -91,7 +91,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 		// Best-effort enrichment with the user's primary org + effective plan.
 		if orgs, e := s.store.OrgsForUser(r.Context(), u.ID); e == nil && len(orgs) > 0 {
 			row["org_id"] = orgs[0].ID
-			row["plan"] = effectivePlan(orgs[0])
+			row["plan"] = s.billing.PlanOf(orgs[0])
 			row["plan_expires_at"] = orgs[0].PlanExpiresAt
 			row["org_suspended_at"] = orgs[0].SuspendedAt
 			row["orgs"] = len(orgs)
@@ -115,7 +115,7 @@ func (s *Server) handleAdminOrgs(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(orgs))
 	for _, o := range orgs {
 		members, _ := s.store.ListOrgMembers(r.Context(), o.ID)
-		row := adminOrgRow(o)
+		row := s.adminOrgRow(o)
 		row["members"] = len(members)
 		out = append(out, row)
 	}
@@ -123,10 +123,10 @@ func (s *Server) handleAdminOrgs(w http.ResponseWriter, r *http.Request) {
 }
 
 // adminOrgRow is the org shape every admin view shares.
-func adminOrgRow(o store.Org) map[string]any {
+func (s *Server) adminOrgRow(o store.Org) map[string]any {
 	return map[string]any{
 		"id": o.ID, "name": o.Name,
-		"plan":            effectivePlan(o),
+		"plan":            s.billing.PlanOf(o),
 		"stored_plan":     o.Plan,
 		"plan_expires_at": o.PlanExpiresAt,
 		"stripe_customer": o.StripeCustomerID,
@@ -181,7 +181,7 @@ func (s *Server) handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	if orgs, err := s.store.ListOrgs(ctx, n, 0, "", q); err == nil {
 		rows := make([]map[string]any, 0, len(orgs))
 		for _, o := range orgs {
-			rows = append(rows, map[string]any{"id": o.ID, "name": o.Name, "plan": effectivePlan(o), "suspended": o.SuspendedAt != nil})
+			rows = append(rows, map[string]any{"id": o.ID, "name": o.Name, "plan": s.billing.PlanOf(o), "suspended": o.SuspendedAt != nil})
 		}
 		out["orgs"] = rows
 	}

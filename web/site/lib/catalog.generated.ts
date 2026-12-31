@@ -29,24 +29,6 @@ export interface CatalogPlan {
 
 export const CATALOG: CatalogPlan[] = [
   {
-    "code": "free",
-    "name": "Free",
-    "max_concurrent_tunnels": 3,
-    "max_bandwidth_bytes_mo": 10737418240,
-    "max_requests_mo": 0,
-    "max_reserved_subdomains": 1,
-    "max_custom_domains": 0,
-    "allow_custom_domains": false,
-    "allow_tcp": true,
-    "allow_tls": false,
-    "allow_udp": false,
-    "rate_limit_rps": 60,
-    "inspector_history": 3600000000000,
-    "metered_seats": false,
-    "price_monthly_cents": 0,
-    "price_annual_cents": 0
-  },
-  {
     "code": "pro",
     "name": "Pro",
     "max_concurrent_tunnels": 10,
@@ -61,8 +43,8 @@ export const CATALOG: CatalogPlan[] = [
     "rate_limit_rps": 600,
     "inspector_history": 2592000000000000,
     "metered_seats": false,
-    "price_monthly_cents": 300,
-    "price_annual_cents": 2400
+    "price_monthly_cents": 500,
+    "price_annual_cents": 5990
   },
   {
     "code": "team",
@@ -79,8 +61,8 @@ export const CATALOG: CatalogPlan[] = [
     "rate_limit_rps": 2000,
     "inspector_history": 2592000000000000,
     "metered_seats": false,
-    "price_monthly_cents": 500,
-    "price_annual_cents": 4440
+    "price_monthly_cents": 1200,
+    "price_annual_cents": 13990
   },
   {
     "code": "payg",

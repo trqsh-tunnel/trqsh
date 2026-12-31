@@ -8,7 +8,7 @@ import { UserMenu } from "@/components/user-menu";
 import type { Org, User } from "@/lib/api";
 
 const PLAN_LABELS: Record<string, string> = {
-  free: "Free",
+  none: "No plan",
   pro: "Pro",
   team: "Team",
   payg: "Pay-as-you-go",

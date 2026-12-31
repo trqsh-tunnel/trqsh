@@ -5,7 +5,7 @@ import { trafficChart } from "../charts.js";
 import { auditEntry } from "./audit.js";
 
 const PLAN_OPTIONS = [
-  { value: "free", label: "Free" },
+  { value: "none", label: "No plan" },
   { value: "pro", label: "Pro" },
   { value: "team", label: "Team" },
   { value: "payg", label: "Pay-as-you-go" },
@@ -59,7 +59,7 @@ export default async function mount(host, { params, setCrumbs }) {
         intro: o.live_subscription ? "This organization has a live subscription. The next billing webhook will overwrite a manual change." : "Applies immediately to limits and edge entitlements.",
         fields: [
           { name: "plan", label: "Plan", type: "select", value: o.plan, options: PLAN_OPTIONS },
-          { name: "months", label: "Duration in months", type: "number", value: o.plan_expires_at ? "1" : "0", min: 0, max: 120, hint: "0 means it never expires. Free always clears the expiry." },
+          { name: "months", label: "Duration in months", type: "number", value: o.plan_expires_at ? "1" : "0", min: 0, max: 120, hint: "0 means it never expires. No plan always clears it." },
         ],
         submitLabel: "Apply plan",
         onSubmit: (v) => api.post(`${A}/orgs/${enc}/plan`, { plan: v.plan, months: Number(v.months) || 0 }),

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/trqsh-uz/trqsh/internal/api/store"
 	"github.com/trqsh-uz/trqsh/internal/billing/polar"
@@ -52,6 +53,42 @@ func (s *Service) WithPolar(api polar.API) *Service { s.polar = api; return s }
 
 // Config exposes the billing config (for wiring/tests).
 func (s *Service) Config() Config { return s.cfg }
+
+// PlanOf returns the plan code in force for an org. It is the single source of
+// truth at bind, on the dashboard and in the resource-limit checks. Where no
+// payment provider is set up (self-hosting) nobody could buy a plan, so an org
+// without one gets Pro.
+func (s *Service) PlanOf(o store.Org) string {
+	plan := PlanInForce(o)
+	if plan == PlanNone && !s.cfg.SellsPlans() {
+		return PlanPro
+	}
+	return plan
+}
+
+// PlanEnds returns when the org's plan stops unless it subscribes, or stopped. It
+// is nil when nothing changes at that point: without a payment provider an org
+// falls back to Pro, which it may already have.
+func (s *Service) PlanEnds(o store.Org) *time.Time {
+	if !s.cfg.SellsPlans() && s.PlanOf(o) == PlanPro {
+		return nil
+	}
+	return o.PlanExpiresAt
+}
+
+// trialDays returns the free trial an org gets on its next checkout. Each org has
+// one: a past subscription, or a plan that was given for a limited time, uses it up.
+func (s *Service) trialDays(o store.Org, current store.Subscription) int {
+	switch current.Status {
+	case "", "incomplete", "incomplete_expired":
+	default:
+		return 0
+	}
+	if o.PlanExpiresAt != nil {
+		return 0
+	}
+	return s.cfg.TrialDays
+}
 
 // resolveCustomer returns the org's Stripe customer ID, creating (and persisting)
 // one on first use.

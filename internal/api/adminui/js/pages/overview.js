@@ -74,7 +74,7 @@ export default async function mount(host) {
       const traffic = (s.bytes_in_30d || 0) + (s.bytes_out_30d || 0);
       const spark = sparkline(usage30.series.map((p) => p.bytes_in + p.bytes_out));
       const plans = s.orgs_by_plan || {};
-      const planOrder = ["free", "pro", "team", "payg", ...Object.keys(plans).filter((p) => !["free", "pro", "team", "payg"].includes(p))].filter((p) => plans[p]);
+      const planOrder = ["none", "pro", "team", "payg", ...Object.keys(plans).filter((p) => !["none", "pro", "team", "payg"].includes(p))].filter((p) => plans[p]);
 
       const tiles = el(
         "div",

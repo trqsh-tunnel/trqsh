@@ -22,6 +22,8 @@ Run this in a directory containing only files you intend to share. Keep the serv
 
 Launch **trqsh** from your applications menu or system tray. On first run, sign in with GitHub or Google inside the app; approve the browser sign-in and return to the app. Already have an API key? The sign-in screen offers **Use an API key instead** — see [Authentication](/docs/authentication).
 
+On hosted trqsh a new account needs a plan before it can open tunnels. Open [Billing](https://app.trqsh.uz/billing) and start the 7-day free trial. It needs a card, which is charged only if you keep the plan after the trial. A [self-hosted](/docs/self-hosting) deployment without a payment provider skips this step.
+
 ## 3. Start the tunnel
 
 Choose **New tunnel**, pick your service from the detected listening ports (or enter `3000`), and start it. The tunnel card shows the assigned public URL and local destination — copy the **actual URL from the app**; example hostnames in these docs are placeholders.

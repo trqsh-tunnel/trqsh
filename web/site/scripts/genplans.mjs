@@ -6,14 +6,15 @@
 // HTTP instead of the old Go-based generator it replaces.
 //
 // Regenerate: node scripts/genplans.mjs   (or: make site-plans)
-// This does NOT run as part of a normal `pnpm build` — only CI's drift check
-// and explicit local regeneration invoke it, so a routine build never depends
-// on the API being reachable. See docs/openapi.yaml's /plans/public entry.
+// Run it explicitly after a catalog change, with TRQSH_API_URL set to an API built
+// from that change. A normal `pnpm build` never runs it, so a routine build does
+// not depend on the API. The Go test TestSitePlanCatalogMatchesSource (internal/api)
+// checks the result against the source. See docs/openapi.yaml's /plans/public entry.
 
 import { writeFile } from "node:fs/promises";
 
 const apiUrl = process.env.TRQSH_API_URL || "https://api.trqsh.uz";
-const rank = { free: 0, pro: 1, team: 2, payg: 3 };
+const rank = { pro: 1, team: 2, payg: 3 };
 
 async function main() {
   const url = `${apiUrl}/v1/plans/public`;

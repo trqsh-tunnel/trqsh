@@ -67,7 +67,7 @@ import { Steps } from '@astrojs/starlight/components';
 ### The Control Plane (`trqshapi`)
 The control plane is an HTTP REST service backed by PostgreSQL. It operates asynchronously from the active tunnel data path:
 - **Authentication**: Validates API keys and issues JWT session tokens during browser/device approval.
-- **Resource Entitlements**: Verifies account tiers (Free vs Pro vs Team), checking maximum allowed tunnels, bandwidth caps, and custom domain ownership.
+- **Resource Entitlements**: Verifies account tiers (Pro vs Team), checking maximum allowed tunnels, bandwidth caps, and custom domain ownership.
 - **DNS Verification**: Validates DNS TXT and CNAME records when users configure custom domains (e.g., `api.example.com`).
 
 ### The Data Plane (`trqshd`)

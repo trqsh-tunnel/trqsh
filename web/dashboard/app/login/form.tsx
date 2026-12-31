@@ -40,7 +40,7 @@ export function LoginForm({ next, providers, error }: { next: string; providers:
         </div>
         {error && <p role="alert" className="login-notice login-error">{error}</p>}
         {providers.length === 0 && <div className="login-notice" role="status"><strong>Sign-in is taking a little break.</strong><p>Please try again in a moment.</p><a href={dashboardPath("/login")}>Try again <ArrowRight size={14} aria-hidden="true" /></a></div>}
-        <div className="login-account-note"><ShieldCheck size={17} aria-hidden="true" /><p>Use a verified GitHub or Google account.<br />Your first sign-in creates your free workspace.</p></div>
+        <div className="login-account-note"><ShieldCheck size={17} aria-hidden="true" /><p>Use a verified GitHub or Google account.<br />Your first sign-in creates your workspace.</p></div>
         <div className="login-quickstart"><span>New around here?</span><a href={`${SITE}/docs/quickstart`}>Meet your first tunnel <ArrowUpRight size={15} aria-hidden="true" /></a></div>
       </section>
     </main>
