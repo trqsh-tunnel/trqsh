@@ -468,6 +468,9 @@ func (a *Agent) forwardHTTPBinary(st tunnel.Stream, at *activeTunnel, si *proto.
 		writeErr = bw.Flush()
 	}
 	if writeErr != nil {
+		// The app stopped mid-response (or the edge is gone): a clean end would
+		// make what was sent look complete.
+		tunnel.Abort(st)
 		return
 	}
 

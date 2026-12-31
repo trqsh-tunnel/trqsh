@@ -97,15 +97,17 @@ export function Billing() {
                 <Stat label="Requests" value={count(me.usage.requests)} />
                 <Stat
                   label="Tunnel allowance"
-                  value={me.limits.max_concurrent_tunnels}
+                  value={noPlan ? "—" : me.limits.max_concurrent_tunnels}
                 />
               </div>
-              <Meter
-                label="Monthly bandwidth"
-                value={traffic}
-                max={me.limits.bandwidth_bytes_mo}
-                sublabel={`${bytes(traffic)} / ${bytes(me.limits.bandwidth_bytes_mo)}`}
-              />
+              {!noPlan && (
+                <Meter
+                  label="Monthly bandwidth"
+                  value={traffic}
+                  max={me.limits.bandwidth_bytes_mo}
+                  sublabel={`${bytes(traffic)} / ${bytes(me.limits.bandwidth_bytes_mo)}`}
+                />
+              )}
               {me.limits.requests_mo > 0 && (
                 <Meter
                   label="Monthly requests"

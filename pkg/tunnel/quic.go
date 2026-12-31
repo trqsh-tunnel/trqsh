@@ -94,6 +94,9 @@ func (s *quicSession) CloseWithError(code uint32, msg string) error {
 	return s.conn.CloseWithError(quic.ApplicationErrorCode(code), msg)
 }
 
+// streamAborted is the QUIC stream error code sent by Abort.
+const streamAborted quic.StreamErrorCode = 1
+
 // quicStream adapts a *quic.Stream to the Stream interface. quic streams do not
 // expose LocalAddr/RemoteAddr, so those are delegated to the owning connection.
 type quicStream struct {

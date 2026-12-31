@@ -337,8 +337,9 @@ func (s *Server) forwardHTTPSRequest(w http.ResponseWriter, r *http.Request, hos
 		return true
 	}
 	defer func() { _ = resp.Body.Close() }()
-	down := s.writeForwardedResponse(w, resp)
+	down, err := s.writeForwardedResponse(w, resp)
 	s.metrics.countBytes(fr.uploaded(), down)
+	abortIfBroken(err)
 	return true
 }
 
@@ -369,18 +370,20 @@ func (s *Server) forwardHTTPSDedicated(w http.ResponseWriter, r *http.Request, e
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
-	s.metrics.countBytes(0, s.writeForwardedResponse(w, resp))
+	down, err := s.writeForwardedResponse(w, resp)
+	s.metrics.countBytes(0, down)
+	abortIfBroken(err)
 }
 
-// writeForwardedResponse relays a peer edge's response and returns its body size.
-func (s *Server) writeForwardedResponse(w http.ResponseWriter, resp *http.Response) int64 {
+// writeForwardedResponse relays a peer edge's response and returns its body size,
+// with an error if the body did not arrive or leave in full.
+func (s *Server) writeForwardedResponse(w http.ResponseWriter, resp *http.Response) (int64, error) {
 	s.metrics.Forwards.WithLabelValues("out").Inc()
 	removeHopByHopHeaders(resp.Header)
 	copyHeader(w.Header(), resp.Header)
 	s.setAltSvc(w.Header())
 	w.WriteHeader(resp.StatusCode)
-	down, _ := copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
-	return down
+	return copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
 }
 
 // dialForwardWithRetry resolves the owning edge and dials it, retrying ONCE after a

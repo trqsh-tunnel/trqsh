@@ -127,7 +127,9 @@ export function ActivityRail({
         </span>
         <span className="profile-details">
           <strong>{name}</strong>
-          <span>{me?.plan || "Personal"} workspace</span>
+          <span>
+            {me?.plan === "none" ? "No plan" : `${me?.plan || "Personal"} workspace`}
+          </span>
         </span>
         <ArrowUpRight size={14} />
       </button>

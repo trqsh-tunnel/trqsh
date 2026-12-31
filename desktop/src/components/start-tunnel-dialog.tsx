@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { ArrowRight, ChevronDown, Rocket } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown, Rocket } from "lucide-react";
 import { agent } from "@/lib/agent";
-import { friendlyError } from "@/lib/errors";
+import { errorCode, friendlyError } from "@/lib/errors";
+import { UPGRADE_URL } from "@/lib/links";
 import type { TunnelProto, TunnelSpec } from "@/lib/types";
 import { useToast } from "./ui/toast";
 import { Dialog } from "./ui/dialog";
@@ -45,6 +46,7 @@ export function StartTunnelDialog({
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsPlan, setNeedsPlan] = useState(false);
 
   const isHostRouted = proto === "http" || proto === "https" || proto === "tls";
   const isHTTP = proto === "http" || proto === "https";
@@ -101,6 +103,7 @@ export function StartTunnelDialog({
       onStarted();
     } catch (err) {
       setError(friendlyError(err));
+      setNeedsPlan(errorCode(err) === "ERR_PLAN_FORBIDS");
     } finally {
       setBusy(false);
     }
@@ -311,7 +314,23 @@ export function StartTunnelDialog({
           </div>
         )}
 
-        {error && <InlineAlert>{error}</InlineAlert>}
+        {error && (
+          <InlineAlert>
+            {error}
+            {needsPlan && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="mt-2 flex"
+                onClick={() => agent.openURL(UPGRADE_URL)}
+              >
+                Choose a plan
+                <ArrowUpRight />
+              </Button>
+            )}
+          </InlineAlert>
+        )}
 
         <div className="tunnel-form-actions mt-1 flex justify-end gap-2">
           <Button

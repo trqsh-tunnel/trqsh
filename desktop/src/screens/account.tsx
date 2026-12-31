@@ -28,7 +28,7 @@ const PRO_PERKS = [
 ];
 
 const planTone = (plan: string) =>
-  plan === "none" ? "neutral" : plan === "pro" ? "primary" : "good";
+  plan === "none" || !plan ? "neutral" : plan === "pro" ? "primary" : "good";
 
 function fmtDate(d: Date): string {
   return d.toLocaleDateString(undefined, {
@@ -77,7 +77,8 @@ export function Account({
     { requests: 0, bytes: 0 },
   );
 
-  const plan = (me?.plan || status.plan || "none").toLowerCase();
+  // Empty until something answers: offline must not read as "no plan".
+  const plan = (me?.plan || status.plan || "").toLowerCase();
   const noPlan = plan === "none";
   const limitBytes =
     me?.limits.bandwidth_bytes_mo || PLAN_LIMITS[plan] || PLAN_LIMITS.pro;
@@ -89,7 +90,9 @@ export function Account({
   const planNote = !expiresAt
     ? noPlan
       ? "No plan"
-      : "Active"
+      : plan
+        ? "Active"
+        : "Unknown"
     : expired
       ? `Expired ${fmtDate(expiresAt)}`
       : `Active until ${fmtDate(expiresAt)}`;
@@ -174,7 +177,7 @@ export function Account({
             <Skeleton className="h-[18px] w-14 rounded-full" />
           ) : (
             <Badge tone={planTone(plan)} className="uppercase">
-              {noPlan ? "No plan" : plan}
+              {noPlan ? "No plan" : plan || "Unknown"}
             </Badge>
           )}
         </CardHeader>
@@ -247,12 +250,14 @@ export function Account({
                   }
                 />
               </div>
-              <Meter
-                value={usedBytes}
-                max={limitBytes}
-                label="Bandwidth"
-                sublabel={`${bytes(usedBytes)} of ${bytes(limitBytes)} this month`}
-              />
+              {!noPlan && (
+                <Meter
+                  value={usedBytes}
+                  max={limitBytes}
+                  label="Bandwidth"
+                  sublabel={`${bytes(usedBytes)} of ${bytes(limitBytes)} this month`}
+                />
+              )}
               {!me && !loading && (
                 <p className="text-xs text-muted">
                   Couldn&apos;t reach the control plane — showing this
@@ -269,7 +274,7 @@ export function Account({
         <Card className="border-primary/30 bg-primary/5">
           <CardHeader className="flex-row items-center gap-2">
             <Sparkles className="size-4 text-primary" />
-            <CardTitle>Upgrade to Pro</CardTitle>
+            <CardTitle>Choose a plan to open tunnels</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <ul className="flex flex-col gap-1.5">
@@ -288,7 +293,7 @@ export function Account({
               className="self-start"
             >
               <ArrowUpRight />
-              Upgrade
+              Choose a plan
             </Button>
           </CardContent>
         </Card>
