@@ -1,11 +1,50 @@
 {
   "schemaVersion": 1,
-  "checkedOn": "2026-12-12",
+  "checkedOn": "2026-12-31",
   "sources": [
     "https://github.com/trqsh-tunnel/trqsh/releases",
     "frozen CLI entries preserved from previous snapshot (trqsh-tunnel/trqshcli, retired)"
   ],
   "releases": [
+    {
+      "id": "desktop-0.3.6",
+      "product": "desktop",
+      "version": "0.3.6",
+      "tag": "desktop-v0.3.6",
+      "name": "trqsh desktop v0.3.6",
+      "publishedAt": "2026-12-31T05:30:13Z",
+      "url": "https://github.com/trqsh-tunnel/trqsh/releases/tag/desktop-v0.3.6",
+      "repository": "trqsh-tunnel/trqsh",
+      "prerelease": false,
+      "preview": true,
+      "body": "## What's new\n\n- **Streaming works properly.** Live-updating pages, AI-style streaming and event streams now reach visitors as your app sends them, instead of all at once at the end.\n- **Broken responses are no longer hidden.** If your local app stops halfway through a response, visitors see an error instead of a cut-off page that looks complete.\n- **Clear plan messages.** When a tunnel can't open, the app says why and has a **Choose a plan** button. The Free plan has been replaced by a 7-day free trial, which needs a card, and the Team plan is now called Max.\n- **Billing opens in your dashboard**, where you can start a trial, change plan, update your card or cancel.\n\nThe servers were also updated to stop cutting off long downloads, streams and WebSockets after about a minute. That fix works with every version of the app.\n\n## Installing\n\nThese are unsigned installers. On Windows, SmartScreen may warn about an unknown publisher: choose **More info**, then **Run anyway**. On macOS, right-click the app and choose **Open** the first time. The macOS build runs on Apple Silicon and Intel.\n\nYou can check a download against `checksums.txt`."
+    },
+    {
+      "id": "desktop-0.3.5",
+      "product": "desktop",
+      "version": "0.3.5",
+      "tag": "desktop-v0.3.5",
+      "name": "trqsh desktop v0.3.5",
+      "publishedAt": "2026-12-30T11:26:34Z",
+      "url": "https://github.com/trqsh-tunnel/trqsh/releases/tag/desktop-v0.3.5",
+      "repository": "trqsh-tunnel/trqsh",
+      "prerelease": false,
+      "preview": true,
+      "body": "Unsigned preview build. Windows SmartScreen may warn 'unknown publisher' — click More info then Run anyway. macOS: right-click → Open the first time. Verify downloads against checksums.txt."
+    },
+    {
+      "id": "desktop-0.3.4",
+      "product": "desktop",
+      "version": "0.3.4",
+      "tag": "desktop-v0.3.4",
+      "name": "trqsh desktop v0.3.4",
+      "publishedAt": "2026-12-30T09:47:29Z",
+      "url": "https://github.com/trqsh-tunnel/trqsh/releases/tag/desktop-v0.3.4",
+      "repository": "trqsh-tunnel/trqsh",
+      "prerelease": false,
+      "preview": true,
+      "body": "Unsigned preview build. Windows SmartScreen may warn 'unknown publisher' — click More info then Run anyway. macOS: right-click → Open the first time. Verify downloads against checksums.txt."
+    },
     {
       "id": "desktop-0.3.3",
       "product": "desktop",
