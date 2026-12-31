@@ -5,6 +5,8 @@ import (
 	"crypto/tls"
 	"testing"
 	"time"
+
+	"github.com/caddyserver/certmagic"
 )
 
 // The on-demand DecisionFunc is a security boundary: it must let the edge issue
@@ -51,6 +53,26 @@ func TestACMECertManagerManagesWildcardWithoutOnDemand(t *testing.T) {
 	if cm.magic.OnDemand == nil {
 		t.Fatal("custom domains still need the on-demand config")
 	}
+	if !usesDNS01(t, cm.wild) {
+		t.Error("the wildcard can only be validated over DNS-01")
+	}
+	// A solver here would switch off TLS-ALPN-01 and HTTP-01, and our DNS token
+	// cannot answer for a zone the customer owns.
+	if usesDNS01(t, cm.magic) {
+		t.Error("custom domains must not be validated through our DNS zone")
+	}
+}
+
+func usesDNS01(t *testing.T, cfg *certmagic.Config) bool {
+	t.Helper()
+	if len(cfg.Issuers) != 1 {
+		t.Fatalf("got %d issuers, want 1", len(cfg.Issuers))
+	}
+	iss, ok := cfg.Issuers[0].(*certmagic.ACMEIssuer)
+	if !ok {
+		t.Fatalf("issuer is %T, want *certmagic.ACMEIssuer", cfg.Issuers[0])
+	}
+	return iss.DNS01Solver != nil
 }
 
 // The ACME manager must build offline and expose an ingress TLS config that can

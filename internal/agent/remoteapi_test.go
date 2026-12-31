@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -92,6 +93,13 @@ func localAPITestSetup(t *testing.T) (localURL string, events *sseLineReader, cp
 		t.Fatalf("connect /events: %v", err)
 	}
 	t.Cleanup(func() { _ = resp.Body.Close() })
+	// A test that fails mid-pairing leaves the pump's stream open, and the fake
+	// control plane's Close would wait on it until the whole run times out.
+	t.Cleanup(func() {
+		if p := l.swapRemote(nil); p != nil {
+			p.cancel()
+		}
+	})
 	return localSrv.URL, &sseLineReader{t: t, sc: bufio.NewScanner(resp.Body)}, f
 }
 
@@ -122,6 +130,32 @@ func (r *sseLineReader) next(timeout time.Duration) Event {
 	case <-time.After(timeout):
 		r.t.Fatalf("timed out waiting for a local /events event")
 		return Event{}
+	}
+}
+
+// flushHook runs onFlush at the first flush: the moment a client can first see
+// that it is connected.
+type flushHook struct {
+	*httptest.ResponseRecorder
+	once    sync.Once
+	onFlush func()
+}
+
+func (f *flushHook) Flush() { f.once.Do(f.onFlush) }
+
+func TestEventsSubscribesBeforeReportingConnected(t *testing.T) {
+	l := NewLocalAPI(nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	subscribers := -1
+	w := &flushHook{ResponseRecorder: httptest.NewRecorder(), onFlush: func() {
+		l.mu.Lock()
+		subscribers = len(l.subs)
+		l.mu.Unlock()
+		cancel()
+	}}
+	l.events(w, httptest.NewRequest(http.MethodGet, "/events", nil).WithContext(ctx))
+	if subscribers != 1 {
+		t.Fatalf("%d subscribers when the client saw the stream open, want 1", subscribers)
 	}
 }
 
