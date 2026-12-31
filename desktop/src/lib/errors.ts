@@ -12,7 +12,7 @@ const MESSAGES: Record<string, string> = {
   ERR_SUBDOMAIN_TAKEN: "That subdomain is already taken. Try another.",
   ERR_SUBDOMAIN_FORBIDDEN: "That subdomain isn't available on your plan.",
   ERR_DOMAIN_UNVERIFIED: "That custom domain isn't verified yet.",
-  ERR_PLAN_FORBIDS: "Your plan doesn't include this, or it has ended. Open Plan & usage to choose a plan.",
+  ERR_PLAN_FORBIDS: "Your plan doesn't include this, or it has ended. Choose a plan to continue. Your first one starts with a free trial.",
   ERR_PROTO_UNSUPPORTED: "That protocol isn't supported on your plan.",
   ERR_PORT_UNAVAILABLE: "That remote port is unavailable. Try another.",
   ERR_RATE_LIMITED: "Slow down a moment — you're being rate limited.",
