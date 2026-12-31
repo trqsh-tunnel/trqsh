@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Send, Check, ArrowLeft } from "lucide-react";
-import { site } from "@/lib/site";
+import { CreditCard, Check, ArrowLeft } from "lucide-react";
+import { billingUrl, site } from "@/lib/site";
 import { planByCode } from "@/lib/plans";
 import { formatPrice } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "Upgrade",
   description:
-    "Upgrade your trqsh plan — message us on Telegram and we'll activate it.",
+    "Upgrade your trqsh plan from the billing page in your dashboard.",
   // A step in a flow, not a destination: keep it out of search results.
   robots: { index: false, follow: true },
 };
@@ -29,29 +29,15 @@ export default async function UpgradePage({
       ? Math.round((plan?.price_annual_cents ?? 0) / 12)
       : (plan?.price_monthly_cents ?? 0);
 
-  const message = `Hi! I'd like the ${name} plan (${cadence === "annual" ? "yearly" : "monthly"}) for trqsh. My account email is: `;
-  const tgWithText = `${site.telegramUrl}?text=${encodeURIComponent(message)}`;
-
   const steps = [
+    <>Sign in to the dashboard. Your billing page opens next.</>,
     <>
-      Message us on Telegram at{" "}
-      <a
-        href={site.telegramUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="font-medium text-primary hover:underline"
-      >
-        @{site.telegram}
-      </a>
-      .
+      Choose {name} ({cadence === "annual" ? "yearly" : "monthly"}) and pay on
+      Polar&apos;s secure checkout page.
     </>,
     <>
-      Tell us your trqsh account email and the plan you want ({name},{" "}
-      {cadence === "annual" ? "yearly" : "monthly"}).
-    </>,
-    <>
-      We activate your subscription — usually within a few hours — and it shows
-      up in the app.
+      Your new plan usually shows up within a minute. Update your card, download
+      invoices or cancel from the same billing page.
     </>,
   ];
 
@@ -72,8 +58,8 @@ export default async function UpgradePage({
             Upgrade to {name}
           </h1>
           <p className="mt-3 text-secondary">
-            We don&apos;t take card payments yet — upgrades are handled
-            personally over Telegram. It only takes a minute.
+            Pay by card from the billing page in your dashboard. It only takes a
+            minute.
           </p>
         </header>
 
@@ -96,14 +82,11 @@ export default async function UpgradePage({
         </div>
 
         <a
-          href={tgWithText}
-          target="_blank"
-          rel="noopener noreferrer"
+          href={billingUrl(cadence)}
           className="sketch-button yellow flex w-full items-center justify-center gap-2"
         >
-          <Send className="h-4 w-4" aria-hidden="true" />
-          Continue on Telegram
-          <span className="sr-only"> (opens in a new tab)</span>
+          <CreditCard className="h-4 w-4" aria-hidden="true" />
+          Continue to billing
         </a>
 
         <ol className="mt-8 flex flex-col gap-4">
@@ -120,13 +103,36 @@ export default async function UpgradePage({
         <div className="mt-8 flex items-start gap-2 border-t border-border pt-5 text-sm text-secondary">
           <Check className="mt-0.5 h-4 w-4 shrink-0 text-good" aria-hidden="true" />
           <span>
-            Include the{" "}
+            Sign in with{" "}
             <span className="font-medium text-foreground">
-              email you signed in with
-            </span>{" "}
-            so we can find your account. That&apos;s the only detail we need.
+              the account you use in the app
+            </span>
+            , so the plan lands in the right place.
           </span>
         </div>
+
+        <p className="mt-5 text-sm text-secondary">
+          Polar is our payment provider and merchant of record: it charges your
+          card, handles sales tax and sends your receipt. Questions? Message us
+          on{" "}
+          <a
+            href={site.telegramUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-primary hover:underline"
+          >
+            Telegram
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>{" "}
+          or email{" "}
+          <a
+            href={`mailto:${site.supportEmail}`}
+            className="font-medium text-primary hover:underline"
+          >
+            {site.supportEmail}
+          </a>
+          .
+        </p>
       </div>
     </div>
   );

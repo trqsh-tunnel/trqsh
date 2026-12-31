@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { cardPlans, type CatalogPlan } from "@/lib/plans";
 import { formatBytes, formatPrice, formatRetention } from "@/lib/format";
-import { signupUrl, site } from "@/lib/site";
+import { billingUrl, signupUrl, site } from "@/lib/site";
 import { Reveal } from "./reveal";
 
 const descriptions: Record<string, string> = {
@@ -78,12 +77,12 @@ export function PricingTable() {
                   Start free
                 </a>
               ) : (
-                <Link
-                  href={`/upgrade?plan=${plan.code}&cadence=${cadence}`}
+                <a
+                  href={billingUrl(cadence)}
                   className={`sketch-button${plan.code === "pro" ? " yellow" : ""}`}
                 >
                   Get {plan.name}
-                </Link>
+                </a>
               )}
               {cadence === "annual" && !free && (
                 <p className="annual-total">

@@ -45,7 +45,11 @@ The **Usage** page reads account traffic totals and time series. Totals are base
 
 An active paid grant can have an expiration date. After expiry, the effective plan falls back to Free even if an older stored plan name existed. Check the effective plan/expiry rather than relying on an old screenshot.
 
-The hosted website's upgrade flow uses its configured contact link. Optional Stripe API endpoints exist for operators who enable them; their presence in the API reference does not mean checkout is enabled on your deployment.
+On hosted trqsh, open **Billing** to buy a paid plan. You pay on a checkout page run by Polar, our payment provider and merchant of record, which also handles sales tax and sends your receipt. Your new plan usually appears within a minute. After that, **Manage billing** opens Polar's customer portal, where you can update your card, download invoices or cancel. A cancelled plan stays active until the end of the period you paid for.
+
+Need help with a payment? Email [hello@trqsh.uz](mailto:hello@trqsh.uz) or message us on [Telegram](https://t.me/hamroqulovv).
+
+On a self-hosted deployment, checkout works only if its operator has set up Polar or Stripe. The billing endpoints in the API reference do not mean checkout is enabled there.
 
 See [Pricing](/pricing) for the displayed catalog.
 

@@ -36,8 +36,7 @@ const nextConfig = {
     // release assets, Tauri bundler naming). CLI distribution disabled (plan/13):
     // TRQSH_CLI_GITHUB_REPO / TRQSH_LATEST_VERSION are retired.
     TRQSH_DESKTOP_VERSION: process.env.TRQSH_DESKTOP_VERSION || "0.3.5",
-    // Telegram username (no @) users contact to buy/upgrade a plan — shown on the
-    // /upgrade page (there is no self-serve checkout).
+    // Telegram username (no @) shown as a support contact.
     TRQSH_TELEGRAM: process.env.TRQSH_TELEGRAM || "hamroqulovv",
   },
   // One hostname per page: the www host would otherwise answer with a full copy
