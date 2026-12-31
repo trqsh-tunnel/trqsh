@@ -38,7 +38,7 @@ type Org struct {
 	Plan             string    `json:"plan"`
 	StripeCustomerID string    `json:"stripe_customer_id,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
-	// PlanExpiresAt, when set, is when a manually-granted plan reverts to Free.
+	// PlanExpiresAt, when set, is when a plan granted for a limited time ends.
 	// nil means the plan never expires (the Stripe/webhook path and the default).
 	PlanExpiresAt *time.Time `json:"plan_expires_at,omitempty"`
 	// SuspendedAt, when set, stops the org's API keys from authenticating (REST and
@@ -285,6 +285,9 @@ type Store interface {
 	RecordTunnelOpen(ctx context.Context, s TunnelSession) (TunnelSession, error)
 	CloseTunnelSession(ctx context.Context, edgeID, sessionID, tunnelID string, endedAt time.Time, bytesIn, bytesOut, requests int64) error
 	CloseAbsentTunnelSessions(ctx context.Context, edgeID string, live []TunnelKey, at time.Time) (int, error)
+	// OrgsByActiveSession maps each agent session with a live tunnel on an edge to
+	// the org it belongs to.
+	OrgsByActiveSession(ctx context.Context, edgeID string) (map[string]Org, error)
 	ListTunnelSessions(ctx context.Context, f TunnelSessionFilter) ([]TunnelSession, error)
 	CountTunnelSessions(ctx context.Context, orgID string, activeOnly bool) (int, error)
 	TunnelCountryBreakdown(ctx context.Context, orgID string, activeOnly bool) (map[string]int, error)

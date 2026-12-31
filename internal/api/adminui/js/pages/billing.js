@@ -69,7 +69,7 @@ export default async function mount(host) {
     fill(into, el("div", { class: "card" }, el("div", { class: "empty" }, icon("refresh", "spin"))));
     try {
       const { plans: unsorted } = await api.get(`${A}/plans`);
-      const rank = ["free", "pro", "team", "payg"];
+      const rank = ["pro", "team", "payg"];
       const catalog = [...unsorted].sort((a, b) => (rank.indexOf(a.code) + 1 || 99) - (rank.indexOf(b.code) + 1 || 99));
       const feat = (on, label) => el("li", { class: on ? "" : "off" }, icon(on ? "check" : "x"), label);
       const grant = async () => {

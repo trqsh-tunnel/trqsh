@@ -98,7 +98,7 @@ func (s *Server) handleReserveSubdomain(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	plan := PlanFor(effectivePlan(org))
+	plan := PlanFor(s.billing.PlanOf(org))
 	count, _ := s.store.CountSubdomains(r.Context(), org.ID)
 	if count >= plan.MaxReservedSubdomains {
 		writeError(w, http.StatusForbidden, "reserved subdomain limit reached for your plan")
@@ -156,7 +156,7 @@ func (s *Server) handleAddDomain(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	plan := PlanFor(effectivePlan(org))
+	plan := PlanFor(s.billing.PlanOf(org))
 	if !plan.AllowCustomDomains {
 		writeError(w, http.StatusForbidden, "custom domains require a paid plan")
 		return
@@ -240,7 +240,7 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	since := time.Now().AddDate(0, 0, -30)
 	usage, _ := s.store.UsageForOrg(r.Context(), org.ID, since)
-	planCode := effectivePlan(org)
+	planCode := s.billing.PlanOf(org)
 	plan := PlanFor(planCode)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"usage": usage,
@@ -249,7 +249,7 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 			"requests_mo":        plan.MaxRequestsMo,
 		},
 		"plan":            planCode,
-		"plan_expires_at": org.PlanExpiresAt,
+		"plan_expires_at": s.billing.PlanEnds(org),
 	})
 }
 
@@ -262,7 +262,9 @@ func (s *Server) handleListOrgs(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, []store.Org{org})
+		orgs := []store.Org{org}
+		s.showPlansInForce(orgs)
+		writeJSON(w, http.StatusOK, orgs)
 		return
 	}
 	orgs, err := s.store.OrgsForUser(r.Context(), p.UserID)
@@ -270,7 +272,16 @@ func (s *Server) handleListOrgs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.showPlansInForce(orgs)
 	writeJSON(w, http.StatusOK, orgs)
+}
+
+// showPlansInForce replaces each org's stored plan with the one in force, so a
+// client never shows a plan that has ended as active.
+func (s *Server) showPlansInForce(orgs []store.Org) {
+	for i := range orgs {
+		orgs[i].Plan = s.billing.PlanOf(orgs[i])
+	}
 }
 
 func (s *Server) handleListTunnels(w http.ResponseWriter, r *http.Request) {
@@ -312,7 +323,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		u, _ = s.store.GetUser(r.Context(), userID)
 	}
 
-	planCode := effectivePlan(org)
+	planCode := s.billing.PlanOf(org)
 	plan := PlanFor(planCode)
 	since := time.Now().AddDate(0, 0, -30)
 	usage, _ := s.store.UsageForOrg(r.Context(), org.ID, since)
@@ -324,7 +335,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"user":            u,
 		"org":             org,
 		"plan":            planCode,
-		"plan_expires_at": org.PlanExpiresAt,
+		"plan_expires_at": s.billing.PlanEnds(org),
 		"via_api_key":     p.ViaAPIKey,
 		"usage":           usage,
 		"limits": map[string]any{

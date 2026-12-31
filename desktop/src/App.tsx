@@ -54,7 +54,7 @@ const MAX_CAPTURES = 200;
 const emptyStatus: Status = {
   connected: false,
   account_id: "",
-  plan: "free",
+  plan: "none",
   edge: "",
   kind: "quic",
 };

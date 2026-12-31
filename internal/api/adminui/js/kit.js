@@ -8,9 +8,9 @@ import { api } from "./api.js";
 export const dot = (state, live = false) => el("span", { class: "dot", dataset: state ? { state } : {}, ...(live ? { "data-live": "" } : {}) });
 
 export function planBadge(plan, expires) {
-  const solid = plan && plan !== "free";
+  const solid = plan && plan !== "none";
   const exp = expires && new Date(expires) > new Date() ? ` · until ${fmtDate(expires)}` : "";
-  return el("span", { class: "badge" + (solid ? " badge-solid" : ""), title: exp ? `Expires ${fmtDate(expires)}` : "" }, plan || "free", exp);
+  return el("span", { class: "badge" + (solid ? " badge-solid" : ""), title: exp ? `Expires ${fmtDate(expires)}` : "" }, !plan || plan === "none" ? "no plan" : plan, exp);
 }
 
 export const suspendedBadge = (label = "Suspended", title = "") => el("span", { class: "badge badge-hatch", title }, icon("ban"), label);

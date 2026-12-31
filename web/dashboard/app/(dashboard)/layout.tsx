@@ -31,7 +31,7 @@ export default async function DashboardLayout({
     account.orgs[0] ?? {
       id: "",
       name: "Your org",
-      plan: "free",
+      plan: "none",
       created_at: "",
     };
 
@@ -39,7 +39,7 @@ export default async function DashboardLayout({
   const limit = meter?.limits.bandwidth_bytes_mo ?? 0;
   const used = meter ? meter.usage.bytes_in + meter.usage.bytes_out : 0;
   const usage: SidebarUsage | null =
-    meter && limit > 0
+    meter && limit > 0 && meter.plan !== "none"
       ? { used: formatBytes(used), limit: formatBytes(limit), pct: pctOf(used, limit) }
       : null;
 

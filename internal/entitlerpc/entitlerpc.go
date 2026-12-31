@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -110,6 +111,13 @@ type TunnelSync struct {
 type TunnelRef struct {
 	SessionID string `json:"session_id"`
 	TunnelID  string `json:"tunnel_id"`
+}
+
+// TunnelSyncResult is the control plane's answer to a TunnelSync.
+type TunnelSyncResult struct {
+	// EndedSessions are agent sessions whose account no longer has a plan. The
+	// edge closes them.
+	EndedSessions []string `json:"ended_sessions,omitempty"`
 }
 
 // Client is the edge-side authz.Entitlements implementation backed by the API.
@@ -221,9 +229,15 @@ func (c *Client) ReportTunnel(ctx context.Context, tr TunnelReport) error {
 }
 
 // SyncTunnels sends the edge's live tunnel set, so the control plane can close
-// the history rows of tunnels this edge no longer serves.
-func (c *Client) SyncTunnels(ctx context.Context, ts TunnelSync) error {
-	return c.post(ctx, PathSyncTunnels, ts, nil)
+// the history rows of tunnels this edge no longer serves and name the sessions
+// this edge should end. An API that predates the result answers with no body.
+func (c *Client) SyncTunnels(ctx context.Context, ts TunnelSync) (TunnelSyncResult, error) {
+	var res TunnelSyncResult
+	err := c.post(ctx, PathSyncTunnels, ts, &res)
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return res, err
 }
 
 func (c *Client) post(ctx context.Context, path string, in, out any) error {

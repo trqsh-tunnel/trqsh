@@ -113,18 +113,14 @@ func orgPlan(t *testing.T, st store.Store, orgID string) string {
 // --- catalog ---
 
 func TestLimitsForPlan(t *testing.T) {
-	if LimitsForPlan(PlanFree).AllowUDP {
-		t.Fatal("free must not allow UDP")
-	}
 	if !LimitsForPlan(PlanPro).AllowUDP {
 		t.Fatal("pro must allow UDP")
 	}
-	if LimitsForPlan(PlanFree).MaxBandwidthBytesMo != 10*GB {
-		t.Fatalf("free bandwidth = %d", LimitsForPlan(PlanFree).MaxBandwidthBytesMo)
-	}
-	// Unknown plan collapses to Free (fail-safe: never unlimited).
-	if LimitsForPlan("bogus").MaxBandwidthBytesMo != 10*GB {
-		t.Fatal("unknown plan must collapse to Free limits, not unlimited")
+	// Zero means unlimited, so an unknown plan must collapse to small limits.
+	for _, code := range []string{PlanNone, "free", "bogus"} {
+		if l := LimitsForPlan(code); l.AllowTCP || l.AllowUDP || l.AllowTLS || l.MaxConcurrentTunnels != 1 || l.MaxBandwidthBytesMo != GB || l.RateLimitRPS != 1 {
+			t.Errorf("limits for %q = %+v, want the no-plan limits", code, l)
+		}
 	}
 }
 
@@ -148,20 +144,20 @@ func TestPlanForPriceID(t *testing.T) {
 
 func TestCheckQuotaBandwidth(t *testing.T) {
 	s, st, _ := testService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	ctx := context.Background()
 
 	// Under quota -> allowed.
-	if code, _ := s.CheckQuota(ctx, org.ID, PlanFree); code != "" {
+	if code, _ := s.CheckQuota(ctx, org.ID, PlanPro); code != "" {
 		t.Fatalf("fresh org should be within quota, got %s", code)
 	}
 
-	// Push usage past the 10 GB Free cap.
+	// Push usage past the 200 GB Pro cap.
 	_ = st.UpsertUsage(ctx, store.UsageRecord{
-		OrgID: org.ID, BytesIn: 6 * GB, BytesOut: 5 * GB, Requests: 10,
+		OrgID: org.ID, BytesIn: 150 * GB, BytesOut: 60 * GB, Requests: 10,
 		WindowStart: time.Now().Add(-time.Hour), WindowEnd: time.Now(),
 	})
-	code, msg := s.CheckQuota(ctx, org.ID, PlanFree)
+	code, msg := s.CheckQuota(ctx, org.ID, PlanPro)
 	if code != proto.CodeQuotaBandwidth {
 		t.Fatalf("over-quota code = %q, want %s", code, proto.CodeQuotaBandwidth)
 	}
@@ -193,9 +189,9 @@ func (errUsageStore) UsageForOrg(context.Context, string, time.Time) (store.Usag
 func TestCheckQuotaFailSafeAllowsOnError(t *testing.T) {
 	_, st, fs := testService(t)
 	s := New(errUsageStore{st}, fs, DefaultConfig(), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	// A usage-read failure must not deny the bind (never sever tunnels on a hiccup).
-	if code, _ := s.CheckQuota(context.Background(), org.ID, PlanFree); code != "" {
+	if code, _ := s.CheckQuota(context.Background(), org.ID, PlanPro); code != "" {
 		t.Fatalf("usage error should fail open, got %s", code)
 	}
 }
@@ -204,7 +200,7 @@ func TestCheckQuotaFailSafeAllowsOnError(t *testing.T) {
 
 func TestWebhookUpgradeFlipsPlan(t *testing.T) {
 	s, st, _ := testService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 
 	rec := postWebhook(t, s, "whsec_test",
 		subEvent("evt_1", "customer.subscription.created", org.ID, "cus_1", "price_pro_m", "active"))
@@ -222,7 +218,7 @@ func TestWebhookUpgradeFlipsPlan(t *testing.T) {
 
 func TestWebhookIdempotent(t *testing.T) {
 	s, st, _ := testService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	payload := subEvent("evt_dup", "customer.subscription.created", org.ID, "cus_1", "price_pro_m", "active")
 
 	first := postWebhook(t, s, "whsec_test", payload)
@@ -237,7 +233,7 @@ func TestWebhookIdempotent(t *testing.T) {
 
 func TestWebhookRejectsBadSignature(t *testing.T) {
 	s, st, _ := testService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	payload := subEvent("evt_2", "customer.subscription.created", org.ID, "cus_1", "price_pro_m", "active")
 
 	req := httptest.NewRequest(http.MethodPost, "/v1/billing/webhooks", strings.NewReader(string(payload)))
@@ -248,14 +244,14 @@ func TestWebhookRejectsBadSignature(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad signature should 400, got %d", rec.Code)
 	}
-	if p := orgPlan(t, st, org.ID); p != PlanFree {
+	if p := orgPlan(t, st, org.ID); p != PlanNone {
 		t.Fatalf("unverified event must not change plan, got %q", p)
 	}
 }
 
 func TestWebhookDunningLifecycle(t *testing.T) {
 	s, st, _ := testService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	ctx := context.Background()
 
 	// Upgrade to Pro.
@@ -285,10 +281,10 @@ func TestWebhookDunningLifecycle(t *testing.T) {
 		t.Fatalf("status after recovery = %q, want active", sub.Status)
 	}
 
-	// Cancellation -> downgrade to Free, subscription removed.
+	// Cancellation -> no plan, subscription removed.
 	postWebhook(t, s, "whsec_test", subEvent("e4", "customer.subscription.deleted", org.ID, "cus_1", "price_pro_m", "canceled"))
-	if p := orgPlan(t, st, org.ID); p != PlanFree {
-		t.Fatalf("plan after cancel = %q, want free", p)
+	if p := orgPlan(t, st, org.ID); p != PlanNone {
+		t.Fatalf("plan after cancel = %q, want none", p)
 	}
 	if _, err := st.GetSubscriptionForOrg(ctx, org.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("subscription should be removed, err=%v", err)
@@ -297,7 +293,7 @@ func TestWebhookDunningLifecycle(t *testing.T) {
 
 func TestWebhookResolvesOrgByCustomerWithoutMetadata(t *testing.T) {
 	s, st, _ := testService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	ctx := context.Background()
 	// Pre-bind the customer to the org (as checkout.session.completed would).
 	if err := st.SetOrgStripeCustomer(ctx, org.ID, "cus_x"); err != nil {

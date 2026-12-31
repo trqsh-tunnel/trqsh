@@ -57,7 +57,7 @@ For a service that already speaks TLS, use a raw TCP tunnel when a host-and-port
 
 ## Plan and connectivity checks
 
-TCP is allowed by the current Free, Pro and Team catalog; UDP is allowed on Pro and Team. Consult [Pricing](/pricing) and your account's effective plan rather than assuming that every deployment has the same enabled network services.
+TCP and UDP are allowed on Pro and Team. Consult [Pricing](/pricing) and your account's effective plan rather than assuming that every deployment has the same enabled network services.
 
 To diagnose a failure:
 

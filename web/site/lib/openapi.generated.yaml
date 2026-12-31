@@ -135,7 +135,7 @@ paths:
   /me:
     get:
       summary: Profile, organization, effective plan and usage for a JWT or API key
-      description: API-key callers receive the organization owner's profile. Expired paid grants use the effective Free plan.
+      description: API-key callers receive the organization owner's profile. The plan is "none" when the organization has no plan or its plan or trial has ended.
       responses:
         "200":
           description: Account snapshot
@@ -342,8 +342,9 @@ paths:
               schema:
                 type: object
                 properties:
-                  plan: { type: string }
+                  plan: { type: string, enum: [none, pro, team, payg], description: "Plan in force; none means tunnels cannot be opened" }
                   billing_enabled: { type: boolean }
+                  trial_days: { type: integer, description: "Free trial the next checkout starts with; 0 once the organization has used it" }
                   subscription: { $ref: '#/components/schemas/Subscription' }
   /billing/webhooks:
     post:
@@ -413,7 +414,7 @@ components:
         provider: { type: string, enum: [stripe, polar] }
         stripe_subscription_id: { type: string, description: "The provider's subscription ID" }
         stripe_customer_id: { type: string, description: "The provider's customer ID" }
-        plan: { type: string, enum: [free, pro, team, payg] }
+        plan: { type: string, enum: [none, pro, team, payg] }
         status: { type: string, enum: [active, trialing, past_due, canceled, incomplete, incomplete_expired, unpaid, paused, trial_ended] }
         current_period_end: { type: string, format: date-time }
         cancel_at_period_end: { type: boolean }

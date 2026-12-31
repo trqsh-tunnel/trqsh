@@ -148,7 +148,7 @@ func (s *Service) onSubscriptionUpsert(ctx context.Context, e stripe.Event) erro
 	return nil
 }
 
-// onSubscriptionDeleted downgrades the org to Free and removes the subscription.
+// onSubscriptionDeleted takes the org's plan away and removes the subscription.
 func (s *Service) onSubscriptionDeleted(ctx context.Context, e stripe.Event) error {
 	var sub stripe.SubscriptionObject
 	if err := e.Decode(&sub); err != nil {
@@ -161,7 +161,7 @@ func (s *Service) onSubscriptionDeleted(ctx context.Context, e stripe.Event) err
 	if held, err := s.heldByPolar(ctx, orgID); err != nil || held {
 		return err
 	}
-	if err := s.store.UpdateOrgPlan(ctx, orgID, PlanFree); err != nil {
+	if err := s.store.UpdateOrgPlan(ctx, orgID, PlanNone); err != nil {
 		return err
 	}
 	if err := s.store.DeleteSubscription(ctx, sub.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -211,7 +211,7 @@ func (s *Service) onInvoicePaid(ctx context.Context, e stripe.Event) error {
 
 // onInvoicePaymentFailed marks the subscription past_due (dunning). The plan is
 // retained during Stripe's Smart-Retry grace window; if retries are exhausted
-// Stripe emits customer.subscription.deleted, which downgrades to Free.
+// Stripe emits customer.subscription.deleted, which ends the plan.
 func (s *Service) onInvoicePaymentFailed(ctx context.Context, e stripe.Event) error {
 	var inv stripe.InvoiceObject
 	if err := e.Decode(&inv); err != nil {
@@ -275,7 +275,7 @@ func derivePlan(status, plan string) string {
 	case "active", "trialing":
 		return plan // "" when the price is unrecognized: leave plan untouched
 	case "canceled", "incomplete_expired", "unpaid":
-		return PlanFree
+		return PlanNone
 	case "past_due":
 		return "" // keep plan during the dunning grace window
 	default:

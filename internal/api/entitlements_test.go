@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,24 +32,25 @@ func setupOrgKey(t *testing.T, plan string) (*Entitlements, store.Store, string,
 }
 
 func TestAuthenticate(t *testing.T) {
-	ent, _, key, orgID := setupOrgKey(t, PlanFree)
+	ent, _, key, orgID := setupOrgKey(t, PlanTeam)
 	acct, plan, err := ent.Authenticate(context.Background(), key)
 	if err != nil {
 		t.Fatalf("Authenticate: %v", err)
 	}
-	if acct != orgID || plan != PlanFree {
-		t.Fatalf("got (%s,%s), want (%s,free)", acct, plan, orgID)
+	if acct != orgID || plan != PlanTeam {
+		t.Fatalf("got (%s,%s), want (%s,team)", acct, plan, orgID)
 	}
 	if _, _, err := ent.Authenticate(context.Background(), "tq_live_bogus_key"); err == nil {
 		t.Fatal("expected error for bogus key")
 	}
 }
 
-// TestPlanExpiryRevertsToFree is the regression test for the "expire date doesn't
-// work" bug: a manually granted plan with a past expiry must collapse to Free at
-// the edge's enforcement point (Authenticate/CheckBind).
-func TestPlanExpiryRevertsToFree(t *testing.T) {
+// TestPlanExpiryEndsAccess is the regression test for the "expire date doesn't
+// work" bug: a plan with a past expiry must stop granting access at the edge's
+// enforcement point (Authenticate/CheckBind).
+func TestPlanExpiryEndsAccess(t *testing.T) {
 	ent, st, key, orgID := setupOrgKey(t, PlanPro)
+	ent.SetPlans(ent.planOf, "https://app.example.test/billing")
 
 	// Active grant (expiry in the future): plan is Pro, UDP allowed.
 	future := time.Now().Add(24 * time.Hour)
@@ -62,36 +64,38 @@ func TestPlanExpiryRevertsToFree(t *testing.T) {
 		t.Fatalf("active pro should allow UDP: %s", dec.ErrorCode)
 	}
 
-	// Expired grant (expiry in the past): collapses to Free — plan Free, UDP denied.
 	past := time.Now().Add(-time.Minute)
 	if err := st.SetOrgPlan(context.Background(), orgID, PlanPro, &past); err != nil {
 		t.Fatal(err)
 	}
-	if _, plan, _ := ent.Authenticate(context.Background(), key); plan != PlanFree {
-		t.Fatalf("expired grant: plan = %s, want free", plan)
+	if _, plan, _ := ent.Authenticate(context.Background(), key); plan != PlanNone {
+		t.Fatalf("expired grant: plan = %s, want none", plan)
 	}
-	dec, _ := ent.CheckBind(context.Background(), authz.BindRequest{APIKey: key, Type: "udp"})
-	if dec.Allow {
-		t.Fatal("expired pro grant should deny UDP (reverted to free)")
+	dec, _ := ent.CheckBind(context.Background(), authz.BindRequest{APIKey: key, Type: "http"})
+	if dec.Allow || dec.ErrorCode != proto.CodePlanForbids {
+		t.Fatalf("expired grant: allow=%v code=%s, want a %s denial", dec.Allow, dec.ErrorCode, proto.CodePlanForbids)
 	}
-	if dec.ErrorCode != proto.CodePlanForbids {
-		t.Fatalf("code = %s, want %s", dec.ErrorCode, proto.CodePlanForbids)
-	}
-}
-
-func TestCheckBindFreeDeniesUDP(t *testing.T) {
-	ent, _, key, _ := setupOrgKey(t, PlanFree)
-	dec, _ := ent.CheckBind(context.Background(), authz.BindRequest{APIKey: key, Type: "udp"})
-	if dec.Allow {
-		t.Fatal("free plan should deny UDP")
-	}
-	if dec.ErrorCode != proto.CodePlanForbids {
-		t.Fatalf("code = %s, want %s", dec.ErrorCode, proto.CodePlanForbids)
+	if !strings.Contains(dec.ErrorMessage, "has ended") || !strings.Contains(dec.ErrorMessage, "https://app.example.test/billing") {
+		t.Fatalf("message = %q, want what happened and where to go", dec.ErrorMessage)
 	}
 }
 
-func TestCheckBindFreeDeniesUnreservedSubdomain(t *testing.T) {
-	ent, _, key, _ := setupOrgKey(t, PlanFree)
+// Without a plan nothing opens, whatever is stored: a new org, a leftover of the
+// removed Free plan, or a code this version does not know.
+func TestCheckBindNeedsAPlan(t *testing.T) {
+	for _, stored := range []string{"", PlanNone, "free", "bogus"} {
+		ent, _, key, _ := setupOrgKey(t, stored)
+		for _, typ := range []string{"http", "https", "tcp", "tls", "udp"} {
+			dec, err := ent.CheckBind(context.Background(), authz.BindRequest{APIKey: key, Type: typ})
+			if err != nil || dec.Allow || dec.ErrorCode != proto.CodePlanForbids || dec.Plan != PlanNone {
+				t.Errorf("plan %q, %s: %+v (%v), want a %s denial", stored, typ, dec, err, proto.CodePlanForbids)
+			}
+		}
+	}
+}
+
+func TestCheckBindDeniesUnreservedSubdomain(t *testing.T) {
+	ent, _, key, _ := setupOrgKey(t, PlanPro)
 	dec, _ := ent.CheckBind(context.Background(), authz.BindRequest{APIKey: key, Type: "http", Subdomain: "demo"})
 	if dec.Allow {
 		t.Fatal("should deny an unreserved specific subdomain")
@@ -102,7 +106,7 @@ func TestCheckBindFreeDeniesUnreservedSubdomain(t *testing.T) {
 }
 
 func TestCheckBindAllowsReservedSubdomain(t *testing.T) {
-	ent, st, key, orgID := setupOrgKey(t, PlanFree)
+	ent, st, key, orgID := setupOrgKey(t, PlanPro)
 	if _, err := st.ReserveSubdomain(context.Background(), store.ReservedSubdomain{OrgID: orgID, Subdomain: "demo"}); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +117,7 @@ func TestCheckBindAllowsReservedSubdomain(t *testing.T) {
 }
 
 func TestCheckBindAssignsRandomSubdomain(t *testing.T) {
-	ent, _, key, _ := setupOrgKey(t, PlanFree)
+	ent, _, key, _ := setupOrgKey(t, PlanPro)
 	dec, _ := ent.CheckBind(context.Background(), authz.BindRequest{APIKey: key, Type: "http"})
 	if !dec.Allow || dec.AssignedSubdomain == "" {
 		t.Fatalf("expected allow + assigned subdomain, got allow=%v sub=%q", dec.Allow, dec.AssignedSubdomain)
@@ -156,7 +160,7 @@ func TestCheckBindCustomDomainVerification(t *testing.T) {
 }
 
 func TestReportUsage(t *testing.T) {
-	ent, st, _, orgID := setupOrgKey(t, PlanFree)
+	ent, st, _, orgID := setupOrgKey(t, PlanPro)
 	err := ent.ReportUsage(context.Background(), authz.Usage{AccountID: orgID, TunnelID: "t1", BytesIn: 100, BytesOut: 200, Requests: 3})
 	if err != nil {
 		t.Fatalf("ReportUsage: %v", err)

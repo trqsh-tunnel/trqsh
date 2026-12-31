@@ -19,7 +19,7 @@ func TestCloseAbsentTunnelSessionsMem(t *testing.T) {
 func testCloseAbsentTunnelSessions(t *testing.T, s Store) {
 	t.Helper()
 	ctx := context.Background()
-	org, err := s.CreateOrg(ctx, Org{Name: "Sync Co", Plan: "free"})
+	org, err := s.CreateOrg(ctx, Org{Name: "Sync Co", Plan: "pro"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,6 +73,10 @@ func testCloseAbsentTunnelSessions(t *testing.T, s Store) {
 				t.Errorf("%s: an already closed row changed: %+v", key, ts)
 			}
 		}
+	}
+	owners, err := s.OrgsByActiveSession(ctx, "edge-a")
+	if err != nil || len(owners) != 2 || owners["s1"].ID != org.ID || owners["s3"].ID != org.ID || owners["s1"].Plan != "pro" {
+		t.Fatalf("OrgsByActiveSession = %+v, %v; want s1 and s3 owned by the org", owners, err)
 	}
 	// Nothing is left to close, so the next sync is a no-op.
 	if n, err := s.CloseAbsentTunnelSessions(ctx, "edge-a", live, at); err != nil || n != 0 {

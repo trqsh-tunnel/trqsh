@@ -4,29 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"time"
 
 	"github.com/trqsh-uz/trqsh/internal/api/auth"
 	"github.com/trqsh-uz/trqsh/internal/api/store"
+	"github.com/trqsh-uz/trqsh/internal/billing"
 	"github.com/trqsh-uz/trqsh/internal/platform"
 	"github.com/trqsh-uz/trqsh/pkg/authz"
 	"github.com/trqsh-uz/trqsh/pkg/proto"
 )
-
-// effectivePlan returns the plan code actually in force for an org: its stored
-// plan, unless a manual grant's expiry has passed — then it collapses to Free.
-// This is the single source of truth consulted at bind (the edge), on the
-// dashboard/desktop, and by the resource-limit checks, so an expired
-// subscription stops granting paid limits everywhere. Unknown/empty → Free.
-func effectivePlan(o store.Org) string {
-	if o.PlanExpiresAt != nil && time.Now().After(*o.PlanExpiresAt) {
-		return PlanFree
-	}
-	if o.Plan == "" {
-		return PlanFree
-	}
-	return o.Plan
-}
 
 // QuotaChecker consults billing (Part 07) for current-period metered quota. It
 // returns a §8 error code + message when the org is over quota, or ("","") when
@@ -43,44 +28,70 @@ type Entitlements struct {
 	store      store.Store
 	baseDomain string
 	quota      QuotaChecker // optional; nil = no metered-quota enforcement
+	planOf     func(store.Org) string
+	billingURL string // where a refused org can get a plan; "" = not known
 }
 
 var _ authz.Entitlements = (*Entitlements)(nil)
 
 // NewEntitlements builds the entitlements service.
 func NewEntitlements(a *auth.Auth, st store.Store, baseDomain string) *Entitlements {
-	return &Entitlements{auth: a, store: st, baseDomain: baseDomain}
+	return &Entitlements{auth: a, store: st, baseDomain: baseDomain, planOf: billing.PlanInForce}
 }
 
 // SetQuota wires in a billing quota checker so CheckBind enforces metered limits.
 func (e *Entitlements) SetQuota(q QuotaChecker) { e.quota = q }
 
+// SetPlans wires in how billing resolves an org's plan, and the page where an
+// org without one can get it.
+func (e *Entitlements) SetPlans(planOf func(store.Org) string, billingURL string) {
+	e.planOf, e.billingURL = planOf, billingURL
+}
+
 // Authenticate validates an API key and returns (orgID, plan).
 func (e *Entitlements) Authenticate(ctx context.Context, apiKey string) (string, string, error) {
+	org, err := e.orgForKey(ctx, apiKey)
+	if err != nil {
+		return "", "", err
+	}
+	return org.ID, e.planOf(org), nil
+}
+
+func (e *Entitlements) orgForKey(ctx context.Context, apiKey string) (store.Org, error) {
 	k, err := e.auth.AuthenticateAPIKey(ctx, apiKey)
 	if err != nil {
-		return "", "", err
+		return store.Org{}, err
 	}
-	org, err := e.store.GetOrg(ctx, k.OrgID)
-	if err != nil {
-		return "", "", err
+	return e.store.GetOrg(ctx, k.OrgID)
+}
+
+// noPlanMessage tells an org without a plan what to do about it.
+func (e *Entitlements) noPlanMessage(org store.Org) string {
+	msg := "a plan is needed to open tunnels"
+	if org.PlanExpiresAt != nil {
+		msg = "your plan or free trial has ended"
 	}
-	// effectivePlan collapses an expired manual grant to Free — this is the edge's
-	// enforcement point (CheckBind authenticates through here on every bind).
-	return org.ID, effectivePlan(org), nil
+	if e.billingURL != "" {
+		msg += " — choose a plan at " + e.billingURL
+	}
+	return msg
 }
 
 // CheckBind authorizes a bind against the org's plan and reservations.
 func (e *Entitlements) CheckBind(ctx context.Context, req authz.BindRequest) (authz.Decision, error) {
-	accountID, planCode, err := e.Authenticate(ctx, req.APIKey)
+	org, err := e.orgForKey(ctx, req.APIKey)
 	if errors.Is(err, auth.ErrOrgSuspended) {
 		return deny(proto.CodeAuthInvalid, "this account is suspended — contact support"), nil
 	}
 	if err != nil {
 		return deny(proto.CodeAuthInvalid, "invalid api key"), nil
 	}
+	accountID, planCode := org.ID, e.planOf(org)
 	plan := PlanFor(planCode)
 	dec := authz.Decision{AccountID: accountID, Plan: planCode, Limits: plan.Limits()}
+	if plan.Code == PlanNone {
+		return denyWith(dec, proto.CodePlanForbids, e.noPlanMessage(org)), nil
+	}
 	if platform.ReservedSubdomain(req.Subdomain) || platform.ReservedHost(req.CustomHost, e.baseDomain) {
 		return denyWith(dec, proto.CodeSubdomainForbidden, "hostname is reserved for the platform"), nil
 	}
@@ -89,11 +100,11 @@ func (e *Entitlements) CheckBind(ctx context.Context, req authz.BindRequest) (au
 	switch req.Type {
 	case "udp":
 		if !plan.AllowUDP {
-			return denyWith(dec, proto.CodePlanForbids, "UDP tunnels require a paid plan"), nil
+			return denyWith(dec, proto.CodePlanForbids, "UDP tunnels are not allowed on this plan"), nil
 		}
 	case "tls":
 		if !plan.AllowTLS {
-			return denyWith(dec, proto.CodePlanForbids, "TLS tunnels require a paid plan"), nil
+			return denyWith(dec, proto.CodePlanForbids, "TLS tunnels are not allowed on this plan"), nil
 		}
 	case "tcp":
 		if !plan.AllowTCP {
@@ -104,7 +115,7 @@ func (e *Entitlements) CheckBind(ctx context.Context, req authz.BindRequest) (au
 	// Custom domain must be owned + verified.
 	if req.CustomHost != "" {
 		if !plan.AllowCustomDomains {
-			return denyWith(dec, proto.CodePlanForbids, "custom domains require a paid plan"), nil
+			return denyWith(dec, proto.CodePlanForbids, "custom domains are not allowed on this plan"), nil
 		}
 		d, err := e.store.GetCustomDomainByName(ctx, req.CustomHost)
 		if err != nil || d.OrgID != accountID || d.VerifiedAt == nil {

@@ -91,10 +91,15 @@ How it behaves:
 
 - The plan changes only through the webhook. A canceled subscription keeps its plan
   until the period ends (`subscription.revoked`). A failed renewal keeps it while
-  Polar retries the card, up to 21 days, then the org drops to Free.
+  Polar retries the card, up to 21 days, then the org has no plan and cannot open tunnels.
 - Subscribers switch plans in Polar's customer portal, so leave *Allow plan changes*
   on and *Allow multiple subscriptions* off.
-- `TRQSH_BILLING_TRIAL_DAYS` (default 14) also applies to the first Pro checkout.
+- There is no free plan. A new org has no plan, and cannot open tunnels, until its
+  first checkout, which starts with a free trial of `TRQSH_BILLING_TRIAL_DAYS`
+  (default 7, card required). Each org gets one trial. Turn on *Prevent trial abuse*
+  in Polar. When a plan ends, the edge closes that org's open tunnels within a
+  minute or two.
+- With no payment provider configured, every org without a plan gets Pro.
 - Pay-as-you-go is Stripe-only.
 - Switching providers affects new checkouts only. Keep the other provider's keys
   set while it still has subscribers.

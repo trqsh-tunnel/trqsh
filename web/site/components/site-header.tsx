@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { loginUrl, primaryNav, signupUrl } from "@/lib/site";
+import { billingUrl, loginUrl, primaryNav } from "@/lib/site";
 
 const navigation = [...primaryNav, { label: "Changelog", href: "/changelog" }];
 
@@ -61,8 +61,8 @@ export function SiteHeader() {
           <a href={loginUrl} className="navigation-link sign-in">
             Sign in
           </a>
-          <a href={signupUrl} className="sketch-button yellow">
-            Start free
+          <a href={billingUrl()} className="sketch-button yellow">
+            Start free trial
           </a>
           <button
             ref={menuButton}

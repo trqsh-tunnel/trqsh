@@ -65,7 +65,7 @@ export default async function SettingsPage() {
           <CardContent>
             <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-2">
               <Field label="Name" value={org?.name || "—"} />
-              <Field label="Plan" value={<PlanBadge plan={org?.plan ?? "free"} />} />
+              <Field label="Plan" value={<PlanBadge plan={org?.plan ?? "none"} />} />
               <Field
                 label="Organization ID"
                 value={

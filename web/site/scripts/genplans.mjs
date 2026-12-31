@@ -14,7 +14,7 @@
 import { writeFile } from "node:fs/promises";
 
 const apiUrl = process.env.TRQSH_API_URL || "https://api.trqsh.uz";
-const rank = { free: 0, pro: 1, team: 2, payg: 3 };
+const rank = { pro: 1, team: 2, payg: 3 };
 
 async function main() {
   const url = `${apiUrl}/v1/plans/public`;

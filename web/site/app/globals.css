@@ -126,7 +126,7 @@
 .command-secondary { margin-inline: auto; }
 .hero-copy > .command-strip { max-width: 460px; }
 .hero-actions { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; margin: 24px 0 8px; }
-.hero-free-note { margin: 0; font-size: 16px; }
+.hero-trial-note { margin: 0; font-size: 16px; }
 .hero-illustration { min-width: 0; }
 .tunnel-illustration { display: inline; vertical-align: baseline; width: 100%; height: auto; overflow: visible; }
 .tunnel-packet { offset-path: path("M110 262C110 346 190 354 300 354S505 346 505 262"); animation: tunnel-travel 4.5s ease-in-out infinite; }
@@ -155,7 +155,7 @@
 .billing-switch button[aria-pressed="true"] { background: #FFD84A; }
 .billing-switch button:focus-visible { outline-offset: -5px; }
 .sketch-card { position: relative; border: 3px solid #1B2347; border-radius: 28px 12px 34px 14px / 14px 30px 12px 28px; background: #FFFEF9; padding: 28px; }
-.pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px; padding-top: 32px; }
+.pricing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px; padding-top: 32px; }
 .plan-card { transition: transform 300ms var(--ease-out), box-shadow 300ms ease; }
 .plan-card h2 { font-size: 40px; }
 .plan-price { margin: 10px 0 4px; }

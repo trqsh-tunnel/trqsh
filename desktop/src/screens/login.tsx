@@ -280,7 +280,7 @@ export function Login({ onConnected }: { onConnected: () => void }) {
               )}
             </div>
             <p className="mt-5 text-[10px] leading-relaxed text-muted">
-              Your first sign-in creates a free workspace. An existing trqsh
+              Your first sign-in creates a workspace. An existing trqsh
               session connects automatically.
             </p>
           </>

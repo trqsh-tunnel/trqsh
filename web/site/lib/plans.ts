@@ -27,7 +27,6 @@ export interface MatrixRow {
 // Support tier and SSO are qualitative §11 facts not encoded as numbers in the Go
 // catalog, so they're derived from the plan code here (they can't drift a price).
 const SUPPORT: Record<string, string> = {
-  free: "Community",
   pro: "Email",
   team: "Priority",
   payg: "Priority",
@@ -70,7 +69,7 @@ export function buildMatrix(list: CatalogPlan[] = CATALOG): MatrixRow[] {
     { label: "Team seats & SSO/SAML", cells: list.map(seats) },
     {
       label: "Support",
-      cells: list.map((p) => SUPPORT[p.code] ?? "Community"),
+      cells: list.map((p) => SUPPORT[p.code] ?? "Email"),
     },
   ];
 }

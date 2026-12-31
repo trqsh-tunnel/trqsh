@@ -3,6 +3,7 @@ package billing
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -106,7 +107,7 @@ func wantCode(t *testing.T, rec *httptest.ResponseRecorder, want int) {
 
 func TestPolarSubscriptionLifecycle(t *testing.T) {
 	s, st, _ := polarService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	at := func(m int) time.Time { return polarT0.Add(time.Duration(m) * time.Minute) }
 	status := func() store.Subscription {
 		sub, err := st.GetSubscriptionForOrg(context.Background(), org.ID)
@@ -127,7 +128,7 @@ func TestPolarSubscriptionLifecycle(t *testing.T) {
 		{polarSub{typ: "subscription.uncanceled", status: "active"}, PlanPro},
 		{polarSub{typ: "subscription.past_due", status: "past_due"}, PlanPro}, // kept while Polar retries
 		{polarSub{typ: "subscription.active", status: "active"}, PlanPro},
-		{polarSub{typ: "subscription.revoked", status: "canceled"}, PlanFree},
+		{polarSub{typ: "subscription.revoked", status: "canceled"}, PlanNone},
 	} {
 		step.ev.id, step.ev.org, step.ev.at = "evt_"+string(rune('a'+i)), org.ID, at(i)
 		wantCode(t, step.ev.post(t, s), http.StatusOK)
@@ -145,16 +146,16 @@ func TestPolarSubscriptionLifecycle(t *testing.T) {
 func TestPolarRevokedAlwaysEndsAccess(t *testing.T) {
 	for _, status := range []string{"active", "unpaid", "canceled", "past_due"} {
 		s, st, _ := polarService(t)
-		org := newOrg(t, st, PlanFree)
+		org := newOrg(t, st, PlanNone)
 		polarSub{id: "1", typ: "subscription.created", org: org.ID, status: "active"}.post(t, s)
 		polarSub{id: "2", typ: "subscription.revoked", org: org.ID, status: status, at: polarT0.Add(time.Minute)}.post(t, s)
-		wantPlan(t, st, org.ID, PlanFree, "revoked with status "+status)
+		wantPlan(t, st, org.ID, PlanNone, "revoked with status "+status)
 	}
 }
 
 func TestPolarDuplicateEvent(t *testing.T) {
 	s, st, _ := polarService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	ev := polarSub{id: "dup", typ: "subscription.created", org: org.ID, status: "active"}
 	wantCode(t, ev.post(t, s), http.StatusOK)
 	// A plan changed since then must survive the redelivery.
@@ -173,24 +174,24 @@ func TestPolarOutOfOrderEvents(t *testing.T) {
 	later := polarT0.Add(time.Minute)
 	t.Run("late active after revoked", func(t *testing.T) {
 		s, st, _ := polarService(t)
-		org := newOrg(t, st, PlanFree)
+		org := newOrg(t, st, PlanNone)
 		polarSub{id: "1", typ: "subscription.created", org: org.ID, status: "active", at: polarT0.Add(-time.Minute)}.post(t, s)
 		polarSub{id: "3", typ: "subscription.revoked", org: org.ID, status: "canceled", at: later}.post(t, s)
 		wantCode(t, polarSub{id: "2", typ: "subscription.updated", org: org.ID, status: "active"}.post(t, s), 200)
-		wantPlan(t, st, org.ID, PlanFree, "stale update")
+		wantPlan(t, st, org.ID, PlanNone, "stale update")
 	})
 	t.Run("revoked before created", func(t *testing.T) {
 		s, st, _ := polarService(t)
-		org := newOrg(t, st, PlanFree)
+		org := newOrg(t, st, PlanNone)
 		polarSub{id: "2", typ: "subscription.revoked", org: org.ID, status: "canceled", at: later}.post(t, s)
 		polarSub{id: "1", typ: "subscription.created", org: org.ID, status: "active"}.post(t, s)
-		wantPlan(t, st, org.ID, PlanFree, "created delivered last")
+		wantPlan(t, st, org.ID, PlanNone, "created delivered last")
 	})
 }
 
 func TestPolarEndOfOtherSubscriptionKeepsPlan(t *testing.T) {
 	s, st, _ := polarService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	polarSub{id: "1", typ: "subscription.created", org: org.ID, status: "active"}.post(t, s)
 	polarSub{id: "2", typ: "subscription.updated", sub: "psub_other", org: org.ID, status: "incomplete_expired", at: polarT0.Add(time.Minute)}.post(t, s)
 	wantPlan(t, st, org.ID, PlanPro, "unrelated subscription ended")
@@ -203,7 +204,7 @@ func TestPolarEndOfOtherSubscriptionKeepsPlan(t *testing.T) {
 
 func TestPolarWebhookRejectsUnverified(t *testing.T) {
 	s, st, _ := polarService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	body := mustJSON(map[string]any{"type": "subscription.created", "timestamp": time.Now(),
 		"data": map[string]any{"id": "x", "status": "active", "product_id": "prod_pro_m", "metadata": map[string]any{"org_id": org.ID}}})
 	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(body)))
@@ -211,7 +212,7 @@ func TestPolarWebhookRejectsUnverified(t *testing.T) {
 	rec := httptest.NewRecorder()
 	s.HandlePolarWebhook(rec, req)
 	wantCode(t, rec, http.StatusBadRequest)
-	wantPlan(t, st, org.ID, PlanFree, "forged event")
+	wantPlan(t, st, org.ID, PlanNone, "forged event")
 
 	s.cfg.PolarWebhookSecret = ""
 	wantCode(t, postPolar(t, s, "evt", body), http.StatusServiceUnavailable)
@@ -221,7 +222,7 @@ func TestPolarWebhookRejectsUnverified(t *testing.T) {
 // failed events in a row.
 func TestPolarWebhookAcknowledgesForeignEvents(t *testing.T) {
 	s, st, _ := polarService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	for name, rec := range map[string]*httptest.ResponseRecorder{
 		"order":         postPolar(t, s, "a", mustJSON(map[string]any{"type": "order.paid", "timestamp": time.Now(), "data": map[string]any{"id": "o"}})),
 		"no org":        polarSub{id: "b", typ: "subscription.created", status: "active"}.post(t, s),
@@ -232,7 +233,7 @@ func TestPolarWebhookAcknowledgesForeignEvents(t *testing.T) {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)
 		}
 	}
-	wantPlan(t, st, org.ID, PlanFree, "foreign events")
+	wantPlan(t, st, org.ID, PlanNone, "foreign events")
 	// Without metadata, the external customer ID identifies the org.
 	polarSub{id: "e", typ: "subscription.created", external: org.ID, status: "active"}.post(t, s)
 	wantPlan(t, st, org.ID, PlanPro, "resolved by external id")
@@ -240,14 +241,14 @@ func TestPolarWebhookAcknowledgesForeignEvents(t *testing.T) {
 
 func TestPolarWebhookFailureIsRetryable(t *testing.T) {
 	s, st, _ := polarService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	ev := polarSub{id: "evt", typ: "subscription.created", org: org.ID, product: "prod_new", status: "active"}
 	wantCode(t, ev.post(t, s), http.StatusInternalServerError) // paid, but not mapped
 	s.cfg.PolarProducts[PlanTeam] = PolarProduct{Monthly: "prod_new"}
 	wantCode(t, ev.post(t, s), http.StatusOK)
 	wantPlan(t, st, org.ID, PlanTeam, "retry after fixing the mapping")
 
-	org2 := newOrg(t, st, PlanFree)
+	org2 := newOrg(t, st, PlanNone)
 	s.store = &auditFailOnceStore{Store: st, fail: true}
 	ev = polarSub{id: "evt2", typ: "subscription.created", org: org2.ID, status: "active"}
 	wantCode(t, ev.post(t, s), http.StatusInternalServerError)
@@ -260,7 +261,7 @@ func TestStripeEventsLeaveLivePolarSubscriptionAlone(t *testing.T) {
 	s, st, _ := testService(t)
 	s.cfg.PolarWebhookSecret = polarSecret
 	s.cfg.PolarProducts = map[string]PolarProduct{PlanTeam: {Monthly: "prod_team_m"}}
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	postWebhook(t, s, "whsec_test", subEvent("s1", "customer.subscription.created", org.ID, "cus_1", "price_pro_m", "active"))
 	polarSub{id: "p1", typ: "subscription.created", org: org.ID, product: "prod_team_m", status: "active"}.post(t, s)
 	for _, body := range [][]byte{
@@ -288,7 +289,7 @@ func call(h http.HandlerFunc, orgID, body string) *httptest.ResponseRecorder {
 
 func TestPolarCheckoutAndPortal(t *testing.T) {
 	s, st, fp := polarService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 
 	wantCode(t, call(s.HandlePortal, org.ID, ""), http.StatusBadRequest) // nothing to manage yet
 	wantCode(t, call(s.HandleCheckout, org.ID, `{"plan":"team","cadence":"annual"}`), http.StatusBadRequest)
@@ -300,7 +301,7 @@ func TestPolarCheckoutAndPortal(t *testing.T) {
 		t.Fatalf("body = %s", rec.Body)
 	}
 	p := fp.checkouts[0]
-	if p.ProductID != "prod_pro_y" || p.ExternalCustomerID != org.ID || p.Metadata["org_id"] != org.ID || p.TrialDays != 14 || p.DisableTrial {
+	if p.ProductID != "prod_pro_y" || p.ExternalCustomerID != org.ID || p.Metadata["org_id"] != org.ID || p.TrialDays != 7 || p.DisableTrial {
 		t.Fatalf("checkout params = %+v", p)
 	}
 
@@ -317,6 +318,64 @@ func TestPolarCheckoutAndPortal(t *testing.T) {
 		t.Fatalf("resubscribing must not grant a second trial: %+v", p)
 	}
 	wantCode(t, call(s.HandlePortal, org.ID, ""), http.StatusOK) // old invoices stay reachable
+}
+
+// Every plan starts with the trial, but an org gets it once: a plan it was given
+// for a limited time counts too.
+func TestTrialIsOncePerOrg(t *testing.T) {
+	s, st, fp := polarService(t)
+	fresh, had := newOrg(t, st, PlanNone), newOrg(t, st, PlanNone)
+	past := time.Now().Add(-time.Hour)
+	if err := st.SetOrgPlan(context.Background(), had.ID, PlanPro, &past); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		org   string
+		trial int
+	}{{fresh.ID, 7}, {had.ID, 0}} {
+		var got struct {
+			Plan  string `json:"plan"`
+			Trial int    `json:"trial_days"`
+		}
+		rec := call(s.HandleSubscription, tc.org, "")
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Trial != tc.trial || got.Plan != PlanNone {
+			t.Fatalf("subscription = %s (%v), want plan none and trial_days %d", rec.Body, err, tc.trial)
+		}
+		wantCode(t, call(s.HandleCheckout, tc.org, `{"plan":"team"}`), http.StatusOK)
+		if p := fp.checkouts[len(fp.checkouts)-1]; p.TrialDays != tc.trial || p.DisableTrial != (tc.trial == 0) {
+			t.Fatalf("team checkout = %+v, want %d trial days", p, tc.trial)
+		}
+	}
+}
+
+// Without a provider nobody can buy a plan, so nobody may be locked out. A chosen
+// provider with a missing key is a mistake and must not open the service.
+func TestPlanOfWithoutBilling(t *testing.T) {
+	past := time.Now().Add(-time.Hour)
+	for name, tc := range map[string]struct {
+		cfg  Config
+		org  store.Org
+		want string
+	}{
+		"self-hosted, no plan":      {Config{}, store.Org{Plan: PlanNone}, PlanPro},
+		"self-hosted, lapsed grant": {Config{}, store.Org{Plan: PlanTeam, PlanExpiresAt: &past}, PlanPro},
+		"self-hosted, team":         {Config{}, store.Org{Plan: PlanTeam}, PlanTeam},
+		"selling, no plan":          {Config{PolarAccessToken: "t"}, store.Org{Plan: PlanNone}, PlanNone},
+		"selling, removed plan":     {Config{PolarAccessToken: "t"}, store.Org{Plan: "free"}, PlanNone},
+		"provider without key":      {Config{Provider: "polar"}, store.Org{Plan: PlanNone}, PlanNone},
+	} {
+		if got := (&Service{cfg: tc.cfg}).PlanOf(tc.org); got != tc.want {
+			t.Errorf("%s: plan = %s, want %s", name, got, tc.want)
+		}
+	}
+
+	// An end date is shown only where something ends.
+	soon := time.Now().Add(time.Hour)
+	selfHosted, selling := &Service{}, &Service{cfg: Config{PolarAccessToken: "t"}}
+	pro, team := store.Org{Plan: PlanPro, PlanExpiresAt: &soon}, store.Org{Plan: PlanTeam, PlanExpiresAt: &soon}
+	if selfHosted.PlanEnds(pro) != nil || selfHosted.PlanEnds(team) == nil || selling.PlanEnds(pro) == nil {
+		t.Error("PlanEnds must report an end only where access changes")
+	}
 }
 
 func TestActiveProvider(t *testing.T) {
