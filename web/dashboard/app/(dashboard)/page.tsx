@@ -54,9 +54,9 @@ export default async function OverviewPage() {
         <MeterTile
           label="Bandwidth"
           used={formatBytes(bwUsed)}
-          limitLabel={bwLimit ? formatBytes(bwLimit) : "∞"}
-          pct={bwPct}
-          note={bwLimit ? `${bwPct}% of monthly allowance` : "Metered"}
+          limitLabel={plan === "none" ? "—" : bwLimit ? formatBytes(bwLimit) : "∞"}
+          pct={plan === "none" ? 0 : bwPct}
+          note={plan === "none" ? "No plan" : bwLimit ? `${bwPct}% of monthly allowance` : "Metered"}
           style={stagger(0)}
         />
         <StatTile
