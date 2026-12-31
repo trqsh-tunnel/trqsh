@@ -217,11 +217,10 @@ func (s *Server) servePoolSession(ctx context.Context, sess tunnel.Session, cont
 	defer primary.detachPoolSession(sess)
 	s.log.Debug("agent pool session attached", "primary", targetID, "kind", sess.Kind())
 
-	// Keep the pool session alive until closed or primary drops.
+	// Keep the pool session until it dies or the primary drops. There is no idle
+	// deadline: agents send nothing here, so one would cut the streams in flight
+	// every SessionIdle. The transport's own keepalive detects a dead peer.
 	for {
-		if s.cfg.SessionIdle > 0 {
-			_ = control.SetReadDeadline(time.Now().Add(s.cfg.SessionIdle))
-		}
 		env, err := proto.ReadMsg(control)
 		if err != nil {
 			return

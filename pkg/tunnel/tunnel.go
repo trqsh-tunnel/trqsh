@@ -70,6 +70,16 @@ type Stream interface {
 	ID() uint64
 }
 
+// Abort ends a stream as failed, so the peer's reads return an error instead of
+// a clean end. Only QUIC can say that; on TCP the stream is just closed.
+func Abort(st Stream) {
+	if q, ok := st.(*quicStream); ok {
+		q.CancelWrite(streamAborted)
+		return
+	}
+	_ = st.Close()
+}
+
 // Session is a multiplexed connection between the agent and the edge. The agent
 // opens the control stream first (OpenStream); the edge opens data streams
 // toward the agent (which AcceptStreams them). Callers never branch on Kind

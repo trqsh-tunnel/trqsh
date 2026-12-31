@@ -274,7 +274,8 @@ func (s *Server) routeRequest(w http.ResponseWriter, r *http.Request, scheme str
 		if respMeta.ContentLength >= 0 {
 			bodyReader = io.LimitReader(sbr, respMeta.ContentLength)
 		}
-		responseBytes, _ = copyWithFlush(w, bodyReader, respMeta.ContentLength < 0 || shouldFlushHeaders(respMeta.Headers))
+		responseBytes, err = copyWithFlush(w, bodyReader, respMeta.ContentLength < 0 || shouldFlushHeaders(respMeta.Headers))
+		abortIfBroken(err)
 		return
 	}
 
@@ -315,7 +316,8 @@ func (s *Server) routeRequest(w http.ResponseWriter, r *http.Request, scheme str
 	copyHeader(w.Header(), resp.Header)
 	s.setAltSvc(w.Header())
 	w.WriteHeader(resp.StatusCode)
-	responseBytes, _ = copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
+	responseBytes, err = copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
+	abortIfBroken(err)
 }
 
 // misdirected answers a request for a host whose TLS the edge does not
@@ -368,8 +370,9 @@ func (s *Server) proxyToUpstreamH3(w http.ResponseWriter, r *http.Request, schem
 	copyHeader(w.Header(), resp.Header)
 	s.setAltSvc(w.Header())
 	w.WriteHeader(resp.StatusCode)
-	_, _ = copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
 	s.metrics.Requests.WithLabelValues(scheme).Inc()
+	_, err = copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
+	abortIfBroken(err)
 }
 
 // shouldFlushResponse reports whether a response must be relayed as it arrives.
@@ -409,6 +412,15 @@ func (f *flushingWriter) Write(p []byte) (int, error) {
 		_ = f.flush()
 	}
 	return n, err
+}
+
+// abortIfBroken resets the visitor's stream when a response could not be relayed
+// to its end. Returning normally would finish it, and the visitor would take a
+// cut-off page or download for a complete one.
+func abortIfBroken(err error) {
+	if err != nil {
+		panic(http.ErrAbortHandler)
+	}
 }
 
 // copyWithFlush copies from src to w using a pooled 32 KiB buffer. When flush
