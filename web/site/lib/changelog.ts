@@ -24,6 +24,19 @@ const descriptions: Record<string, { title: string; summary: string; highlights?
     summary: "Expired sessions now offer a clear way to sign in again and return to the device you were connecting.",
     highlights: ["Keep your device code through sign-in.", "Retry temporary connection problems without being signed out."],
   },
+  "desktop-0.3.6": {
+    title: "Streaming that arrives as it happens.",
+    summary: "Live-updating pages and event streams reach visitors as your app sends them, a response that breaks halfway shows up as an error, and the app tells you why a tunnel can't open.",
+    highlights: ["Streamed pages and events are no longer held back until the end.", "A cut-off response is no longer shown as a complete one.", "Choose a plan or start the 7-day free trial from the New tunnel window."],
+  },
+  "desktop-0.3.5": {
+    title: "Faster over long distances.",
+    summary: "The app keeps several connections to the edge open and compresses text responses before they leave your computer.",
+  },
+  "desktop-0.3.4": {
+    title: "Connects to the nearest region.",
+    summary: "The app measures the available regions when it connects and picks the fastest one.",
+  },
   "desktop-0.3.3": {
     title: "A simpler trqsh, everywhere.",
     summary: "A redesigned desktop workspace, a cleaner title bar, and the handwritten trqsh name across the app, website, and documentation.",
