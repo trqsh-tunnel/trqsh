@@ -572,7 +572,7 @@ func cmdWhoami(m *model, _ []string) tea.Cmd {
 	}
 	a := m.acct
 	m.appendLines(
-		"  "+stBrand.Render(firstNonEmpty(a.User.Name, a.User.Email, "—"))+stDim.Render("  ·  "+firstNonEmpty(a.Plan, a.Org.Plan, "free")+" plan"),
+		"  "+stBrand.Render(firstNonEmpty(a.User.Name, a.User.Email, "—"))+stDim.Render("  ·  "+firstNonEmpty(a.Plan, a.Org.Plan, "no")+" plan"),
 		"  "+stDim.Render(pad("Email", 11))+stSub.Render(firstNonEmpty(a.User.Email, "—")),
 		"  "+stDim.Render(pad("Traffic", 11))+stSub.Render(humanBytes(a.Usage.BytesIn)+" in · "+humanBytes(a.Usage.BytesOut)+" out")+stDim.Render("  last 30 days"),
 		"  "+stDim.Render(pad("Requests", 11))+stSub.Render(strconv.FormatInt(a.Usage.Requests, 10))+stDim.Render("  last 30 days"),

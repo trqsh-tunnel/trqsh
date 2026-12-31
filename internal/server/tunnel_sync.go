@@ -49,8 +49,18 @@ func (s *Server) syncTunnels(ctx context.Context) {
 	})
 	rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	err := s.reporter.SyncTunnels(rctx, entitlerpc.TunnelSync{EdgeID: s.cfg.EdgeID, Live: live, At: at})
-	if err != nil && ctx.Err() == nil {
-		s.log.Warn("tunnel sync failed", "err", err)
+	res, err := s.reporter.SyncTunnels(rctx, entitlerpc.TunnelSync{EdgeID: s.cfg.EdgeID, Live: live, At: at})
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log.Warn("tunnel sync failed", "err", err)
+		}
+		return
+	}
+	for _, id := range res.EndedSessions {
+		if a := s.hub.LookupSession(id); a != nil {
+			// The agent reconnects, and its next bind tells the user why.
+			s.log.Info("closing session: account has no plan", "session", id, "account", a.accountID)
+			_ = a.sess.CloseWithError(0, "plan ended")
+		}
 	}
 }

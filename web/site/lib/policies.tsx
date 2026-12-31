@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { billingUrl, site } from "./site";
+import { TRIAL_DAYS, billingUrl, site } from "./site";
 
 export { policyLinks, policyUpdatedOn } from "./policy-meta";
 
@@ -108,9 +108,11 @@ export const termsPolicy: PolicyDocument = {
     { id: "plans", title: "Plans, upgrades, and payments", content: <>
       <p>The <Link href="/pricing">pricing page</Link> describes the public plans. Available protocols, simultaneous tunnels, names, domains, and traffic allowances depend on your active entitlement and the edge’s networking setup. A successful payment or plan change does not configure missing DNS, TLS, or ingress for a self-hosted installation.</p>
       <p>You can buy a paid plan on the billing page of your <a href={billingUrl()}>dashboard</a>. Polar (Polar Software, Inc.) is our payment provider and the merchant of record: you buy the plan from Polar, which charges your payment method, collects any sales tax or VAT that applies, and sends your receipt. Polar’s {polarBuyerTerms} apply to the purchase, and these terms apply to your use of trqsh. Check the price, tax, billing period, and any trial shown at checkout before you pay.</p>
-      <p>Paid plans are subscriptions. They renew automatically for the same period, monthly or yearly, until you cancel. If your checkout includes a free trial, billing starts when the trial ends unless you cancel first. You can cancel at any time from the billing page; your plan then stays active until the end of the period you paid for and returns to Free.</p>
+      <p>Paid plans are subscriptions. They renew automatically for the same period, monthly or yearly, until you cancel. You can cancel at any time from the billing page; your plan then stays active until the end of the trial or of the period you paid for.</p>
+      <p>An account’s first plan starts with a {TRIAL_DAYS}-day free trial, shown at checkout. It needs a payment method: billing starts when the trial ends unless you cancel first. The trial is available once per account, and may be refused where it has already been used.</p>
+      <p>trqsh has no free plan. Without an active plan or trial you cannot open tunnels, and open tunnels are closed. Your account, API keys, reserved names, and domains stay in place, so they work again when you choose a plan.</p>
       <p>For a refund request, or a problem with a payment or plan, contact {email} or message us on {telegram}. Polar can also decide on refunds under its buyer terms. Nothing here removes consumer rights that applicable law makes mandatory.</p>
-      <p>Plans we activate by hand may have an expiry and return to Free when it is reached. The service can refuse new operations when a quota or entitlement is exceeded.</p>
+      <p>Plans we activate by hand may have an expiry and end when it is reached. The service can refuse new operations when a quota or entitlement is exceeded.</p>
     </> },
     { id: "availability", title: "Availability and product changes", content: <>
       <p>trqsh is actively developed. Connections may be interrupted by maintenance, updates, network conditions, resource limits, or failures in services we depend on. Unless separately agreed in writing, we do not promise uninterrupted availability, a particular response time, or a service-level credit.</p>

@@ -28,7 +28,8 @@ export default async function OverviewPage() {
 
   // Zeros from a failed request look like real figures, so say when some are missing.
   const incomplete = [usage, subs, subdomains, domains, keys, tunnels].some((value) => value === null);
-  const plan = subs?.plan ?? usage?.plan ?? "free";
+  const plan = subs?.plan ?? usage?.plan ?? "none";
+  const planEnds = subs && !subs.subscription ? usage?.plan_expires_at : null;
   const bwUsed = (usage?.usage.bytes_in ?? 0) + (usage?.usage.bytes_out ?? 0);
   const bwLimit = usage?.limits.bandwidth_bytes_mo ?? 0;
   const bwPct = pctOf(bwUsed, bwLimit);
@@ -42,16 +43,12 @@ export default async function OverviewPage() {
         eyebrow="Workspace"
         title="Overview"
         description={first ? `Welcome back, ${first}. Here's your account at a glance.` : "Your account at a glance."}
-        action={
-          plan === "free" ? (
-            <Link href="/billing" className={buttonVariants()}>
-              Upgrade plan <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          ) : undefined
-        }
       />
 
       {incomplete && <LoadError what="some of your figures" className="mb-6" />}
+
+      {/* Only from a real answer: a failed request must not say the plan is gone. */}
+      {subs && <PlanNotice plan={subs.plan} trialDays={subs.trial_days} endsAt={planEnds} />}
 
       <SpotlightGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MeterTile
@@ -154,5 +151,40 @@ export default async function OverviewPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** What someone without a lasting plan needs to do, at the top of the page. */
+function PlanNotice({ plan, trialDays, endsAt }: { plan: string; trialDays: number; endsAt?: string | null }) {
+  const none = plan === "none";
+  if (!none && !endsAt) return null;
+  const date = endsAt
+    ? new Date(endsAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+    : "";
+  const [title, text, label] = !none
+    ? [`Your plan ends on ${date}`, "Choose a plan before then to keep your tunnels open.", "Choose a plan"]
+    : trialDays > 0
+      ? [
+          `Start your ${trialDays}-day free trial`,
+          "Choose a plan and add a card to open tunnels. You pay nothing if you cancel before the trial ends.",
+          "Start free trial",
+        ]
+      : [
+          "Choose a plan to open tunnels",
+          "Your plan or trial has ended. Your keys, reserved names and domains are still here.",
+          "Choose a plan",
+        ];
+  return (
+    <Card spotlight className="rise mb-6">
+      <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+        <div>
+          <p className="font-medium">{title}</p>
+          <p className="mt-1 text-sm text-secondary">{text}</p>
+        </div>
+        <Link href="/billing" className={buttonVariants()}>
+          {label} <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </CardContent>
+    </Card>
   );
 }

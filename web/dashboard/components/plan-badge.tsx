@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 
 const LABELS: Record<string, string> = {
-  free: "Free",
+  none: "No plan",
   pro: "Pro",
   team: "Team",
   payg: "Pay-as-you-go",
@@ -9,5 +9,5 @@ const LABELS: Record<string, string> = {
 
 export function PlanBadge({ plan }: { plan: string }) {
   const label = LABELS[plan] ?? plan;
-  return <Badge variant={plan === "free" ? "muted" : "default"}>{label}</Badge>;
+  return <Badge variant={plan === "none" ? "muted" : "default"}>{label}</Badge>;
 }

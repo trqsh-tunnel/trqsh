@@ -30,6 +30,7 @@ export function Billing() {
   const expired =
     !!me?.plan_expires_at &&
     new Date(me.plan_expires_at).getTime() < Date.now();
+  const noPlan = me?.plan === "none";
   const traffic = me ? me.usage.bytes_in + me.usage.bytes_out : 0;
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
@@ -65,10 +66,10 @@ export function Billing() {
               {me ? (
                 <div className="flex items-center gap-3">
                   <h2 className="text-xl font-semibold capitalize">
-                    {me.plan}
+                    {noPlan ? "No plan" : me.plan}
                   </h2>
-                  <Badge tone={expired ? "warning" : "good"}>
-                    {expired ? "Expired" : "Active"}
+                  <Badge tone={noPlan ? "warning" : "good"}>
+                    {!noPlan ? "Active" : expired ? "Ended" : "Not started"}
                   </Badge>
                 </div>
               ) : loading ? (
@@ -80,7 +81,7 @@ export function Billing() {
           </div>
           <Button onClick={() => agent.openURL(UPGRADE_URL)}>
             <ArrowUpRight />
-            Compare plans
+            {noPlan ? "Choose a plan" : "Compare plans"}
           </Button>
         </CardContent>
       </Card>
@@ -133,8 +134,9 @@ export function Billing() {
         </CardHeader>
         <CardContent className="flex flex-wrap items-center justify-between gap-4">
           <p className="max-w-md text-xs leading-7 text-secondary">
-            Free is free. Paid plans have a fixed price. Upgrade, update your
-            card or cancel on the billing page in your dashboard. Payments are
+            Plans have a fixed price, and your first one starts with a free
+            trial. Choose a plan, update your card or cancel on the billing page
+            in your dashboard. Payments are
             handled by Polar, our payment provider.
           </p>
           <div className="flex flex-wrap gap-2">

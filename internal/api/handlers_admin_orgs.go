@@ -20,7 +20,7 @@ func (s *Server) handleAdminOrgDetail(w http.ResponseWriter, r *http.Request) {
 		s.adminFail(w, r, err, "org")
 		return
 	}
-	planCode := effectivePlan(o)
+	planCode := s.billing.PlanOf(o)
 	plan := PlanFor(planCode)
 
 	since := time.Now().AddDate(0, 0, -30)
@@ -67,7 +67,7 @@ func (s *Server) handleAdminOrgDetail(w http.ResponseWriter, r *http.Request) {
 		recent = []store.TunnelSession{}
 	}
 
-	row := adminOrgRow(o)
+	row := s.adminOrgRow(o)
 	row["live_subscription"] = s.liveSubscription(r, id)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"org": row, "limits": plan, "usage": usage, "usage_series": series,
@@ -106,7 +106,7 @@ func (s *Server) handleAdminOrgRename(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleAdminOrgPlan sets an org's plan and optional expiry. months=0 means the
-// plan never expires; 1–120 expires that many months from now. Setting "free"
+// plan never expires; 1–120 expires that many months from now. Setting "none"
 // clears the expiry. A live provider subscription will overwrite this on its next
 // webhook, so the response says so the console can warn.
 func (s *Server) handleAdminOrgPlan(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +119,7 @@ func (s *Server) handleAdminOrgPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan := strings.ToLower(strings.TrimSpace(req.Plan))
-	if _, ok := Catalog[plan]; !ok {
+	if _, ok := Catalog[plan]; !ok && plan != PlanNone {
 		writeError(w, http.StatusBadRequest, "unknown plan")
 		return
 	}
@@ -132,9 +132,9 @@ func (s *Server) handleAdminOrgPlan(w http.ResponseWriter, r *http.Request) {
 		s.adminFail(w, r, err, "org")
 		return
 	}
-	before := effectivePlan(o)
+	before := s.billing.PlanOf(o)
 	var expires *time.Time
-	if plan != PlanFree && req.Months > 0 {
+	if plan != PlanNone && req.Months > 0 {
 		t := time.Now().AddDate(0, req.Months, 0)
 		expires = &t
 	}
@@ -146,7 +146,7 @@ func (s *Server) handleAdminOrgPlan(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "org.plan", "org", id, "Set plan to "+plan, map[string]any{
 		"from": before, "to": plan, "months": req.Months, "expires_at": expires,
 	})
-	row := adminOrgRow(o)
+	row := s.adminOrgRow(o)
 	row["live_subscription"] = s.liveSubscription(r, id)
 	writeJSON(w, http.StatusOK, row)
 }

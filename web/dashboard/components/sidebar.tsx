@@ -34,7 +34,7 @@ export function OrgChip({ org }: { org: Org }) {
   );
 }
 
-/** Bandwidth at a glance, with an upgrade path on the free plan. */
+/** Bandwidth at a glance, with a way to a plan when there is none. */
 export function SidebarFooter({
   org,
   usage,
@@ -63,9 +63,9 @@ export function SidebarFooter({
         </Link>
       )}
       <a href={DOCS_URL} className="sidebar-help">Need a hand? Read the docs <ArrowUpRight size={13} aria-hidden="true" /></a>
-      {org.plan === "free" && (
+      {org.plan === "none" && (
         <Link href="/billing" className={buttonVariants({ size: "sm", className: "w-full" })}>
-          Upgrade plan <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          Choose a plan <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
         </Link>
       )}
     </div>

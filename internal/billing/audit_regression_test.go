@@ -31,7 +31,7 @@ func (s *auditFailOnceStore) BillingTransaction(ctx context.Context, fn func(sto
 }
 func TestAuditWebhookRetryAfterFailure(t *testing.T) {
 	s, st, _ := testService(t)
-	org := newOrg(t, st, PlanFree)
+	org := newOrg(t, st, PlanNone)
 	s.store = &auditFailOnceStore{Store: st, fail: true}
 	body := subEvent("evt_audit", "customer.subscription.created", org.ID, "cus_audit", "price_pro_m", "active")
 	first := postWebhook(t, s, "whsec_test", body)

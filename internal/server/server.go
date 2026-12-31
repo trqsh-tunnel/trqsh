@@ -129,7 +129,7 @@ func New(cfg Config, log *slog.Logger) (*Server, error) {
 // reports miss (see runTunnelSync).
 type tunnelReporter interface {
 	ReportTunnel(ctx context.Context, tr entitlerpc.TunnelReport) error
-	SyncTunnels(ctx context.Context, ts entitlerpc.TunnelSync) error
+	SyncTunnels(ctx context.Context, ts entitlerpc.TunnelSync) (entitlerpc.TunnelSyncResult, error)
 }
 
 // buildCertManager chooses TLS: real ACME (Let's Encrypt) when an ACME email is

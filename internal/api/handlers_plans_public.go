@@ -33,7 +33,6 @@ type publicPlan struct {
 // planDisplayRank fixes catalog order (cheapest -> most flexible) for a stable
 // public listing — Catalog is a map, and Go randomizes map iteration order.
 var planDisplayRank = map[string]int{
-	billing.PlanFree: 0,
 	billing.PlanPro:  1,
 	billing.PlanTeam: 2,
 	billing.PlanPAYG: 3,

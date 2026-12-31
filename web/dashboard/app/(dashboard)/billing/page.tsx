@@ -14,7 +14,7 @@ import { StatusDot } from "@/components/status-dot";
 import { formatBytes, formatPrice } from "@/lib/format";
 import { cn, stagger } from "@/lib/utils";
 
-const RANK: Record<string, number> = { free: 0, pro: 1, team: 2, payg: 1 };
+const RANK: Record<string, number> = { pro: 1, team: 2 };
 const SUBSCRIBED = ["active", "trialing", "past_due", "paused"];
 const NOTICES: Record<string, string> = {
   success: "Thanks! Your subscription is set up. Your new plan shows up here within a minute; refresh if it hasn't.",
@@ -44,7 +44,7 @@ export default async function BillingPage({
     safe(api.subscription()),
   ]);
 
-  // Defaulting to "free" here would tell a paying customer they have no plan.
+  // Defaulting to "none" here would tell a paying customer they have no plan.
   if (me === null || plansRaw === null || billing === null) {
     return (
       <div>
@@ -131,14 +131,15 @@ export default async function BillingPage({
         <CadenceToggle value={cadence} />
       </div>
 
-      <SpotlightGroup className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <SpotlightGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {plans.map((p, i) => (
           <PlanCard
             key={`${p.code}-${cadence}`}
             plan={p}
             cadence={cadence}
-            current={p.code === currentPlan}
-            ending={!!sub?.cancel_at_period_end}
+            // A plan that was given until a date can still be bought.
+            current={p.code === currentPlan && (subscribed || !expiresAt)}
+            trialDays={billing.trial_days}
             mode={subscribed ? "portal" : billing.billing_enabled ? "checkout" : "contact"}
             index={i}
           />
@@ -149,7 +150,11 @@ export default async function BillingPage({
         {subscribed
           ? "Change your plan, update your card, download invoices or cancel from the billing portal."
           : billing.billing_enabled
-            ? "You pay on our payment provider's secure page. Cancel any time and keep your plan until the end of the period you paid for."
+            ? `You pay on our payment provider's secure page. ${
+                billing.trial_days > 0
+                  ? "The free trial needs a card, which is charged only when the trial ends. "
+                  : ""
+              }Cancel any time and keep your plan until the end of the period you paid for.`
             : "We don't take card payments yet. To upgrade, message us on Telegram with your account email and the plan you want — we activate it manually, usually within a few hours."}
       </p>
     </div>
@@ -160,15 +165,15 @@ function PlanCard({
   plan,
   cadence,
   current,
-  ending,
+  trialDays,
   mode,
   index,
 }: {
   plan: Plan;
   cadence: string;
   current: boolean;
-  /** The subscription is already set to end with the current period. */
-  ending: boolean;
+  /** Free trial a new checkout starts with; 0 = none. */
+  trialDays: number;
   /** How this org gets another plan: provider portal, new checkout, or Telegram. */
   mode: "portal" | "checkout" | "contact";
   index: number;
@@ -186,7 +191,11 @@ function PlanCard({
       : "HTTP/S + TCP",
     plan.allow_udp ? "UDP + TLS tunnels" : null,
   ].filter(Boolean) as string[];
-  const paid = plan.code !== "free";
+  const trial = mode === "checkout" && !current && trialDays > 0;
+  const price =
+    cadence === "annual"
+      ? `${formatPrice(plan.price_annual_cents)} a year`
+      : `${formatPrice(plan.price_monthly_cents)} a month`;
 
   return (
     <Card
@@ -221,29 +230,30 @@ function PlanCard({
             <Button variant="outline" className="w-full" disabled>
               Current plan
             </Button>
-          ) : mode === "portal" && (paid || !ending) ? (
+          ) : mode === "portal" ? (
             <form action={portalAction}>
               <SubmitButton variant="outline" className="w-full">
-                {paid ? `Switch to ${plan.name}` : "Cancel plan"}
+                Switch to {plan.name}
               </SubmitButton>
             </form>
-          ) : paid && mode === "checkout" ? (
+          ) : mode === "checkout" ? (
             <form action={checkoutAction}>
               <input type="hidden" name="plan" value={plan.code} />
               <input type="hidden" name="cadence" value={cadence} />
-              <SubmitButton className="w-full">Get {plan.name}</SubmitButton>
+              <SubmitButton className="w-full">
+                {trial ? `Start ${trialDays}-day free trial` : `Get ${plan.name}`}
+              </SubmitButton>
+              {trial && (
+                <p className="mt-2 text-center text-xs text-muted">Then {price}. Cancel any time.</p>
+              )}
             </form>
-          ) : paid ? (
+          ) : (
             <a
               href={`${SITE}/upgrade?plan=${plan.code}&cadence=${cadence}`}
               className={cn(buttonVariants({ variant: "default" }), "w-full")}
             >
               Get {plan.name}
             </a>
-          ) : (
-            <Button variant="outline" className="w-full" disabled>
-              Free plan
-            </Button>
           )}
         </div>
       </CardContent>

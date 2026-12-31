@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  * Shown where data should be when the API call failed. An empty list and a
  * failed request look the same in the data, so pages must say which it was:
  * telling someone they have "no API keys" when the API was only unreachable is
- * wrong, and Billing would otherwise show a paying customer the Free plan.
+ * wrong, and Billing would otherwise tell a paying customer they have no plan.
  */
 export function LoadError({
   what,

@@ -8,7 +8,7 @@ export default async function mount(host) {
     key: "orgs",
     filters: [
       { kind: "search", name: "q", placeholder: "Search by name or ID…" },
-      { kind: "select", name: "plan", label: "Plan", options: [{ value: "", label: "All plans" }, { value: "free", label: "Free" }, { value: "pro", label: "Pro" }, { value: "team", label: "Team" }, { value: "payg", label: "Pay-as-you-go" }] },
+      { kind: "select", name: "plan", label: "Plan", options: [{ value: "", label: "All plans" }, { value: "none", label: "No plan" }, { value: "pro", label: "Pro" }, { value: "team", label: "Team" }, { value: "payg", label: "Pay-as-you-go" }] },
     ],
     href: (o) => `#/orgs/${encodeURIComponent(o.id)}`,
     columns: [

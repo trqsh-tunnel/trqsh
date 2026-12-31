@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CreditCard, Check, ArrowLeft } from "lucide-react";
-import { billingUrl, site } from "@/lib/site";
+import { TRIAL_DAYS, billingUrl, site } from "@/lib/site";
 import { planByCode } from "@/lib/plans";
 import { formatPrice } from "@/lib/format";
 
@@ -32,8 +32,9 @@ export default async function UpgradePage({
   const steps = [
     <>Sign in to the dashboard. Your billing page opens next.</>,
     <>
-      Choose {name} ({cadence === "annual" ? "yearly" : "monthly"}) and pay on
-      Polar&apos;s secure checkout page.
+      Choose {name} ({cadence === "annual" ? "yearly" : "monthly"}) and add your
+      card on Polar&apos;s secure checkout page. A first plan starts with{" "}
+      {TRIAL_DAYS} days free.
     </>,
     <>
       Your new plan usually shows up within a minute. Update your card, download

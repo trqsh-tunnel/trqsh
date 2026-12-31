@@ -29,7 +29,7 @@ func (s *Service) HandleCheckout(w http.ResponseWriter, r *http.Request) {
 		req.Cadence = "monthly"
 	}
 	plan, ok := Catalog[req.Plan]
-	if !ok || plan.Code == PlanFree {
+	if !ok {
 		writeError(w, http.StatusBadRequest, "unknown or non-billable plan")
 		return
 	}
@@ -48,8 +48,15 @@ func (s *Service) HandleCheckout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "already subscribed; change or cancel the plan from the billing portal")
 		return
 	}
+	org, err := s.store.GetOrg(r.Context(), orgID)
+	if err != nil {
+		s.log.Error("checkout: org lookup", "org", orgID, "err", err)
+		writeError(w, http.StatusInternalServerError, "org lookup failed")
+		return
+	}
+	trial := s.trialDays(org, current)
 	if provider == store.ProviderPolar {
-		s.polarCheckout(w, r, orgID, plan, req.Cadence, current)
+		s.polarCheckout(w, r, orgID, plan, req.Cadence, trial)
 		return
 	}
 
@@ -66,10 +73,6 @@ func (s *Service) HandleCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	trial := 0
-	if plan.Code == PlanPro {
-		trial = s.cfg.TrialDays
-	}
 	sess, err := s.stripe.CreateCheckoutSession(r.Context(), stripe.CheckoutParams{
 		CustomerID:      customerID,
 		PriceID:         priceID,
@@ -139,9 +142,17 @@ func (s *Service) HandleSubscription(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "org lookup failed")
 		return
 	}
-	out := map[string]any{"plan": org.Plan, "billing_enabled": s.cfg.Enabled()}
-	if sub, err := s.store.GetSubscriptionForOrg(r.Context(), orgID); err == nil {
+	out := map[string]any{"plan": s.PlanOf(org), "billing_enabled": s.cfg.Enabled()}
+	sub, err := s.store.GetSubscriptionForOrg(r.Context(), orgID)
+	switch {
+	case err == nil:
 		out["subscription"] = sub
+	case !errors.Is(err, store.ErrNotFound):
+		s.log.Error("subscription lookup", "org", orgID, "err", err)
+		writeError(w, http.StatusInternalServerError, "subscription lookup failed")
+		return
 	}
+	// The free trial the next checkout would start with; 0 once it is used up.
+	out["trial_days"] = s.trialDays(org, sub)
 	writeJSON(w, http.StatusOK, out)
 }

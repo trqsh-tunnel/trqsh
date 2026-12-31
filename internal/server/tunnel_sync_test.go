@@ -16,6 +16,7 @@ type syncRecorder struct {
 	hold  chan struct{}
 	mu    sync.Mutex
 	syncs []entitlerpc.TunnelSync
+	ended []string // answered as TunnelSyncResult.EndedSessions
 }
 
 func (r *syncRecorder) ReportTunnel(_ context.Context, tr entitlerpc.TunnelReport) error {
@@ -25,11 +26,11 @@ func (r *syncRecorder) ReportTunnel(_ context.Context, tr entitlerpc.TunnelRepor
 	return nil
 }
 
-func (r *syncRecorder) SyncTunnels(_ context.Context, ts entitlerpc.TunnelSync) error {
+func (r *syncRecorder) SyncTunnels(_ context.Context, ts entitlerpc.TunnelSync) (entitlerpc.TunnelSyncResult, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.syncs = append(r.syncs, ts)
-	return nil
+	return entitlerpc.TunnelSyncResult{EndedSessions: r.ended}, nil
 }
 
 func (r *syncRecorder) count() int {
@@ -105,5 +106,36 @@ func TestTunnelSyncRunsAtStartupAndStopsWithTheEdge(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("tunnel sync loop did not stop with the edge")
+	}
+}
+
+// closeRecorder is a session that records why it was closed.
+type closeRecorder struct {
+	auditSession
+	reasons []string
+}
+
+func (c *closeRecorder) CloseWithError(_ uint32, reason string) error {
+	c.reasons = append(c.reasons, reason)
+	return nil
+}
+
+func TestTunnelSyncClosesSessionsWhosePlanEnded(t *testing.T) {
+	s, a := auditServer(t)
+	ended, stays := &closeRecorder{}, &closeRecorder{}
+	a.sess = ended
+	b := &agentSession{sessionID: "stays", accountID: "other", sess: stays, tunnels: map[string]*boundTunnel{}}
+	s.hub.addSession(a)
+	s.hub.addSession(b)
+	rec := &syncRecorder{}
+	s.reporter = rec
+	s.syncTunnels(context.Background())
+	if len(ended.reasons)+len(stays.reasons) != 0 {
+		t.Fatal("a sync that ends nothing closed a session")
+	}
+	rec.ended = []string{"audit", "already-gone"}
+	s.syncTunnels(context.Background())
+	if len(ended.reasons) != 1 || ended.reasons[0] != "plan ended" || len(stays.reasons) != 0 {
+		t.Fatalf("closed %v and %v, want only the session whose plan ended", ended.reasons, stays.reasons)
 	}
 }

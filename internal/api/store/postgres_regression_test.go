@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -53,10 +54,18 @@ func TestPostgresBillingAndUsageRegression(t *testing.T) {
 			t.Fatal(err)
 		}
 		up := strings.SplitN(string(data), "-- +goose Down", 2)[0]
+		if strings.HasSuffix(filepath.ToSlash(path), "/00010_trial_only.sql") {
+			if _, err := p.db.ExecContext(ctx, `INSERT INTO orgs (id,name,plan,plan_expires_at) VALUES
+				('mig_free','a','free',NULL), ('mig_lapsed','b','team',now()-interval '1 day'),
+				('mig_team','c','team',now()+interval '90 days'), ('mig_pro','d','pro',NULL)`); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if _, err := p.db.ExecContext(ctx, up); err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
 	}
+	checkTrialOnlyMigration(t, p)
 	// First, while the schema is still empty, so unfiltered lists are empty too.
 	t.Run("Empty lists", func(t *testing.T) { testEmptyLists(t, p) })
 	t.Run("OAuth identity persistence", func(t *testing.T) { testOAuthSubjectPersistence(t, p) })
@@ -151,6 +160,32 @@ func TestPostgresBillingAndUsageRegression(t *testing.T) {
 		qty, last, err := p.MeteredForWindow(ctx, org.ID, metric, start, end.Add(time.Hour))
 		if err != nil || qty != 100 || !last.Equal(end) {
 			t.Fatalf("meter checkpoint: %d %s %v", qty, last, err)
+		}
+	}
+}
+
+// checkTrialOnlyMigration proves 00010 gives former Free accounts 7 days of Pro
+// and leaves everyone else alone. It removes the orgs it checks.
+func checkTrialOnlyMigration(t *testing.T, p *PostgresStore) {
+	t.Helper()
+	ctx := context.Background()
+	for id, want := range map[string]struct {
+		plan string
+		days float64 // 0 = no expiry
+	}{"mig_free": {"pro", 7}, "mig_lapsed": {"pro", 7}, "mig_team": {"team", 90}, "mig_pro": {"pro", 0}} {
+		o, err := p.GetOrg(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		days := 0.0
+		if o.PlanExpiresAt != nil {
+			days = math.Round(time.Until(*o.PlanExpiresAt).Hours() / 24)
+		}
+		if o.Plan != want.plan || days != want.days {
+			t.Errorf("%s after migration = %s for %v days, want %+v", id, o.Plan, days, want)
+		}
+		if err := p.DeleteOrg(ctx, id); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

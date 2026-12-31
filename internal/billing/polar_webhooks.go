@@ -24,9 +24,9 @@ func isLiveStatus(status string) bool {
 	return false
 }
 
-// polarCheckout answers HandleCheckout through Polar. current is the org's last
-// known subscription (zero if it never had one).
-func (s *Service) polarCheckout(w http.ResponseWriter, r *http.Request, orgID string, plan Plan, cadence string, current store.Subscription) {
+// polarCheckout answers HandleCheckout through Polar. trialDays is 0 when the org
+// gets no free trial.
+func (s *Service) polarCheckout(w http.ResponseWriter, r *http.Request, orgID string, plan Plan, cadence string, trialDays int) {
 	productID := s.cfg.ProductID(plan.Code, cadence)
 	if productID == "" {
 		writeError(w, http.StatusBadRequest, "no Polar product configured for this plan/cadence")
@@ -45,14 +45,9 @@ func (s *Service) polarCheckout(w http.ResponseWriter, r *http.Request, orgID st
 		SuccessURL:         s.cfg.SuccessURL,
 		ReturnURL:          s.cfg.CancelURL,
 		Metadata:           map[string]string{"org_id": orgID},
-	}
-	switch current.Status {
-	case "", "incomplete", "incomplete_expired":
-		if plan.Code == PlanPro {
-			p.TrialDays = s.cfg.TrialDays
-		}
-	default:
-		p.DisableTrial = true // one trial per org, not one per resubscription
+		TrialDays:          trialDays,
+		// Always explicit: the Polar product may carry a trial of its own.
+		DisableTrial: trialDays == 0,
 	}
 	co, err := s.polar.CreateCheckout(r.Context(), p)
 	if err != nil {
@@ -236,7 +231,7 @@ func (s *Service) onPolarSubscription(ctx context.Context, e polar.Event) error 
 	case !live && same && wasLive:
 		// Only the end of a subscription that granted the plan takes it away, so an
 		// abandoned checkout can't cancel a plan an admin granted by hand.
-		return s.store.UpdateOrgPlan(ctx, orgID, PlanFree)
+		return s.store.UpdateOrgPlan(ctx, orgID, PlanNone)
 	}
 	return nil // past_due keeps the plan while Polar retries the payment
 }

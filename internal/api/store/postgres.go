@@ -197,7 +197,7 @@ func (p *PostgresStore) CreateOrg(ctx context.Context, o Org) (Org, error) {
 		o.ID = NewID("org")
 	}
 	if o.Plan == "" {
-		o.Plan = "free"
+		o.Plan = "none"
 	}
 	if o.CreatedAt.IsZero() {
 		o.CreatedAt = time.Now()
@@ -565,6 +565,29 @@ func (p *PostgresStore) CloseAbsentTunnelSessions(ctx context.Context, edgeID st
 	return int(n), err
 }
 
+func (p *PostgresStore) OrgsByActiveSession(ctx context.Context, edgeID string) (map[string]Org, error) {
+	rows, err := p.db.QueryContext(ctx,
+		`SELECT DISTINCT t.session_id, o.id, o.plan, o.plan_expires_at
+		 FROM tunnel_sessions t JOIN orgs o ON o.id = t.org_id
+		 WHERE t.edge_id=$1 AND t.status='active'`, edgeID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]Org{}
+	for rows.Next() {
+		var session string
+		var o Org
+		var exp sql.NullTime
+		if err := rows.Scan(&session, &o.ID, &o.Plan, &exp); err != nil {
+			return nil, err
+		}
+		o.PlanExpiresAt = nullTimePtr(exp)
+		out[session] = o
+	}
+	return out, rows.Err()
+}
+
 func (p *PostgresStore) ListTunnelSessions(ctx context.Context, f TunnelSessionFilter) ([]TunnelSession, error) {
 	limit := f.Limit
 	if limit <= 0 {
@@ -674,7 +697,7 @@ func (p *PostgresStore) AdminOverview(ctx context.Context) (AdminStats, error) {
 		return st, err
 	}
 	rows, err := p.db.QueryContext(ctx,
-		`SELECT COALESCE(NULLIF(plan,''),'free'), count(*) FROM orgs GROUP BY 1`)
+		`SELECT COALESCE(NULLIF(plan,''),'none'), count(*) FROM orgs GROUP BY 1`)
 	if err != nil {
 		return st, err
 	}

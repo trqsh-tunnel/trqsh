@@ -47,8 +47,11 @@ export const site = {
   telegramUrl: `https://t.me/${telegram}`,
 } as const;
 
-/** Where "Start free" / "Sign up" go — the dashboard's GitHub/Google OAuth entry (Part 06/05). */
-export const signupUrl = `${dashboardUrl}/login`;
+/**
+ * Free trial on an account's first subscription, in days. It needs a card. Must
+ * match the control API's default; a Go test in internal/api compares them.
+ */
+export const TRIAL_DAYS = 7;
 export const loginUrl = `${dashboardUrl}/login`;
 /**
  * The dashboard's billing page, where paid plans are bought (Polar checkout).

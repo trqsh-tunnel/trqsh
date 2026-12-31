@@ -9,7 +9,7 @@ import { stagger } from "@/lib/utils";
 
 export default async function TeamPage() {
   const [account, subs] = await Promise.all([safe(api.account()), safe(api.subscription())]);
-  const plan = subs?.plan ?? "free";
+  const plan = subs?.plan ?? "none";
   const isTeam = plan === "team";
   const user = account?.user;
   const org = account?.orgs.find((o) => o.id === account.active_org) ?? account?.orgs[0];

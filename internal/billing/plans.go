@@ -8,6 +8,7 @@ package billing
 import (
 	"time"
 
+	"github.com/trqsh-uz/trqsh/internal/api/store"
 	"github.com/trqsh-uz/trqsh/pkg/authz"
 )
 
@@ -19,7 +20,9 @@ const (
 
 // Plan codes (the string stored in orgs.plan and carried on the wire).
 const (
-	PlanFree = "free"
+	// PlanNone is stored for an org that has not subscribed, or whose plan ended.
+	// It is not in the Catalog: it cannot be bought and opens no tunnels.
+	PlanNone = "none"
 	PlanPro  = "pro"
 	PlanTeam = "team"
 	PlanPAYG = "payg"
@@ -84,14 +87,6 @@ func (p Plan) Metered() bool { return p.Code == PlanPAYG }
 
 // Catalog is the frozen plan/quota catalog (§11). Numbers are tunable here.
 var Catalog = map[string]Plan{
-	PlanFree: {
-		Code: PlanFree, Name: "Free",
-		MaxConcurrentTunnels: 3, MaxBandwidthBytesMo: 10 * GB, MaxRequestsMo: 0,
-		MaxReservedSubdomains: 1, MaxCustomDomains: 0,
-		AllowCustomDomains: false, AllowTCP: true, AllowTLS: false, AllowUDP: false,
-		RateLimitRPS: 60, InspectorHistory: time.Hour,
-		PriceMonthlyCents: 0, PriceAnnualCents: 0,
-	},
 	PlanPro: {
 		Code: PlanPro, Name: "Pro",
 		MaxConcurrentTunnels: 10, MaxBandwidthBytesMo: 200 * GB, MaxRequestsMo: 0,
@@ -119,17 +114,39 @@ var Catalog = map[string]Plan{
 	},
 }
 
-// PlanFor returns the plan for a code, defaulting to Free for unknown codes.
-// This is the fail-safe path: an unrecognized plan never yields unlimited.
+// noPlan is what an org without a plan gets. The control plane refuses its binds
+// outright (api.Entitlements.CheckBind). Zero means unlimited in authz.Limits, so
+// the numeric limits stay small rather than zero.
+var noPlan = Plan{
+	Code: PlanNone, Name: "No plan",
+	MaxConcurrentTunnels: 1, MaxBandwidthBytesMo: GB, RateLimitRPS: 1,
+	InspectorHistory: time.Hour,
+}
+
+// PlanFor returns the plan for a code, defaulting to no plan for unknown codes.
+// This is the fail-safe path: an unrecognized plan never grants access.
 func PlanFor(code string) Plan {
 	if p, ok := Catalog[code]; ok {
 		return p
 	}
-	return Catalog[PlanFree]
+	return noPlan
+}
+
+// PlanInForce returns the plan code an org may use now: its stored plan, or
+// PlanNone when it has none or its expiry has passed. Service.PlanOf adds the
+// deployment's billing setup on top.
+func PlanInForce(o store.Org) string {
+	if _, ok := Catalog[o.Plan]; !ok {
+		return PlanNone
+	}
+	if o.PlanExpiresAt != nil && time.Now().After(*o.PlanExpiresAt) {
+		return PlanNone
+	}
+	return o.Plan
 }
 
 // LimitsForPlan returns the authz.Limits for a plan code (Part 05's CheckBind
-// consults this). Unknown codes collapse to Free — never unlimited.
+// consults this). Unknown codes collapse to no plan — never unlimited.
 func LimitsForPlan(code string) authz.Limits { return PlanFor(code).Limits() }
 
 // PlanForPriceID returns the plan whose configured Stripe prices include the

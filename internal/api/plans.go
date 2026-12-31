@@ -18,7 +18,7 @@ const (
 
 // Plan codes.
 const (
-	PlanFree = billing.PlanFree
+	PlanNone = billing.PlanNone
 	PlanPro  = billing.PlanPro
 	PlanTeam = billing.PlanTeam
 	PlanPAYG = billing.PlanPAYG
@@ -27,5 +27,5 @@ const (
 // Catalog is the frozen plan/quota catalog (§11), owned by internal/billing.
 var Catalog = billing.Catalog
 
-// PlanFor returns the plan for a code, defaulting to Free for unknown codes.
+// PlanFor returns the plan for a code, defaulting to no plan for unknown codes.
 func PlanFor(code string) Plan { return billing.PlanFor(code) }

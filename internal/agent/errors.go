@@ -22,11 +22,11 @@ func (e *Error) Hint() string {
 	case proto.CodeAuthRequired, proto.CodeAuthInvalid:
 		return "Run `trqsh login --token <key>` with a valid API key."
 	case proto.CodePlanForbids, proto.CodeQuotaTunnels, proto.CodeQuotaBandwidth, proto.CodeQuotaRequests:
-		return "Your plan does not allow this. Upgrade at https://trqsh.uz/pricing."
+		return "Choose a plan at https://app.trqsh.uz/billing."
 	case proto.CodeSubdomainTaken:
 		return "That subdomain is in use — try another or omit --subdomain for a random one."
 	case proto.CodeSubdomainForbidden:
-		return "Reserved subdomains require a Pro plan."
+		return "Reserve the subdomain in the dashboard first."
 	case proto.CodeDomainUnverified:
 		return "Verify your custom domain in the dashboard first."
 	case proto.CodePortUnavailable:

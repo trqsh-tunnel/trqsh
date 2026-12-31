@@ -191,7 +191,7 @@ func (m *MemStore) CreateOrg(_ context.Context, o Org) (Org, error) {
 		o.ID = NewID("org")
 	}
 	if o.Plan == "" {
-		o.Plan = "free"
+		o.Plan = "none"
 	}
 	if o.CreatedAt.IsZero() {
 		o.CreatedAt = time.Now()
@@ -677,6 +677,20 @@ func (m *MemStore) CloseAbsentTunnelSessions(_ context.Context, edgeID string, l
 	return closed, nil
 }
 
+func (m *MemStore) OrgsByActiveSession(_ context.Context, edgeID string) (map[string]Org, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := map[string]Org{}
+	for _, s := range m.tunnels {
+		if s.EdgeID == edgeID && s.Status == "active" {
+			if o, ok := m.orgs[s.OrgID]; ok {
+				out[s.SessionID] = o
+			}
+		}
+	}
+	return out, nil
+}
+
 func (m *MemStore) ListTunnelSessions(_ context.Context, f TunnelSessionFilter) ([]TunnelSession, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -761,7 +775,7 @@ func (m *MemStore) AdminOverview(_ context.Context) (AdminStats, error) {
 	for _, o := range m.orgs {
 		plan := o.Plan
 		if plan == "" {
-			plan = "free"
+			plan = "none"
 		}
 		st.OrgsByPlan[plan]++
 	}
