@@ -98,8 +98,8 @@ var Catalog = map[string]Plan{
 		MaxReservedSubdomains: 10, MaxCustomDomains: 5,
 		AllowCustomDomains: true, AllowTCP: true, AllowTLS: true, AllowUDP: true,
 		RateLimitRPS: 600, InspectorHistory: 30 * 24 * time.Hour,
-		// $3/mo, or $2/mo billed annually ($24/yr). PriceAnnualCents is the yearly total.
-		PriceMonthlyCents: 300, PriceAnnualCents: 2400,
+		// $5/mo or $59.90/yr. Keep equal to the Polar products, which set the charge.
+		PriceMonthlyCents: 500, PriceAnnualCents: 5990,
 	},
 	PlanTeam: {
 		Code: PlanTeam, Name: "Team",
@@ -107,8 +107,8 @@ var Catalog = map[string]Plan{
 		MaxReservedSubdomains: 50, MaxCustomDomains: 50,
 		AllowCustomDomains: true, AllowTCP: true, AllowTLS: true, AllowUDP: true,
 		RateLimitRPS: 2000, InspectorHistory: 30 * 24 * time.Hour,
-		// $5/mo, or $3.70/mo billed annually ($44.40/yr). PriceAnnualCents is the yearly total.
-		PriceMonthlyCents: 500, PriceAnnualCents: 4440,
+		// $12/mo or $139.90/yr. Keep equal to the Polar products, which set the charge.
+		PriceMonthlyCents: 1200, PriceAnnualCents: 13990,
 	},
 	PlanPAYG: {
 		Code: PlanPAYG, Name: "Pay-as-you-go",

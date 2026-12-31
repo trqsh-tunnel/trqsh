@@ -86,20 +86,8 @@ jobs:
         run: |
           cmp docs/openapi.yaml web/site/lib/openapi.generated.yaml \
             || (echo "::error::Website OpenAPI is stale — sync it from docs/openapi.yaml"; exit 1)
-      # Pricing still regenerates from the configured public catalog. An API
-      # outage skips only that remote check; contract validation above is local.
-      - name: Check generated plan catalog is current
-        if: matrix.app == 'web/site'
-        working-directory: web/site
-        run: |
-          api="${TRQSH_API_URL:-https://api.trqsh.uz}"
-          if ! curl -fsS --retry 2 --retry-all-errors --max-time 20 -o /dev/null "$api/v1/plans/public"; then
-            echo "::warning::Control API $api unreachable — skipping plan-catalog drift check."
-            exit 0
-          fi
-          node scripts/genplans.mjs
-          git diff --exit-code lib/catalog.generated.ts \
-            || (echo "::error::web/site's plan catalog is stale — run 'make site-plans'"; exit 1)
+      # The generated plan catalog is checked against this revision by
+      # TestSitePlanCatalogMatchesSource in the Go job.
       - name: Build
         working-directory: ${{ matrix.app }}
         run: pnpm build

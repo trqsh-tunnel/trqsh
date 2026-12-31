@@ -363,6 +363,11 @@ func (l *LocalAPI) events(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
+	// Subscribe before telling the client it is connected, so an event raised
+	// the moment it sees that is not lost.
+	id, ch := l.subscribe()
+	defer l.unsubscribe(id)
+
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -372,9 +377,6 @@ func (l *LocalAPI) events(w http.ResponseWriter, r *http.Request) {
 	// looking stalled while there's no traffic.
 	_, _ = io.WriteString(w, ": connected\n\n")
 	flusher.Flush()
-
-	id, ch := l.subscribe()
-	defer l.unsubscribe(id)
 
 	// Comment-only keepalives keep idle SSE connections from being closed by the
 	// client or any intermediary during quiet periods.

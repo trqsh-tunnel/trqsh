@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +49,34 @@ func TestPlansPublicUnauthenticatedAndOrdered(t *testing.T) {
 		if _, present := p["stripe_prices"]; present {
 			t.Errorf("plan %v: stripe_prices must not appear in the public catalog", p["code"])
 		}
+	}
+}
+
+// The site shows a committed copy of the catalog. Compare it with this
+// revision, not the deployed API: a price change has to update both at once.
+func TestSitePlanCatalogMatchesSource(t *testing.T) {
+	src, err := os.ReadFile("../../web/site/lib/catalog.generated.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, ok := strings.Cut(string(src), "export const CATALOG: CatalogPlan[] = ")
+	if !ok {
+		t.Fatal("catalog.generated.ts has no CATALOG export")
+	}
+	var site, source []map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimSpace(list), ";")), &site); err != nil {
+		t.Fatalf("parse catalog.generated.ts: %v", err)
+	}
+
+	resp, err := http.Get(testServer(t).URL + "/v1/plans/public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if err := json.NewDecoder(resp.Body).Decode(&source); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(site, source) {
+		t.Errorf("web/site/lib/catalog.generated.ts is stale; run genplans.mjs with TRQSH_API_URL set to an API built from this revision\nsite:   %v\nsource: %v", site, source)
 	}
 }

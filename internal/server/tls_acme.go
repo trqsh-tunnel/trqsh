@@ -84,6 +84,10 @@ func newACMECertManager(cfg Config, log *slog.Logger, decide func(ctx context.Co
 		issuer.CA = certmagic.LetsEncryptStagingCA
 	}
 
+	// The DNS solver goes to the wildcard config only. CertMagic uses DNS-01
+	// exclusively once a solver is set, and our token cannot edit the zones of
+	// customers' custom domains, so on-demand names keep TLS-ALPN-01/HTTP-01.
+	magic.Issuers = []certmagic.Issuer{certmagic.NewACMEIssuer(magic, issuer)}
 	if cfg.CloudflareToken != "" {
 		issuer.DNS01Solver = &certmagic.DNS01Solver{
 			DNSManager: certmagic.DNSManager{
@@ -95,7 +99,6 @@ func newACMECertManager(cfg Config, log *slog.Logger, decide func(ctx context.Co
 		wild = certmagic.New(cache, wcfg)
 		wild.Issuers = []certmagic.Issuer{certmagic.NewACMEIssuer(wild, issuer)}
 	}
-	magic.Issuers = []certmagic.Issuer{certmagic.NewACMEIssuer(magic, issuer)}
 
 	return &prodCertManager{magic: magic, wild: wild, base: cfg.BaseDomain, storage: storage}, nil
 }
