@@ -31,11 +31,3 @@ export function formatPrice(cents: number): string {
   const dollars = cents / 100;
   return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
 }
-
-/** Go time.Duration (nanoseconds) -> human retention string, e.g. "30 days". */
-export function formatRetention(ns: number): string {
-  const hours = ns / 3.6e12;
-  if (hours >= 24) return `${Math.round(hours / 24)} days`;
-  if (hours >= 1) return `${Math.round(hours)} hour${hours === 1 ? "" : "s"}`;
-  return "1 hour";
-}

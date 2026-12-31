@@ -24,7 +24,6 @@ type publicPlan struct {
 	AllowTLS              bool   `json:"allow_tls"`
 	AllowUDP              bool   `json:"allow_udp"`
 	RateLimitRPS          int    `json:"rate_limit_rps"`
-	InspectorHistory      int64  `json:"inspector_history"` // nanoseconds (Go time.Duration)
 	MeteredSeats          bool   `json:"metered_seats"`
 	PriceMonthlyCents     int    `json:"price_monthly_cents"`
 	PriceAnnualCents      int    `json:"price_annual_cents"`
@@ -34,7 +33,7 @@ type publicPlan struct {
 // public listing — Catalog is a map, and Go randomizes map iteration order.
 var planDisplayRank = map[string]int{
 	billing.PlanPro:  1,
-	billing.PlanTeam: 2,
+	billing.PlanMax:  2,
 	billing.PlanPAYG: 3,
 }
 
@@ -60,7 +59,6 @@ func (s *Server) handleListPlansPublic(w http.ResponseWriter, _ *http.Request) {
 			AllowTLS:              p.AllowTLS,
 			AllowUDP:              p.AllowUDP,
 			RateLimitRPS:          p.RateLimitRPS,
-			InspectorHistory:      int64(p.InspectorHistory),
 			MeteredSeats:          p.MeteredSeats,
 			PriceMonthlyCents:     p.PriceMonthlyCents,
 			PriceAnnualCents:      p.PriceAnnualCents,

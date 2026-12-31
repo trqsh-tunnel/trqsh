@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 const LABELS: Record<string, string> = {
   none: "No plan",
   pro: "Pro",
-  team: "Team",
+  max: "Max",
   payg: "Pay-as-you-go",
 };
 

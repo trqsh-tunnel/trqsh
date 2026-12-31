@@ -4,7 +4,7 @@ import { TRIAL_DAYS } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Pricing",
-  description: "Try trqsh free for 7 days. Compare Pro, Team and pay-as-you-go plans for tunnels, bandwidth and custom domains, billed monthly or yearly.",
+  description: "Try trqsh free for 7 days. Compare Pro, Max and pay-as-you-go plans for tunnels, bandwidth and custom domains, billed monthly or yearly.",
 };
 
 export default function PricingPage() {

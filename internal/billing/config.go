@@ -121,7 +121,7 @@ func (c Config) Problems() []string {
 			out = append(out, "TRQSH_POLAR_WEBHOOK_SECRET is not set; paid Polar checkouts will not change plans")
 		}
 		if c.ActiveProvider() == store.ProviderPolar {
-			for _, plan := range []string{PlanPro, PlanTeam} {
+			for _, plan := range []string{PlanPro, PlanMax} {
 				for _, cadence := range []string{"monthly", "annual"} {
 					if c.ProductID(plan, cadence) == "" {
 						out = append(out, "no Polar product configured for "+plan+" "+cadence)
@@ -210,25 +210,31 @@ func LoadConfig() Config {
 	env(&c.PolarServer, "TRQSH_POLAR_SERVER")
 	c.PolarServer = strings.ToLower(c.PolarServer)
 	env(&c.PolarAPIVersion, "TRQSH_POLAR_API_VERSION")
-	var pro, team PolarProduct
+	var pro, max PolarProduct
 	env(&pro.Monthly, "TRQSH_POLAR_PRODUCT_PRO_MONTHLY")
 	env(&pro.Annual, "TRQSH_POLAR_PRODUCT_PRO_ANNUAL")
-	env(&team.Monthly, "TRQSH_POLAR_PRODUCT_TEAM_MONTHLY")
-	env(&team.Annual, "TRQSH_POLAR_PRODUCT_TEAM_ANNUAL")
-	c.PolarProducts = map[string]PolarProduct{PlanPro: pro, PlanTeam: team}
+	// The _TEAM_ names are from before the plan was called Max.
+	env(&max.Monthly, "TRQSH_POLAR_PRODUCT_TEAM_MONTHLY")
+	env(&max.Annual, "TRQSH_POLAR_PRODUCT_TEAM_ANNUAL")
+	env(&max.Monthly, "TRQSH_POLAR_PRODUCT_MAX_MONTHLY")
+	env(&max.Annual, "TRQSH_POLAR_PRODUCT_MAX_ANNUAL")
+	c.PolarProducts = map[string]PolarProduct{PlanPro: pro, PlanMax: max}
 	env(&c.SuccessURL, "TRQSH_BILLING_SUCCESS_URL")
 	env(&c.CancelURL, "TRQSH_BILLING_CANCEL_URL")
 	env(&c.PortalReturnURL, "TRQSH_BILLING_PORTAL_RETURN_URL")
 
+	maxPrices := StripePrices{
+		Monthly: os.Getenv("TRQSH_STRIPE_PRICE_TEAM_MONTHLY"),
+		Annual:  os.Getenv("TRQSH_STRIPE_PRICE_TEAM_ANNUAL"),
+	}
+	env(&maxPrices.Monthly, "TRQSH_STRIPE_PRICE_MAX_MONTHLY")
+	env(&maxPrices.Annual, "TRQSH_STRIPE_PRICE_MAX_ANNUAL")
 	c.Prices = map[string]StripePrices{
 		PlanPro: {
 			Monthly: os.Getenv("TRQSH_STRIPE_PRICE_PRO_MONTHLY"),
 			Annual:  os.Getenv("TRQSH_STRIPE_PRICE_PRO_ANNUAL"),
 		},
-		PlanTeam: {
-			Monthly: os.Getenv("TRQSH_STRIPE_PRICE_TEAM_MONTHLY"),
-			Annual:  os.Getenv("TRQSH_STRIPE_PRICE_TEAM_ANNUAL"),
-		},
+		PlanMax: maxPrices,
 		PlanPAYG: {
 			Metered: os.Getenv("TRQSH_STRIPE_PRICE_PAYG_METERED"),
 		},

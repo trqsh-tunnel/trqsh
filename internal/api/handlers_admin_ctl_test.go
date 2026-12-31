@@ -325,8 +325,8 @@ func TestAdminOrgPlanAndRename(t *testing.T) {
 	}
 
 	// months=0 never expires; no plan always clears the expiry.
-	h.mustDo("POST", "/v1/admin/orgs/"+a.OrgID+"/plan", map[string]any{"plan": "team", "months": 0}, &row, 200)
-	if row.Plan != "team" || row.Exp != nil {
+	h.mustDo("POST", "/v1/admin/orgs/"+a.OrgID+"/plan", map[string]any{"plan": "max", "months": 0}, &row, 200)
+	if row.Plan != "max" || row.Exp != nil {
 		t.Fatalf("plan without expiry = %+v", row)
 	}
 	h.mustDo("POST", "/v1/admin/orgs/"+a.OrgID+"/plan", map[string]any{"plan": "none", "months": 6}, &row, 200)

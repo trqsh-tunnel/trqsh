@@ -28,6 +28,7 @@ func (s *Service) HandleCheckout(w http.ResponseWriter, r *http.Request) {
 	if req.Cadence == "" {
 		req.Cadence = "monthly"
 	}
+	req.Plan = canonicalPlan(req.Plan)
 	plan, ok := Catalog[req.Plan]
 	if !ok {
 		writeError(w, http.StatusBadRequest, "unknown or non-billable plan")

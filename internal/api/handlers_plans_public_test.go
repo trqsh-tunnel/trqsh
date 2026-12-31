@@ -15,7 +15,7 @@ import (
 
 // TestPlansPublicUnauthenticatedAndOrdered proves the endpoint the marketing
 // site's build-time genplans.mjs depends on: no auth required, and plans come
-// back in display order (pro, team, payg) rather than Go's randomized
+// back in display order (pro, max, payg) rather than Go's randomized
 // map order, since the site renders them in that sequence without re-sorting.
 func TestPlansPublicUnauthenticatedAndOrdered(t *testing.T) {
 	ts := testServer(t)
@@ -41,7 +41,7 @@ func TestPlansPublicUnauthenticatedAndOrdered(t *testing.T) {
 		t.Fatalf("got %d plans, want 3", len(plans))
 	}
 
-	wantOrder := []string{"pro", "team", "payg"}
+	wantOrder := []string{"pro", "max", "payg"}
 	for i, code := range wantOrder {
 		if got := plans[i]["code"]; got != code {
 			t.Errorf("plans[%d].code = %v, want %q", i, got, code)

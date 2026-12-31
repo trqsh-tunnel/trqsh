@@ -231,8 +231,8 @@ func (s *Server) handleAdminGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	plan := strings.ToLower(strings.TrimSpace(req.Plan))
-	if plan != PlanPro && plan != PlanTeam {
-		writeError(w, http.StatusBadRequest, "plan must be pro or team")
+	if plan != PlanPro && plan != PlanMax {
+		writeError(w, http.StatusBadRequest, "plan must be pro or max")
 		return
 	}
 	if req.Months < 1 || req.Months > 60 {

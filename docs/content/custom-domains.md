@@ -69,7 +69,7 @@ On a correctly configured production edge, verified custom domains are eligible 
 
 ## Plan limits
 
-The current catalog allows up to five custom domains on Pro and fifty on Team. Check [Pricing](/pricing) and your effective account plan.
+The current catalog allows up to five custom domains on Pro and fifty on Max. Check [Pricing](/pricing) and your effective account plan.
 
 The current public API supports listing, adding and verifying domains; it does not expose a custom-domain deletion endpoint. Avoid assuming an undocumented `DELETE /domains/{id}` action exists.
 

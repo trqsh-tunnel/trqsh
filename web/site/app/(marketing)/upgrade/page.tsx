@@ -19,7 +19,7 @@ export default async function UpgradePage({
   searchParams: Promise<{ plan?: string; cadence?: string }>;
 }) {
   const sp = await searchParams;
-  const code = sp.plan === "team" ? "team" : "pro";
+  const code = sp.plan === "max" || sp.plan === "team" ? "max" : "pro";
   const cadence = sp.cadence === "annual" ? "annual" : "monthly";
   const plan = planByCode(code);
   const name = plan?.name ?? "Pro";

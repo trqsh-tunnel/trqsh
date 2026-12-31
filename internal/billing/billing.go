@@ -148,6 +148,7 @@ func (s *Service) planForSubscription(sub stripe.SubscriptionObject) string {
 		return code
 	}
 	if code := sub.Metadata["plan"]; code != "" {
+		code = canonicalPlan(code)
 		if _, ok := Catalog[code]; ok {
 			return code
 		}

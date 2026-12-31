@@ -65,7 +65,7 @@ Use it on staging or locally only: in sandbox mode anyone can get a real plan on
 that server with a test card.
 
 1. **Products.** Create four recurring products, because a Polar product has one
-   billing interval: Pro monthly, Pro annual, Team monthly, Team annual. Match the
+   billing interval: Pro monthly, Pro annual, Max monthly, Max annual. Match the
    prices in `internal/billing/plans.go`, which is what the site and dashboard show.
 2. **Access token** with the scopes `checkouts:write` and `customer_sessions:write`.
 3. **Webhook** — *Settings → Webhooks → Add Endpoint*:
@@ -100,6 +100,8 @@ How it behaves:
   in Polar. When a plan ends, the edge closes that org's open tunnels within a
   minute or two.
 - With no payment provider configured, every org without a plan gets Pro.
+- Max used to be called Team. `TRQSH_POLAR_PRODUCT_TEAM_*` and
+  `TRQSH_STRIPE_PRICE_TEAM_*` still work; the `_MAX_` names win when both are set.
 - Pay-as-you-go is Stripe-only.
 - Switching providers affects new checkouts only. Keep the other provider's keys
   set while it still has subscribers.

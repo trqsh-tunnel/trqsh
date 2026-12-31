@@ -10,7 +10,7 @@ GitHub's dependency analysis and a fresh scan after merge; they are not dismisse
 | Vite (desktop build) | 6.4.3 |
 | esbuild (through Vite) | 0.25.12 |
 | sharp | 0.35.5 |
-| js-yaml | 4.3.2 |
+| js-yaml | 4.3.3 |
 | postcss-selector-parser | 7.1.6 |
 | source-map-js | 1.2.2 |
 | browserslist | 4.28.7 |

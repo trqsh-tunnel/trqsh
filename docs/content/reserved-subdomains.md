@@ -36,7 +36,7 @@ Only one active bind can own the hostname at a time. Stop an existing tunnel bef
 
 ## Limits
 
-The current catalog allows ten reservations on Pro and fifty on Team. Reservations are account/organization resources, not per-computer resources.
+The current catalog allows ten reservations on Pro and fifty on Max. Reservations are account/organization resources, not per-computer resources.
 
 Check [Pricing](/pricing) and the dashboard for your effective plan. A reservation-count limit and an active-tunnel limit are separate constraints.
 
