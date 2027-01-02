@@ -4,7 +4,7 @@ Create a public HTTPS URL for a service running on your computer, from the trqsh
 
 ## Before you begin
 
-You need the desktop app installed, a trqsh account and a local HTTP server. Follow [Installation](/docs/installation) if the app is not on your machine yet. There is no terminal step: sign-in, tunnels and inspection all happen in the app. (Coming from the retired CLI? Your `~/.trqsh` sign-in carries over.)
+You need the desktop app installed, a trqsh account and a local HTTP server. Follow [Installation](/docs/installation) if the app is not on your machine yet. Sign-in, tunnels and inspection all happen in the app.
 
 ## 1. Start your local app
 
@@ -32,7 +32,7 @@ The local target is HTTP even though visitors use HTTPS. No certificate is requi
 
 ## 4. Check the full path
 
-Open the HTTPS URL in a browser, or test it from another terminal:
+Open the HTTPS URL in a browser, or request it:
 
 ~~~sh
 curl -i https://YOUR-ASSIGNED-HOST/

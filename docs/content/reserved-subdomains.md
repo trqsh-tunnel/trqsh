@@ -6,7 +6,7 @@ A reservation keeps the **name**. It does not keep your app running or the tunne
 
 ## Reserve and list names
 
-Manage reservations in the dashboard's **Domains** page or the desktop app's **Domains** screen, which includes both reserved subdomains and custom domains. (Legacy CLI builds used `/subdomains reserve myapp` inside the console.)
+Manage reservations in the dashboard's **Domains** page or the desktop app's **Domains** screen, which includes both reserved subdomains and custom domains.
 
 A name uses lowercase letters, digits and hyphens, is 1–63 characters long, and cannot begin or end with a hyphen. Enter `myapp`, not a URL or `myapp.trqsh.uz`. The API normalizes the name to lowercase.
 

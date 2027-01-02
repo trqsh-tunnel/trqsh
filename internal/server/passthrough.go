@@ -194,7 +194,7 @@ func (s *Server) passthrough(client net.Conn, prefix []byte, route PassthroughRo
 			return
 		}
 	}
-	rawJoin(client, client, backend)
+	rawJoin(client, client, backend, nil)
 }
 
 // passthroughTunnel splices a raw TLS connection (ClientHello included) straight
@@ -226,10 +226,9 @@ func (s *Server) passthroughTunnel(ctx context.Context, client net.Conn, prefix 
 			return
 		}
 	}
-	up, down := rawJoin(client, client, st)
-	up += int64(len(prefix))
-	s.metrics.countBytes(up, down)
-	s.recordUsage(bt, up, down, 1)
+	s.recordUsage(bt, int64(len(prefix)), 0, 1)
+	up, down := rawJoin(client, client, st, s.meter(bt))
+	s.metrics.countBytes(up+int64(len(prefix)), down)
 }
 
 func proxyV1Header(src, dst net.Addr) string {

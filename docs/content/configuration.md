@@ -92,7 +92,7 @@ Set either `subdomain` or `custom_domain` for an HTTP definition. Reserve/verify
 
 ## Start saved tunnels
 
-Saved definitions in this file are read by the bundled agent; in the desktop app, day-to-day tunnels are created from the **New tunnel** dialog (same fields). Legacy CLI builds could launch them with `trqsh start` or `/start` in the console, which started **all** loaded definitions (no `/start <name>`); repeated starts created additional binds rather than reconciling — stop existing tunnels before starting the same definitions again.
+Saved definitions in this file are read by the bundled agent; in the desktop app, day-to-day tunnels are created from the **New tunnel** dialog (same fields).
 
 ## Environment variables
 
@@ -115,7 +115,7 @@ There is no general automatic mapping for every YAML field. For example, disable
 
 ## Precedence and agent flags
 
-For fields exposed as bundled-agent flags (`daemon` mode): **changed flag → supported environment variable → file → default**. In the desktop app, flags are not typed — the app passes config/env to its bundled agent; tunnels are created in the **New tunnel** dialog. (Legacy CLI builds put root flags before the console command, e.g. `trqsh --transport tcp http 3000`.)
+For fields exposed as bundled-agent flags (`daemon` mode): **changed flag → supported environment variable → file → default**. In the desktop app, flags are not typed — the app passes config/env to its bundled agent; tunnels are created in the **New tunnel** dialog.
 
 `--log json` (agent flag) selects JSON daemon logs; it is separate from the YAML `log_level` preference. Configure the inspector address in YAML or `TRQSH_INSPECTOR_ADDR` so the background daemon receives it reliably.
 
@@ -123,7 +123,7 @@ For fields exposed as bundled-agent flags (`daemon` mode): **changed flag → su
 
 An existing daemon is reused. Editing a file or environment variable does not reconfigure that running process.
 
-1. Quit the app/agent (tray **Quit**; legacy console: `/down`).
+1. Quit the app (tray **Quit trqsh**).
 2. Edit the config or environment.
 3. Launch again.
 4. Start a tunnel manually (or via saved definitions).

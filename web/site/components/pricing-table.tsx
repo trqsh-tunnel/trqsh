@@ -94,12 +94,10 @@ export function PricingTable() {
           an account’s first plan.
         </p>
         <a
-          href={site.telegramUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+          href={`mailto:${site.supportEmail}?subject=Pay-as-you-go`}
           className="sketch-button"
         >
-          Let’s talk<span className="sr-only"> (opens in a new tab)</span>
+          Email us
         </a>
       </Reveal>
     </>

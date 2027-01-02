@@ -1,6 +1,6 @@
 # Dashboard
 
-Use the dashboard to manage your account's resources. The local console/desktop agent runs the actual tunnels; the dashboard shows account-level information reported by the platform.
+Use the dashboard to manage your account's resources. The desktop app runs the actual tunnels; the dashboard shows account-level information reported by the platform.
 
 Open it through the website's **Sign in** link so you reach the dashboard configured for that deployment.
 
@@ -47,7 +47,7 @@ An active paid grant can have an expiration date. After expiry the plan ends, an
 
 On hosted trqsh, open **Billing** to buy a paid plan. You pay on a checkout page run by Polar, our payment provider and merchant of record, which also handles sales tax and sends your receipt. Your new plan usually appears within a minute. After that, **Manage billing** opens Polar's customer portal, where you can update your card, download invoices or cancel. A cancelled plan stays active until the end of the period you paid for.
 
-Need help with a payment? Email [hello@trqsh.uz](mailto:hello@trqsh.uz) or message us on [Telegram](https://t.me/hamroqulovv).
+Need help with a payment? Email [hello@trqsh.uz](mailto:hello@trqsh.uz).
 
 On a self-hosted deployment, checkout works only if its operator has set up Polar or Stripe. The billing endpoints in the API reference do not mean checkout is enabled there.
 
@@ -73,9 +73,9 @@ A public-origin overlay may serve the dashboard under a path such as `/dashboard
 
 ## Common questions
 
-**Can I create a tunnel from the browser alone?** An agent must run on a computer that can reach the local service. The dashboard manages cloud resources; the desktop/console/local API manages that agent.
+**Can I create a tunnel from the browser alone?** An agent must run on a computer that can reach the local service. The dashboard manages cloud resources; the desktop app manages the tunnels.
 
-**Why does browser login work but the CLI cannot connect?** Device approval uses the HTTP Control API. Tunnel transport also needs the edge endpoint and port, normally 4443.
+**Why does browser login work but a tunnel cannot connect?** Device approval uses the HTTP Control API. Tunnel transport also needs the edge endpoint and port, normally 4443.
 
 **Why is a key valid on the website but invalid locally?** The local Docker database issues its own keys. Set the agent's `api_base` and `server` to the same deployment.
 

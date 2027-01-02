@@ -37,6 +37,7 @@ ENV TRQSH_API_URL=$TRQSH_API_PUBLIC_URL \
 RUN pnpm build
 
 WORKDIR /build/site
+ARG TRQSH_CF_ANALYTICS_TOKEN=
 COPY web/site/package.json web/site/pnpm-lock.yaml ./
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
@@ -50,7 +51,8 @@ ENV TRQSH_DOCS_CONTENT_DIR=/build/site/content \
     TRQSH_DESKTOP_VERSION=$TRQSH_DESKTOP_VERSION \
     TRQSH_AGENT_INTERNAL_URL=http://127.0.0.1:4445 \
     TRQSH_DASHBOARD_INTERNAL_URL="" \
-    TRQSH_API_INTERNAL_URL=""
+    TRQSH_API_INTERNAL_URL="" \
+    TRQSH_CF_ANALYTICS_TOKEN=$TRQSH_CF_ANALYTICS_TOKEN
 RUN pnpm build
 
 FROM postgres:16-bookworm AS runtime

@@ -319,17 +319,15 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 				_ = st.Close()
 				return
 			}
-			up, down := rawJoin(conn, br, st)
+			s.recordUsage(bt, 0, 0, 1)
+			up, down := rawJoin(conn, br, st, s.meter(bt))
 			// A forwardedConn's bytes were already counted once by the relaying edge
 			// as they crossed its hop (forward.go's forwardHTTP, after its own
-			// rawJoin) — don't double-count the same bytes again here. Usage/billing
-			// is unaffected: only the edge that actually owns bt (this one, on the
-			// receiving side of a hop) has an accountID to attribute it to, so
-			// usage.record is correctly called exactly once regardless.
+			// rawJoin) — don't double-count them in this edge's metrics. Usage is
+			// unaffected: only the edge that owns bt meters it.
 			if _, isFwd := conn.(*forwardedConn); !isFwd {
 				s.metrics.countBytes(up, down)
 			}
-			s.recordUsage(bt, up, down, 1)
 			return
 		}
 
@@ -342,8 +340,8 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 			return
 		}
 
-		requestBody := countBody(req.Body)
-		req.Body = requestBody
+		s.recordUsage(bt, 0, 0, 1)
+		req.Body = countBody(req.Body, func(n int64) { s.recordUsage(bt, n, 0, 0) })
 		var (
 			resp        *http.Response
 			sbr         *bufio.Reader
@@ -364,13 +362,11 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 				Headers:       req.Header,
 			}
 			if err := proto.WriteStreamInitAndHTTPRequest(st, init, reqMeta); err != nil {
-				s.recordUsage(bt, requestBody.n, 0, 1)
 				_ = st.Close()
 				return
 			}
 			if req.ContentLength != 0 && req.Body != nil && req.Body != http.NoBody {
-				if _, err := copyPooled(st, requestBody); err != nil {
-					s.recordUsage(bt, requestBody.n, 0, 1)
+				if _, err := copyPooled(st, req.Body); err != nil {
 					_ = st.Close()
 					return
 				}
@@ -380,7 +376,6 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 			respMeta, rerr := proto.ReadHTTPResponseMeta(sbr)
 			if rerr != nil {
 				putBufioReader(sbr)
-				s.recordUsage(bt, requestBody.n, 0, 1)
 				_ = st.Close()
 				s.metrics.Errors.WithLabelValues("bad_response").Inc()
 				writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 bad upstream response\n")
@@ -426,7 +421,6 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 			}
 			putBufioWriter(sbw)
 			if werr != nil {
-				s.recordUsage(bt, requestBody.n, 0, 1)
 				_ = st.Close()
 				return
 			}
@@ -434,7 +428,6 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 			resp, err = http.ReadResponse(sbr, req)
 			if err != nil {
 				putBufioReader(sbr)
-				s.recordUsage(bt, requestBody.n, 0, 1)
 				_ = st.Close()
 				s.metrics.Errors.WithLabelValues("bad_response").Inc()
 				writeHTTPResponse(conn, http.StatusBadGateway, "Bad Gateway", "text/plain", "502 bad upstream response\n")
@@ -446,10 +439,8 @@ func (s *Server) serveHTTPConn(conn net.Conn, scheme string) {
 		// Advertise HTTP/3 so the browser upgrades subsequent requests off this
 		// HOL-blocking HTTP/1.1 connection (no-op when h3 is disabled).
 		s.setAltSvc(resp.Header)
-		responseBody := countBody(resp.Body)
-		resp.Body = responseBody
+		resp.Body = countBody(resp.Body, func(n int64) { s.recordUsage(bt, 0, n, 0) })
 		writeErr := writeBufferedResponse(conn, resp)
-		s.recordUsage(bt, requestBody.n, responseBody.n, 1)
 		_ = resp.Body.Close()
 		putBufioReader(sbr)
 		_ = st.Close()
@@ -532,19 +523,23 @@ func setForwardedIP(h http.Header, remote string) {
 
 type countingBody struct {
 	io.ReadCloser
-	n int64
+	n   int64
+	add func(int64) // told about each chunk as it is read; may be nil
 }
 
-func countBody(body io.ReadCloser) *countingBody {
+func countBody(body io.ReadCloser, add func(int64)) *countingBody {
 	if body == nil {
 		body = http.NoBody
 	}
-	return &countingBody{ReadCloser: body}
+	return &countingBody{ReadCloser: body, add: add}
 }
 
 func (b *countingBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	b.n += int64(n)
+	if n > 0 && b.add != nil {
+		b.add(int64(n))
+	}
 	return n, err
 }
 

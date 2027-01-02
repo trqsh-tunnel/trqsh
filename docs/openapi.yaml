@@ -148,6 +148,7 @@ paths:
                   org: { type: object }
                   plan: { type: string }
                   plan_expires_at: { type: [string, "null"], format: date-time }
+                  trialing: { type: boolean, description: "The subscription is in its free trial" }
                   via_api_key: { type: boolean }
                   usage: { type: object }
                   limits: { type: object }
@@ -198,7 +199,7 @@ paths:
         "200": { description: Verified }
         "400": { description: DNS record not found yet }
   /usage:
-    get: { summary: Usage for the active org (last 30 days), responses: { "200": { description: OK } } }
+    get: { summary: Usage for the active org in the current calendar month (UTC), responses: { "200": { description: OK } } }
   /usage/history:
     get:
       summary: Usage time series for the active org (bucket=hour|day, days=N), for dashboard graphs

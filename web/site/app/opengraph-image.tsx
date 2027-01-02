@@ -71,10 +71,9 @@ export default async function OpenGraphImage() {
               border: "2px solid #1B2347",
               borderRadius: 13,
               padding: "17px 25px",
-              fontFamily: "monospace",
             }}
           >
-            $ trqsh http 3000
+            New tunnel → localhost:3000
           </div>
           <span style={{ color: "#326E69" }}>
             Your localhost, live on the internet.

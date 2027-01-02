@@ -24,7 +24,7 @@ export const docsNav: DocCategory[] = [
     title: "Getting started",
     items: [
       { slug: "quickstart", title: "Quickstart", description: "Start an app, sign in, create a URL and verify it.", type: "md" },
-      { slug: "installation", title: "Installation", description: "npm, Python, shell installer and platform downloads.", type: "md" },
+      { slug: "installation", title: "Installation", description: "Desktop installers, updating and uninstalling.", type: "md" },
       { slug: "authentication", title: "Authentication", description: "Device approval, API keys, storage and revocation.", type: "md" },
       { slug: "dashboard", title: "Dashboard", description: "Account resources, tunnel history, usage and plans.", type: "md" },
     ],
@@ -41,17 +41,16 @@ export const docsNav: DocCategory[] = [
   {
     title: "Tools",
     items: [
-      { slug: "cli-reference", title: "CLI reference", description: "Slash commands, root flags, shortcuts and lifecycle.", type: "md" },
+      { slug: "desktop-gui", title: "Desktop app", description: "Screens, shortcuts, tray and updates.", type: "md" },
       { slug: "configuration", title: "Configuration", description: "The ~/.trqsh/trqsh.yml schema, overrides and reloads.", type: "md" },
       { slug: "inspector", title: "Request inspector", description: "Local captures, replay, body limits and retention.", type: "md" },
-      { slug: "desktop-gui", title: "Desktop app (planned)", description: "Future desktop workspace; use the CLI today.", type: "md" },
-      { slug: "remote-control", title: "QR remote control", description: "Pair a phone, send commands and end access.", type: "md" },
+      { slug: "remote-control", title: "QR remote control", description: "Pair a phone, run allowed commands and end access.", type: "md" },
     ],
   },
   {
     title: "Guides",
     items: [
-      { slug: "webhooks-ci", title: "Webhooks & CI", description: "Webhook testing and a headless, job-owned agent.", type: "md" },
+      { slug: "webhooks-ci", title: "Webhooks", description: "Receive and replay provider events on your computer.", type: "md" },
       { slug: "self-hosting", title: "Self-hosting", description: "Full local stack, ports, networking and production.", type: "md" },
       { slug: "troubleshooting", title: "Troubleshooting", description: "Diagnose app, credentials, transport and Docker issues.", type: "md" },
     ],

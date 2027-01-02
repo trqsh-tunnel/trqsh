@@ -59,7 +59,7 @@ func (s *Server) syncTunnels(ctx context.Context) {
 	for _, id := range res.EndedSessions {
 		if a := s.hub.LookupSession(id); a != nil {
 			// The agent reconnects, and its next bind tells the user why.
-			s.log.Info("closing session: account has no plan", "session", id, "account", a.accountID)
+			s.log.Info("closing session: plan ended or allowance used up", "session", id, "account", a.accountID)
 			_ = a.sess.CloseWithError(0, "plan ended")
 		}
 	}

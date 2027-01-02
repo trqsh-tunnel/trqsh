@@ -47,7 +47,7 @@ export function Keys() {
       .then((value) => setKeys(value || []))
       .catch((e) => setLoadError(friendlyError(e)))
       .finally(() => setLoading(false));
-  }, [toast]);
+  }, []);
   useEffect(() => load(), [load]);
 
   const revoke = async (id: string) => {
@@ -69,9 +69,10 @@ export function Keys() {
 
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
+      <div className="screen-column">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-base font-semibold">API keys</h1>
+          <h1>API keys</h1>
           <p className="text-sm text-muted">
             Secure connections start with the right key.
           </p>
@@ -196,6 +197,7 @@ export function Keys() {
           </Button>
         </div>
       </Dialog>
+      </div>
     </div>
   );
 }

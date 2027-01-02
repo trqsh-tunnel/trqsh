@@ -231,7 +231,7 @@ test("header and footer link only to pages that exist, and reach the key guides"
 
   assert.deepEqual(primaryNav.map((link) => link.href), ["/docs", "/download", "/pricing"]);
   const docsLinks = footerNav.find((group) => group.title === "Docs").links.map((link) => link.href);
-  for (const href of ["/docs/quickstart", "/docs/installation", "/docs/cli-reference", "/docs/api"]) {
+  for (const href of ["/docs/quickstart", "/docs/installation", "/docs/desktop-gui", "/docs/api"]) {
     assert.ok(docsLinks.includes(href), `the footer should link ${href}`);
   }
 });
@@ -250,6 +250,11 @@ async function nextConfig(siteUrl, tag) {
 }
 
 test("the www host redirects to the canonical origin", async () => {
+  const retired = {
+    source: "/docs/cli-reference",
+    destination: "/docs/desktop-gui",
+    permanent: true,
+  };
   const config = await nextConfig(origin, "production");
   assert.deepEqual(await config.redirects(), [
     {
@@ -258,10 +263,11 @@ test("the www host redirects to the canonical origin", async () => {
       destination: `${origin}/:path*`,
       permanent: true,
     },
+    retired,
   ]);
-  assert.deepEqual(await (await nextConfig("http://localhost:3002", "local")).redirects(), []);
-  assert.deepEqual(await (await nextConfig("http://127.0.0.1:3002", "loopback")).redirects(), []);
-  assert.deepEqual(await (await nextConfig("https://www.trqsh.uz", "www")).redirects(), []);
+  assert.deepEqual(await (await nextConfig("http://localhost:3002", "local")).redirects(), [retired]);
+  assert.deepEqual(await (await nextConfig("http://127.0.0.1:3002", "loopback")).redirects(), [retired]);
+  assert.deepEqual(await (await nextConfig("https://www.trqsh.uz", "www")).redirects(), [retired]);
 });
 
 test("files that are not pages are served with noindex", async () => {

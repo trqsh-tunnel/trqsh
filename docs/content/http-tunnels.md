@@ -10,7 +10,7 @@ In the desktop app, choose **New tunnel**, protocol **HTTP**, and enter the loca
 - Use a full `host:port` (`127.0.0.1:8080`) for a service reachable at another address.
 - Do not include a URL path: the tunnel forwards request paths to the selected service.
 
-Copy the actual public URL from the tunnel card. Without a reserved name, a later tunnel can receive a different hostname. (Legacy CLI builds accepted `trqsh http 3000` / `/http 3000`; the shipped binary is desktop-only now — see [Installation](/docs/installation).)
+Copy the actual public URL from the tunnel card. Without a reserved name, a later tunnel can receive a different hostname.
 
 ## A stable subdomain
 
@@ -69,7 +69,7 @@ The inspector records normal HTTP request/response exchanges. WebSocket frames a
 
 ## Verify and stop
 
-Check the tunnel's status on the app's **Tunnels** screen and watch traffic on the **Inspector** screen. Test the assigned URL from another terminal:
+Check the tunnel's status on the app's **Tunnels** screen and watch traffic on the **Inspector** screen. Then test the assigned URL:
 
 ~~~sh
 curl -i https://YOUR-ASSIGNED-HOST/health

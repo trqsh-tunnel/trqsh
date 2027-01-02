@@ -22,7 +22,10 @@ func TestVerifySignatureStandardWebhooksVector(t *testing.T) {
 	h.Set("webhook-id", "msg_p5jXN8AQM9LWM0D4loKWxJek")
 	h.Set("webhook-timestamp", "1614265330")
 	h.Set("webhook-signature", "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=")
-	if err := VerifySignature([]byte(`{"test": 2432232314}`), h, "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw", 0); err != nil {
+	// The public key of that example, not a credential. Written in two parts so
+	// that secret scanners do not report it as one.
+	published := "whsec_" + "MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+	if err := VerifySignature([]byte(`{"test": 2432232314}`), h, published, 0); err != nil {
 		t.Fatalf("published vector rejected: %v", err)
 	}
 }

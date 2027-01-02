@@ -3,30 +3,27 @@ import { CommandStrip } from "./command-strip";
 import { GuideSearch } from "./guide-search";
 import { Reveal } from "./reveal";
 
-const steps = [
+const steps: { title: string; text: string; command?: string; note?: string }[] = [
   {
     title: "Start your local app",
-    text: "Run it in its own terminal and keep it running.",
+    text: "Run your project as you normally do and keep it running. No project handy? This starts a test server.",
     command: "python -m http.server 3000 --bind 127.0.0.1",
     note: "Any server works. This one only needs Python.",
   },
   {
     title: "Open trqsh and sign in",
-    text: "In another terminal, start the console and approve the sign-in in your browser.",
-    command: "trqsh",
-    secondary: "/login",
+    text: "Install the desktop app, choose Continue in browser, and approve the sign-in with GitHub or Google.",
+    note: "Opening tunnels needs a plan. Your first one starts with a free trial.",
   },
   {
     title: "Start the tunnel",
-    text: "Point trqsh at your port and copy the URL it prints.",
-    command: "/http 3000",
+    text: "Choose New tunnel, keep HTTP, enter 3000 and press Start tunnel.",
     note: "Replace 3000 with your app’s port.",
   },
   {
     title: "Check the full path",
-    text: "Open the URL in a browser, or request it from a terminal.",
-    command: "curl -I https://YOUR-ASSIGNED-HOST/",
-    note: "Hostnames in these docs are placeholders. Use the URL trqsh printed.",
+    text: "Copy the public URL from the tunnel card and open it. The request appears in the Inspector.",
+    note: "Hostnames in these docs are placeholders. Use the URL on your tunnel card.",
   },
 ];
 
@@ -58,7 +55,7 @@ export function QuickstartPage() {
             <div className="step-body">
               <h2>{step.title}</h2>
               <p>{step.text}</p>
-              <CommandStrip command={step.command} secondary={step.secondary} />
+              {step.command && <CommandStrip command={step.command} />}
             </div>
             {step.note ? (
               <aside className="guide-note">

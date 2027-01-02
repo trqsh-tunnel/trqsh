@@ -32,19 +32,21 @@ const nextConfig = {
     // Canonical public origin (sitemap, robots, Open Graph, docs links).
     TRQSH_SITE_URL: process.env.TRQSH_SITE_URL || "https://trqsh.uz",
     TRQSH_BASE_DOMAIN: process.env.TRQSH_BASE_DOMAIN || "trqsh.uz",
+    // Cloudflare Web Analytics site token (public). Empty = no analytics script.
+    TRQSH_CF_ANALYTICS_TOKEN: process.env.TRQSH_CF_ANALYTICS_TOKEN || "",
     // Latest desktop version — drives direct installer URLs (desktop-v<version>
     // release assets, Tauri bundler naming). CLI distribution disabled (plan/13):
     // TRQSH_CLI_GITHUB_REPO / TRQSH_LATEST_VERSION are retired.
     TRQSH_DESKTOP_VERSION: process.env.TRQSH_DESKTOP_VERSION || "0.3.6",
-    // Telegram username (no @) shown as a support contact.
-    TRQSH_TELEGRAM: process.env.TRQSH_TELEGRAM || "hamroqulovv",
   },
   // One hostname per page: the www host would otherwise answer with a full copy
   // of the site, splitting every URL across two origins.
   // NOTE: the /docs → docs-portal redirects belong to the in-flight portal
   // migration (not in this change); /docs is served by this site for now.
   async redirects() {
-    return wwwHost
+    // The CLI reference is gone with the CLI; old links land on the app guide.
+    const retired = [{ source: "/docs/cli-reference", destination: "/docs/desktop-gui", permanent: true }];
+    const www = wwwHost
       ? [
           {
             source: "/:path*",
@@ -54,6 +56,7 @@ const nextConfig = {
           },
         ]
       : [];
+    return [...www, ...retired];
   },
   // The legacy install URLs serve deprecation stubs (plan/13), so serve them as
   // readable UTF-8 text. They and the OpenAPI download are files, not pages:

@@ -16,7 +16,7 @@ If the agent runs inside a container, `localhost` means that container. Use its 
 
 ## 2. Check the selected configuration
 
-In the desktop app: the **Account** screen shows identity/plan, the status bar shows edge connectivity, and the **Tunnels** screen lists active binds. Legacy console equivalents were `/whoami`, `/status`, `/ls`, `/config`.
+In the desktop app: the **Account** screen shows identity/plan, the status bar shows edge connectivity, and the **Tunnels** screen lists active binds.
 
 Confirm that the API origin and edge belong to the same deployment. Hosted defaults are `https://trqsh.uz` and `trqsh.uz:4443`; the persistent local stack uses `http://localhost:8081` and `127.0.0.1:4443`.
 
@@ -73,7 +73,7 @@ An already-active bind can own the hostname. Check the Tunnels screen, stop the 
 
 Agent options come from config/env (see [Configuration](/docs/configuration)); tunnel fields come from the **New tunnel** dialog (advanced options: subdomain, custom domain, basic auth, host header, remote port). If you changed config/env while the agent was running, restart it — a running daemon does not reload.
 
-There is no supported headless workflow from the former CLI launcher. For CI, build the agent from source and drive its daemon/local API as described in [Webhooks & CI](/docs/webhooks-ci).
+Headless use, such as a CI job, is not supported on the hosted service; run the desktop app.
 
 ## Local port already occupied
 

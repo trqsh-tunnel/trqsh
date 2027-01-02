@@ -114,18 +114,7 @@ export default async function UpgradePage({
 
         <p className="mt-5 text-sm text-secondary">
           Polar is our payment provider and merchant of record: it charges your
-          card, handles sales tax and sends your receipt. Questions? Message us
-          on{" "}
-          <a
-            href={site.telegramUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-primary hover:underline"
-          >
-            Telegram
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>{" "}
-          or email{" "}
+          card, handles sales tax and sends your receipt. Questions? Email{" "}
           <a
             href={`mailto:${site.supportEmail}`}
             className="font-medium text-primary hover:underline"

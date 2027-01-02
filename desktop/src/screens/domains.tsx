@@ -23,8 +23,8 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 
 const BASE = "trqsh.uz";
 
-/** Domains manager: reserve subdomains (<name>.trqsh.uz) and add/verify custom
- *  domains with the DNS records the control plane requires. */
+/** Domains manager: reserve subdomains (<name>.trqsh.uz) and add/verify
+ *  custom domains with the DNS records the control plane requires. */
 export function Domains() {
   const toast = useToast();
   const [subs, setSubs] = useState<ReservedSubdomain[]>([]);
@@ -51,7 +51,7 @@ export function Domains() {
       })
       .catch((e) => setLoadError(friendlyError(e)))
       .finally(() => setLoading(false));
-  }, [toast]);
+  }, []);
   useEffect(() => load(), [load]);
 
   const reserve = async (e: React.FormEvent) => {
@@ -115,6 +115,7 @@ export function Domains() {
 
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
+      <div className="screen-column">
       <div className="flex items-center justify-between">
         <div>
           <h1>Domains</h1>
@@ -268,6 +269,7 @@ export function Domains() {
           </Button>
         </div>
       </Dialog>
+      </div>
     </div>
   );
 }

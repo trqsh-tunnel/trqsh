@@ -6,7 +6,7 @@ The tunnel protocol and agent transport are different settings: the **Protocol**
 
 ## TCP: expose an existing service
 
-For an SSH server listening locally on port 22, choose protocol **TCP** in the **New tunnel** dialog with local address `22` (legacy CLI builds accepted `/tcp 22` in the console or `trqsh tcp 22` in a shell).
+For an SSH server listening locally on port 22, choose protocol **TCP** in the **New tunnel** dialog with local address `22`.
 
 The edge returns a URL shaped like `tcp://HOST:PORT`. Use the **returned host and port**, not the agent's transport port 4443.
 

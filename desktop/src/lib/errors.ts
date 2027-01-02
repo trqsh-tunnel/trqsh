@@ -1,9 +1,9 @@
 // Maps the frozen §8 error taxonomy (pkg/proto/errors.go) to friendly copy.
-// Errors cross the Wails boundary as plain strings that embed the ERR_* code
+// Errors from the agent's control API are plain strings that embed the ERR_* code
 // (e.g. "ERR_QUOTA_BANDWIDTH: monthly limit reached"), so we match on substring.
 
 const MESSAGES: Record<string, string> = {
-  ERR_AUTH_REQUIRED: "You need to connect first. Paste an API key to sign in.",
+  ERR_AUTH_REQUIRED: "You need to sign in first.",
   ERR_AUTH_INVALID: "That API key wasn't accepted. Check it and try again.",
   ERR_VERSION_UNSUPPORTED: "This app is out of date. Please update to continue.",
   ERR_QUOTA_TUNNELS: "You've hit your plan's concurrent-tunnel limit.",
@@ -24,6 +24,10 @@ const MESSAGES: Record<string, string> = {
 export function friendlyError(err: unknown): string {
   const raw =
     err instanceof Error ? err.message : typeof err === "string" ? err : String(err);
+  // fetch() reports an unreachable engine in browser jargon.
+  if (/failed to fetch|load failed|networkerror|aborted/i.test(raw)) {
+    return "The local tunnel engine didn't answer. Try again in a moment.";
+  }
   // The server says which limit it was, or that a plan or trial ended. The link
   // after the dash is dropped: the app has its own button for it.
   const refused = raw.match(/ERR_PLAN_FORBIDS: ([^\n—]+)/)?.[1].trim();

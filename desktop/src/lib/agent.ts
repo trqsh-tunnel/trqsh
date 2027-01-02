@@ -25,6 +25,7 @@ import type {
   CustomDomain,
   DeviceStart,
   EdgeRegion,
+  LocalService,
   Me,
   OAuthPollResult,
   ReservedSubdomain,
@@ -208,10 +209,13 @@ export interface AgentAPI {
   startTunnel(spec: TunnelSpec): Promise<Tunnel>;
   stopTunnel(id: string): Promise<void>;
   list(): Promise<Tunnel[]>;
+  /** Services listening on this computer, most useful first. */
+  ports(): Promise<LocalService[]>;
   recent(): Promise<CapturedRequest[]>;
   /** Clear the agent's captured-request history (not just the on-screen list). */
   clearRequests(): Promise<void>;
-  replay(id: string): Promise<void>;
+  /** Send a captured request to the local service again. */
+  replay(id: string): Promise<CapturedRequest>;
   settings(): Promise<AppSettings>;
   saveSettings(s: AppSettings): Promise<void>;
   config(): Promise<AgentRuntimeConfig>;
@@ -278,14 +282,12 @@ export const agent: AgentAPI = {
   startTunnel: (spec) => api<Tunnel>("POST", "/tunnels", spec),
   stopTunnel: (id) => api<void>("DELETE", `/tunnels/${encodeURIComponent(id)}`),
   list: () => api<Tunnel[]>("GET", "/tunnels"),
+  ports: () => api<LocalService[]>("GET", "/ports"),
   recent: () => api<CapturedRequest[]>("GET", "/requests"),
   clearRequests: () => api<void>("DELETE", "/requests"),
 
-  // Replaying a captured request isn't wired on the control API yet; surface a
-  // clear message instead of silently doing nothing.
-  async replay() {
-    throw new Error("Replay isn't available yet");
-  },
+  replay: (id) =>
+    api<CapturedRequest>("POST", `/requests/${encodeURIComponent(id)}/replay`),
 
   async settings() {
     const s = loadSettings();

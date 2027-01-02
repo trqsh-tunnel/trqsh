@@ -11,7 +11,7 @@ Launch the desktop app and choose **Sign in with browser**:
 3. Check the displayed code and approve this device.
 4. Return to the app — you land on the Tunnels screen signed in (check the **Account** screen for identity/plan).
 
-Device approvals expire after **10 minutes**. If the code expires, restart sign-in from the login screen. OAuth providers appear only when the operator has configured them. (Legacy CLI builds used `/login` in the console; existing sign-ins in `~/.trqsh` carry over automatically.)
+Device approvals expire after **10 minutes**. If the code expires, restart sign-in from the login screen. OAuth providers appear only when the operator has configured them.
 
 Public sign-in has no email-only form. OAuth uses a stable provider account ID,
 PKCE and a browser-bound single-use state. Accounts from an earlier deployment
@@ -23,7 +23,7 @@ by default and is always rejected in production.
 
 Create a key under **API keys** in the dashboard. Copy it immediately: the full value is returned once; later listings show its prefix and metadata.
 
-On the app's login screen choose **Use an API key instead** and paste the key (the field masks input; do not paste it into terminal history or screenshots).
+On the app's login screen choose **Have an API key?** and paste the key. The field hides what you type; keep the key out of screenshots.
 
 Alternatively, set the key in the environment before launching the app/agent — the bundled agent reads it at startup:
 

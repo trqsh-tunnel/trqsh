@@ -23,7 +23,16 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' http://127.0.0.1:4041 http://localhost:4041 ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data: https://*.googleusercontent.com https://avatars.githubusercontent.com; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' http://127.0.0.1:4041 http://localhost:4041 ipc: http://ipc.localhost"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/trqsh-tunnel/trqsh/releases/download/desktop-updates/latest.json"
+      ],
+      "windows": { "installMode": "passive" }
     }
   },
   "bundle": {

@@ -10,17 +10,9 @@ const apiUrl = process.env.TRQSH_API_URL || "https://api.trqsh.uz";
 // longer linked from the site; downloads point at desktop-v* assets here.
 const githubRepo = process.env.TRQSH_GITHUB_REPO || "trqsh-tunnel/trqsh";
 const siteUrl = process.env.TRQSH_SITE_URL || "https://trqsh.uz";
-const docsUrl = process.env.TRQSH_DOCS_URL || "https://docs.trqsh.uz";
 // Latest desktop release (tags are desktop-v<version> on githubRepo) — drives
 // direct installer URLs in lib/downloads.ts. Independent of the frozen CLI stream.
 const desktopVersion = process.env.TRQSH_DESKTOP_VERSION || "0.3.6";
-// Telegram handle (without @) for support and pay-as-you-go questions. Paid
-// plans are bought in the dashboard (see billingUrl below), not here.
-const telegram = (process.env.TRQSH_TELEGRAM || "hamroqulovv").replace(
-  /^@/,
-  "",
-);
-
 export const site = {
   name: "trqsh",
   // The name given to search engines in structured data. The wordmark and
@@ -32,7 +24,6 @@ export const site = {
     "Bring your localhost to the internet with the trqsh desktop app. Share development servers, receive webhooks, and connect TCP or UDP services from one workspace.",
   desktopVersion,
   siteUrl,
-  docsUrl,
   dashboardUrl,
   apiUrl,
   githubRepo,
@@ -42,9 +33,9 @@ export const site = {
   tunnelDomain: process.env.TRQSH_BASE_DOMAIN || "trqsh.uz",
   // NOTE (plan/13): /install.sh and /install.ps1 on this origin now serve
   // deprecation stubs (see public/install.sh) — they install nothing.
-  // Support contact. Card payments run through Polar in the dashboard.
-  telegram,
-  telegramUrl: `https://t.me/${telegram}`,
+  // Card payments run through Polar in the dashboard.
+  // Cookie-free page counting (deploy/ANALYTICS.md); empty turns it off.
+  analyticsToken: process.env.TRQSH_CF_ANALYTICS_TOKEN || "",
 } as const;
 
 /**
@@ -92,7 +83,6 @@ export const footerNav: {
       { label: "Quickstart", href: "/docs/quickstart" },
       { label: "Installation", href: "/docs/installation" },
       { label: "Desktop app", href: "/docs/desktop-gui" },
-      { label: "CLI reference", href: "/docs/cli-reference" },
       { label: "API reference", href: "/docs/api" },
       { label: "Self-hosting", href: "/docs/self-hosting" },
     ],
@@ -101,15 +91,14 @@ export const footerNav: {
     title: "Resources",
     links: [
       { label: "Changelog", href: "/changelog" },
-      { label: "Diagnostics", href: `${docsUrl}/reference/errors`, external: true },
-      { label: "Security", href: `${docsUrl}/reference/security`, external: true },
+      { label: "Troubleshooting", href: "/docs/troubleshooting" },
+      { label: "Security", href: "/docs/security" },
     ],
   },
   {
     title: "Community",
     links: [
       { label: "GitHub", href: site.githubUrl, external: true },
-      { label: "Telegram", href: site.telegramUrl, external: true },
       { label: "Email", href: `mailto:${site.supportEmail}` },
     ],
   },

@@ -240,7 +240,7 @@ func (s *Server) weldRawConn(c net.Conn, bt *boundTunnel, ptype string) {
 		return
 	}
 	s.metrics.StreamsOpened.WithLabelValues(ptype).Inc()
-	up, down := rawJoin(c, c, st)
+	s.recordUsage(bt, 0, 0, 1)
+	up, down := rawJoin(c, c, st, s.meter(bt))
 	s.metrics.countBytes(up, down)
-	s.recordUsage(bt, up, down, 1)
 }

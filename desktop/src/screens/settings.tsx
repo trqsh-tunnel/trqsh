@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, DownloadCloud, LogOut, QrCode } from "lucide-react";
+import { DownloadCloud, QrCode } from "lucide-react";
 import {
   agent,
   cloud,
@@ -7,7 +7,6 @@ import {
   type AppSettings,
   type HostInfo,
   type RemoteStart,
-  type UpdateInfo,
 } from "@/lib/agent";
 import { type Theme } from "@/lib/theme";
 import { friendlyError } from "@/lib/errors";
@@ -18,7 +17,6 @@ import type { AgentRuntimeConfig, EdgeRegion, Status } from "@/lib/types";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Spinner } from "@/components/ui/spinner";
-import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { RemotePairingDialog } from "@/components/remote-pairing-dialog";
@@ -44,21 +42,22 @@ function Row({
 }
 
 export function Settings({
-  onDisconnect,
   status,
   theme,
   onThemeChange,
   onSettingsSaved,
   pairing,
   onPairingChange,
+  onCheckUpdate,
 }: {
-  onDisconnect: () => void;
   status: Status;
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   onSettingsSaved: (settings: AppSettings) => void;
   pairing: RemoteStart | null;
   onPairingChange: (p: RemoteStart | null) => void;
+  /** Looks for a new version; the app shows the result. */
+  onCheckUpdate: () => Promise<void>;
 }) {
   const toast = useToast();
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -87,13 +86,9 @@ export function Settings({
       endpoint: "ap.edge.trqsh.uz:4443",
     },
   ]);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
   const [pairingOpen, setPairingOpen] = useState(false);
-  const [confirmOff, setConfirmOff] = useState(false);
   const [env, setEnv] = useState<HostInfo | null>(null);
 
   useEffect(() => {
@@ -117,44 +112,36 @@ export function Settings({
       .catch(() => {});
   }, []);
 
-  const version = env?.version ?? "0.1.0";
+  const version = env?.version ?? "";
   const docs = env?.docs_url;
 
-  const patch = (p: Partial<AppSettings>) =>
-    setSettings((s) => (s ? { ...s, ...p } : s));
+  const saveFailed = (e: unknown) =>
+    toast.error("Couldn't save that setting", { description: friendlyError(e) });
 
-  const save = async () => {
+  const patch = (p: Partial<AppSettings>) => {
     if (!settings) return;
-    setSaving(true);
-    try {
-      await agent.saveSettings({ ...settings, theme });
-      await agent.saveConfig(runtimeCfg);
-      onThemeChange(theme);
-      onSettingsSaved({ ...settings, theme });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1500);
-      toast.success("Settings saved");
-    } catch (e) {
-      toast.error("Couldn't save settings", { description: friendlyError(e) });
-    } finally {
-      setSaving(false);
-    }
+    const next = { ...settings, theme, ...p };
+    setSettings(next);
+    agent
+      .saveSettings(next)
+      .then(() => onSettingsSaved(next))
+      .catch(saveFailed);
+  };
+
+  const patchRuntime = (p: Partial<AgentRuntimeConfig>) => {
+    const previous = runtimeCfg;
+    const next = { ...previous, ...p };
+    setRuntimeCfg(next);
+    agent.saveConfig(next).catch((e) => {
+      setRuntimeCfg(previous);
+      saveFailed(e);
+    });
   };
 
   const checkUpdate = async () => {
     setChecking(true);
     try {
-      const info = await agent.checkUpdate();
-      setUpdate(info);
-      if (info.available) {
-        toast.info("Update available", {
-          description: `Version ${info.version} is ready to download.`,
-        });
-      } else {
-        toast.success("You're on the latest version");
-      }
-    } catch (e) {
-      toast.error("Update check failed", { description: friendlyError(e) });
+      await onCheckUpdate();
     } finally {
       setChecking(false);
     }
@@ -176,10 +163,11 @@ export function Settings({
 
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
+      <div className="screen-column">
       <div>
-        <h1 className="text-base font-semibold">Settings</h1>
+        <h1>Settings</h1>
         <p className="text-xs text-secondary">
-          Your connection, appearance, and desktop preferences.
+          Changes are saved as you make them.
         </p>
       </div>
 
@@ -196,9 +184,7 @@ export function Settings({
               <Select
                 aria-label="Edge region"
                 value={runtimeCfg.region}
-                onChange={(e) =>
-                  setRuntimeCfg((c) => ({ ...c, region: e.target.value }))
-                }
+                onChange={(e) => patchRuntime({ region: e.target.value })}
               >
                 <option value="auto">Auto (Nearest)</option>
                 {regions.map((r) => (
@@ -229,9 +215,7 @@ export function Settings({
             <Switch
               label="Allow self-signed local HTTPS"
               checked={runtimeCfg.local_tls_insecure}
-              onChange={(v) =>
-                setRuntimeCfg((c) => ({ ...c, local_tls_insecure: v }))
-              }
+              onChange={(v) => patchRuntime({ local_tls_insecure: v })}
             />
           </Row>
         </CardContent>
@@ -333,60 +317,10 @@ export function Settings({
               Check for updates
             </Button>
           </Row>
-          {update && (
-            <p className="pt-1 text-xs text-muted">
-              {update.available ? (
-                <button
-                  onClick={() => agent.openURL(update.url)}
-                  className="text-primary hover:underline"
-                >
-                  Version {update.version} is available — download →
-                </button>
-              ) : (
-                "You're on the latest version."
-              )}
-            </p>
-          )}
         </CardContent>
       </Card>
 
-      <div className="settings-footer flex items-center justify-between">
-        <Button
-          variant="ghost"
-          className="text-critical hover:bg-critical/10"
-          onClick={() => setConfirmOff(true)}
-        >
-          <LogOut />
-          Disconnect
-        </Button>
-        <Button onClick={save} disabled={saving}>
-          {saving ? <Spinner /> : saved ? <Check /> : null}
-          {saved ? "Saved" : "Save changes"}
-        </Button>
       </div>
-
-      <Dialog
-        open={confirmOff}
-        onClose={() => setConfirmOff(false)}
-        title="Disconnect?"
-        description="Active tunnels will stop and you'll return to sign-in."
-      >
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setConfirmOff(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              setConfirmOff(false);
-              onDisconnect();
-            }}
-          >
-            <LogOut />
-            Disconnect
-          </Button>
-        </div>
-      </Dialog>
     </div>
   );
 }

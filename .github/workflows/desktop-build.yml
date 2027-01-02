@@ -14,6 +14,12 @@ name: desktop-build
 #          APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
 #          (Tauri reads the standard APPLE_* env vars; see the configure step).
 #   Windows: WINDOWS_PFX_BASE64 (base64 .pfx), WINDOWS_PFX_PASSWORD (signtool step).
+# - In-app updates (free, separate from the OS signing above): secrets
+#   TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD plus the
+#   repository variable TAURI_UPDATER_PUBKEY, all from `pnpm tauri signer
+#   generate`. With them set, builds verify updates and a published release
+#   writes latest.json to the `desktop-updates` release. Keep the private key:
+#   installed apps only accept updates signed with it.
 #
 # The app is a thin native client: the Go agent is bundled as a sidecar binary
 # (src-tauri/binaries/trqsh-<target-triple>) and spawned as `trqsh daemon`.
@@ -63,6 +69,7 @@ jobs:
       # Optional signing opt-in flags (secrets presence only; empty = unsigned previews).
       APPLE_SIGNING_ENABLED: ${{ secrets.APPLE_CERTIFICATE != '' && 'true' || 'false' }}
       WINDOWS_SIGNING_ENABLED: ${{ secrets.WINDOWS_PFX_BASE64 != '' && 'true' || 'false' }}
+      UPDATER_ENABLED: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' && vars.TAURI_UPDATER_PUBKEY != '' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -186,13 +193,24 @@ jobs:
       - name: Build Tauri app
         shell: bash
         working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         run: |
+          set -euo pipefail
+          args=()
+          if [ "$UPDATER_ENABLED" = "true" ]; then
+            node -e 'require("fs").writeFileSync("updater.conf.json", JSON.stringify({ bundle: { createUpdaterArtifacts: true }, plugins: { updater: { pubkey: process.env.TAURI_UPDATER_PUBKEY.trim() } } }))'
+            args+=(--config updater.conf.json)
+          else
+            echo "::warning::updater key not set: this build cannot update itself"
+          fi
           if [ "${{ matrix.platform }}" = "darwin" ]; then
             # Universal binary (Apple Silicon + Intel); asset: *_universal.dmg
-            pnpm tauri build --target universal-apple-darwin
-          else
-            pnpm tauri build
+            args+=(--target universal-apple-darwin)
           fi
+          pnpm tauri build ${args[@]+"${args[@]}"}
 
       # Optional Authenticode signing (Windows): only when WINDOWS_PFX_BASE64
       # is set; unset = unsigned preview installers (today).
@@ -220,6 +238,20 @@ jobs:
             Remove-Item $pfx -ErrorAction SilentlyContinue
           }
 
+      # Authenticode rewrites the installers, which voids the updater signatures
+      # made during the build, so sign them again.
+      - name: Re-sign Windows update signatures
+        if: matrix.platform == 'windows' && env.WINDOWS_SIGNING_ENABLED == 'true' && env.UPDATER_ENABLED == 'true'
+        shell: bash
+        working-directory: desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          find src-tauri/target/release/bundle -type f \( -name '*.exe' -o -name '*.msi' \) -print0 |
+            while IFS= read -r -d '' f; do pnpm tauri signer sign "$f"; done
+
       # Gather every installer this platform produced into one folder.
       # (Search all target dirs: universal builds land under
       # target/universal-apple-darwin/release/bundle instead of target/release.)
@@ -231,7 +263,8 @@ jobs:
           find desktop/src-tauri/target -type f -path '*/bundle/*' \( \
               -name "*.exe" -o -name "*.msi" -o \
               -name "*.dmg" -o -name "*.app.tar.gz" -o \
-              -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" \
+              -name "*.AppImage" -o -name "*.deb" -o -name "*.rpm" -o \
+              -name "*.sig" \
             \) -exec cp {} out/ \; 2>/dev/null || true
           echo "Collected:"; ls -la out
 
@@ -298,6 +331,51 @@ jobs:
             --notes "$notes" \
             2>/dev/null || true
           find dist -type f -exec gh release upload "desktop-v$v" {} --repo trqsh-tunnel/trqsh --clobber \;
+
+          # The manifest installed apps poll. It lives on its own release so its
+          # URL never moves, and it is written after the installers exist.
+          if [ -z "$(find dist -name '*.sig' -print -quit)" ]; then
+            echo "no update signatures: latest.json left as it is"
+            exit 0
+          fi
+          python3 - "$v" <<'PY'
+          import datetime, json, pathlib, sys
+          version = sys.argv[1]
+          base = f"https://github.com/trqsh-tunnel/trqsh/releases/download/desktop-v{version}/"
+          files = {p.name: p for p in pathlib.Path("dist").rglob("*") if p.is_file()}
+          targets = {
+              "windows-x86_64": "_x64-setup.exe",
+              "windows-x86_64-nsis": "_x64-setup.exe",
+              "windows-x86_64-msi": ".msi",
+              "linux-x86_64": "_amd64.AppImage",
+              "linux-x86_64-appimage": "_amd64.AppImage",
+              "linux-x86_64-deb": "_amd64.deb",
+              "linux-x86_64-rpm": ".x86_64.rpm",
+              "darwin-aarch64": ".app.tar.gz",
+              "darwin-x86_64": ".app.tar.gz",
+          }
+          platforms = {}
+          for key, suffix in targets.items():
+              for name in sorted(files):
+                  if name.endswith(suffix) and name + ".sig" in files:
+                      platforms[key] = {"signature": files[name + ".sig"].read_text().strip(), "url": base + name}
+                      break
+          missing = [k for k in ("windows-x86_64", "linux-x86_64", "darwin-aarch64") if k not in platforms]
+          if missing:
+              sys.exit(f"no signed update for: {', '.join(missing)}")
+          manifest = {
+              "version": version,
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": platforms,
+          }
+          pathlib.Path("latest.json").write_text(json.dumps(manifest, indent=2))
+          print(json.dumps({k: v["url"] for k, v in platforms.items()}, indent=2))
+          PY
+          gh release view desktop-updates --repo trqsh-tunnel/trqsh >/dev/null 2>&1 ||
+            gh release create desktop-updates --repo trqsh-tunnel/trqsh --latest=false \
+              --title "Desktop update feed" \
+              --notes "latest.json, which installed desktop apps read to find updates. Download the app from the desktop-v* releases."
+          gh release upload desktop-updates latest.json --repo trqsh-tunnel/trqsh --clobber
 
   # Keep the website's direct-download version default in lockstep with the
   # published desktop release (tag pushes only): bump the three defaults and

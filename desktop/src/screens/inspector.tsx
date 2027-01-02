@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowLeft, Trash2 } from "lucide-react";
+import { Activity, ArrowLeft, RotateCw, Trash2 } from "lucide-react";
 import { bytes, clock, decodeBody, duration, statusTone } from "@/lib/format";
 import type { CapturedRequest } from "@/lib/types";
+import { agent } from "@/lib/agent";
+import { friendlyError } from "@/lib/errors";
+import { useToast } from "@/components/ui/toast";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { toCurl } from "@/lib/curl";
 import { useWindowWidth } from "@/lib/hooks";
@@ -107,12 +111,31 @@ function BodyBlock({ body }: { body?: string }) {
 function Detail({
   req,
   onBack,
+  onReplayed,
 }: {
   req: CapturedRequest;
   onBack?: () => void;
+  onReplayed: (c: CapturedRequest) => void;
 }) {
+  const toast = useToast();
   const [tab, setTab] = useState<"request" | "response">("request");
+  const [replaying, setReplaying] = useState(false);
   const tone = statusTone(req.status);
+
+  const replay = async () => {
+    setReplaying(true);
+    try {
+      const c = await agent.replay(req.id);
+      toast.success("Request replayed", {
+        description: `Your app answered ${c.status}.`,
+      });
+      onReplayed(c);
+    } catch (e) {
+      toast.error("Couldn't replay", { description: friendlyError(e) });
+    } finally {
+      setReplaying(false);
+    }
+  };
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
@@ -147,6 +170,10 @@ function Detail({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <Button size="sm" onClick={replay} disabled={replaying}>
+              {replaying ? <Spinner /> : <RotateCw className="size-3.5" />}
+              Replay
+            </Button>
             <CopyButton value={toCurl(req)} label="cURL" variant="secondary" />
           </div>
         </div>
@@ -233,9 +260,11 @@ function Row({
 export function Inspector({
   captures,
   onClear,
+  onReplayed,
 }: {
   captures: CapturedRequest[];
   onClear: () => void;
+  onReplayed: (c: CapturedRequest) => void;
 }) {
   const wide = useWindowWidth() >= 880;
   const [query, setQuery] = useState("");
@@ -268,11 +297,16 @@ export function Inspector({
     filtered.find((c) => c.id === selectedId) ??
     (wide ? (filtered[0] ?? null) : null);
 
+  const showReplayed = (c: CapturedRequest) => {
+    onReplayed(c);
+    setSelectedId(c.id);
+  };
+
   if (captures.length === 0) {
     return (
       <div className="flex flex-1 flex-col p-5">
         <div className="mb-4">
-          <h1 className="text-base font-semibold">Inspector</h1>
+          <h1>Inspector</h1>
           <p className="text-xs text-muted">
             Live HTTP traffic through your tunnels
           </p>
@@ -305,7 +339,7 @@ export function Inspector({
         placeholder="Filter by path, method, status…"
         className="h-8 min-w-40 flex-1 text-xs"
       />
-      <div className="w-24">
+      <div className="w-32">
         <Select
           aria-label="HTTP method"
           value={method}
@@ -319,7 +353,7 @@ export function Inspector({
           ))}
         </Select>
       </div>
-      <div className="w-24">
+      <div className="w-32">
         <Select
           aria-label="Response status"
           value={statusClass}
@@ -399,6 +433,7 @@ export function Inspector({
             key={selected.id}
             req={selected}
             onBack={() => setSelectedId(null)}
+            onReplayed={showReplayed}
           />
         ) : (
           <>
@@ -419,7 +454,11 @@ export function Inspector({
           {list}
         </div>
         {selected ? (
-          <Detail key={selected.id} req={selected} />
+          <Detail
+            key={selected.id}
+            req={selected}
+            onReplayed={showReplayed}
+          />
         ) : (
           <div className="flex flex-1 items-center justify-center text-sm text-muted">
             Select a request

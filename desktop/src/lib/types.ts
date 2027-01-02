@@ -51,6 +51,16 @@ export interface TunnelMetrics {
   bytes_out: number;
 }
 
+/** Something listening on this computer, from GET /ports. */
+export interface LocalService {
+  port: number;
+  kind: "web" | "api" | "http" | "database" | "tcp" | "system";
+  app?: string;
+  title?: string;
+  process?: string;
+  scheme?: "http" | "https";
+}
+
 /** A live tunnel. status: "connecting" | "online" | "error". */
 export interface Tunnel {
   id: string;
@@ -144,6 +154,8 @@ export interface Me {
   org: CloudOrg;
   plan: string;
   plan_expires_at?: string | null;
+  /** True while a subscription is in its free trial. */
+  trialing?: boolean;
   via_api_key?: boolean;
   usage: UsageRecord;
   limits: {
