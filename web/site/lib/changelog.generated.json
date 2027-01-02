@@ -1,11 +1,24 @@
 {
   "schemaVersion": 1,
-  "checkedOn": "2026-12-31",
+  "checkedOn": "2027-01-02",
   "sources": [
     "https://github.com/trqsh-tunnel/trqsh/releases",
     "frozen CLI entries preserved from previous snapshot (trqsh-tunnel/trqshcli, retired)"
   ],
   "releases": [
+    {
+      "id": "desktop-0.4.0",
+      "product": "desktop",
+      "version": "0.4.0",
+      "tag": "desktop-v0.4.0",
+      "name": "trqsh desktop v0.4.0",
+      "publishedAt": "2027-01-02T11:56:10Z",
+      "url": "https://github.com/trqsh-tunnel/trqsh/releases/tag/desktop-v0.4.0",
+      "repository": "trqsh-tunnel/trqsh",
+      "prerelease": false,
+      "preview": true,
+      "body": "Unsigned preview build. Windows SmartScreen may warn 'unknown publisher' — click More info then Run anyway. macOS: right-click → Open the first time. Verify downloads against checksums.txt."
+    },
     {
       "id": "desktop-0.3.6",
       "product": "desktop",
