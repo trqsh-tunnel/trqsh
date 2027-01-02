@@ -46,11 +46,11 @@ The recorder keeps up to 256 exchanges and 64 KiB per body in memory. Clear capt
 
 ## QR remote control
 
-A QR pairing URL/code (legacy console feature — see [QR remote control](/docs/remote-control)) is a temporary capability: anyone holding it can view the shared console and send allowed console commands. It does not require a separate viewer login.
+A QR pairing URL or code (see [QR remote control](/docs/remote-control)) is a temporary key: anyone holding it can see the shared tunnel information and send allowed commands, without a separate login.
 
-Share it only with someone you trust and end it using `/qr stop`. The current relay temporarily holds console transcript/state in the Control API process. This is distinct from a cloud HTTP-body archive.
+Share it only with someone you trust and end it in **Settings → Remote pairing**. The relay temporarily holds recent lines and tunnel state in the Control API process. This is distinct from a cloud HTTP-body archive.
 
-The code carries about 58 bits of randomness. A viewer can run only an allowlist of commands, `/http` from a viewer can target only this machine, and control characters in commands or relayed output are stripped so a viewer cannot inject terminal escape sequences into your console. Treat the link like a password anyway: anything the console prints while paired (such as `/whoami`) is visible to whoever holds it.
+The code carries about 58 bits of randomness. A viewer can run only an allowlist of commands, `/http` from a viewer can target only this computer, and control characters are stripped from commands and relayed output. Treat the link like a password anyway: replies to commands such as `/whoami` are visible to whoever holds it.
 
 See [QR remote control](/docs/remote-control) for lifetime and the allowed commands.
 

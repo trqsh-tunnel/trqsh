@@ -10,7 +10,7 @@ Inspect HTTP exchanges on the computer running the agent. The browser inspector 
 4. Open `http://127.0.0.1:4040` on the **agent computer**.
 5. Select a captured request.
 
-The desktop app's **Inspector** screen shows the same live feed (legacy console builds used `/requests` and `/pin traffic`).
+The desktop app's **Inspector** screen shows the same live feed.
 
 `localhost` on your phone refers to your phone, not your computer. To test on your phone, open the tunnel's public URL there; the inspector itself stays local.
 
@@ -55,7 +55,7 @@ inspector:
   addr: "127.0.0.1:4050"
 ~~~
 
-Set `enabled: false` to stop serving the browser inspector. Restart the agent after changing the config. The core's in-memory recording can still be used by the console and desktop app; disabling this listener is not a switch to stop all capture recording.
+Set `enabled: false` to stop serving the browser inspector. Restart the agent after changing the config. The desktop app can still use the in-memory recording; disabling this listener is not a switch to stop all capture recording.
 
 `TRQSH_INSPECTOR_ADDR` also overrides the listener address. Keep it on loopback because captures can contain credentials and private payloads.
 

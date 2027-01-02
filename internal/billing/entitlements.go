@@ -41,6 +41,10 @@ func (s *Service) CheckQuota(ctx context.Context, orgID, planCode string) (code,
 	return "", ""
 }
 
+// PeriodStart is when the quota period containing now began. Limits are per
+// calendar month (UTC), so anything that shows usage against them counts from here.
+func PeriodStart(now time.Time) time.Time { return monthStart(now) }
+
 // monthStart returns the first instant of t's calendar month (UTC).
 func monthStart(t time.Time) time.Time {
 	t = t.UTC()

@@ -293,6 +293,12 @@ services:
       - "443:8443/udp" # HTTP/3 (QUIC) ingress
       - "4443:4443/tcp"
       - "4443:4443/udp"
+      # Public ports of TCP and UDP tunnels. The range must be published or those
+      # tunnels get an address nobody can reach; open it in the server's firewall
+      # too. It is the same pool the edge is told to use above. Keep it small here:
+      # Docker runs a proxy per published port.
+      - "${TRQSH_PORT_MIN:-20000}-${TRQSH_PORT_MAX:-20099}:${TRQSH_PORT_MIN:-20000}-${TRQSH_PORT_MAX:-20099}/tcp"
+      - "${TRQSH_PORT_MIN:-20000}-${TRQSH_PORT_MAX:-20099}:${TRQSH_PORT_MIN:-20000}-${TRQSH_PORT_MAX:-20099}/udp"
     depends_on:
       redis:
         condition: service_healthy

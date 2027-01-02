@@ -45,18 +45,48 @@ func closeWrite(c net.Conn) bool {
 	return false
 }
 
+// meteredReader reports bytes as they are read. Usage is counted while a transfer
+// runs, not when it ends: a connection can stay open for days, and an edge that
+// restarts must not forget what has already passed through it.
+type meteredReader struct {
+	r   io.Reader
+	add func(int64)
+}
+
+func (m meteredReader) Read(p []byte) (int, error) {
+	n, err := m.r.Read(p)
+	if n > 0 {
+		m.add(int64(n))
+	}
+	return n, err
+}
+
+// metered wraps r so add sees every chunk; a nil add leaves r untouched.
+func metered(r io.Reader, add func(int64)) io.Reader {
+	if add == nil {
+		return r
+	}
+	return meteredReader{r: r, add: add}
+}
+
 // rawJoin welds a public connection to a downstream conn (an agent data stream, or
 // a peer edge's forwarding conn — both are net.Conn), copying bytes in both
 // directions with proper half-close propagation and pooled copy buffers.
 // clientRead is the reader for the public side (a *bufio.Reader when bytes were
 // already buffered, else the conn). It returns bytes sent downstream (up) and
-// received from downstream (down).
-func rawJoin(clientConn net.Conn, clientRead io.Reader, agent net.Conn) (up, down int64) {
+// received from downstream (down). count, when set, is told about each chunk as
+// it passes; pass nil for traffic that is not billed here.
+func rawJoin(clientConn net.Conn, clientRead io.Reader, agent net.Conn, count func(up, down int64)) (up, down int64) {
+	var countUp, countDown func(int64)
+	if count != nil {
+		countUp = func(n int64) { count(n, 0) }
+		countDown = func(n int64) { count(0, n) }
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		var err error
-		down, err = copyPooled(clientConn, agent) // agent -> public
+		down, err = copyPooled(clientConn, metered(agent, countDown)) // agent -> public
 		if err != nil {
 			_ = clientConn.Close()
 			_ = agent.Close()
@@ -68,7 +98,7 @@ func rawJoin(clientConn net.Conn, clientRead io.Reader, agent net.Conn) (up, dow
 	}()
 
 	var upErr error
-	up, upErr = copyPooled(agent, clientRead) // public -> agent
+	up, upErr = copyPooled(agent, metered(clientRead, countUp)) // public -> agent
 	if upErr != nil {
 		_ = agent.Close()
 		_ = clientConn.Close()

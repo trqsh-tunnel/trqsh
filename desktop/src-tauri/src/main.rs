@@ -19,7 +19,7 @@
 // No console window on Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod pty;
+mod updater;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -152,11 +152,26 @@ fn spawn_agent(app: &tauri::AppHandle) -> std::io::Result<Child> {
     cmd.spawn()
 }
 
+/// Starts the agent and remembers it, logging the outcome either way.
+fn start_agent(app: &tauri::AppHandle) {
+    match spawn_agent(app) {
+        Ok(child) => {
+            log_line(app, &format!("agent started, pid={}", child.id()));
+            if let Ok(mut guard) = app.state::<Sidecar>().0.lock() {
+                *guard = Some(child);
+            };
+        }
+        Err(e) => log_line(app, &format!("agent spawn FAILED: {e}")),
+    }
+}
+
 fn stop_agent(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<Sidecar>() {
         if let Ok(mut guard) = state.0.lock() {
             if let Some(mut child) = guard.take() {
                 let _ = child.kill();
+                // Wait for the exit so an updater can replace the binary.
+                let _ = child.wait();
             }
         }
     }
@@ -217,17 +232,16 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Sidecar::default())
-        .manage(pty::PtyState::default())
+        .manage(updater::Pending::default())
         .invoke_handler(tauri::generate_handler![
             get_agent_endpoint,
             get_host_info,
             open_url,
             quit,
-            pty::pty_spawn,
-            pty::pty_write,
-            pty::pty_resize,
-            pty::pty_kill
+            updater::update_check,
+            updater::update_install
         ])
         // Closing the window hides it to the tray instead of quitting, so the Go
         // agent keeps the tunnels alive in the background. The app only really
@@ -240,13 +254,7 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
-            match spawn_agent(&handle) {
-                Ok(child) => {
-                    log_line(&handle, &format!("agent started, pid={}", child.id()));
-                    *handle.state::<Sidecar>().0.lock().unwrap() = Some(child);
-                }
-                Err(e) => log_line(&handle, &format!("agent spawn FAILED: {e}")),
-            }
+            start_agent(&handle);
             if let Err(e) = setup_tray(app) {
                 log_line(&handle, &format!("tray setup FAILED: {e}"));
             }
@@ -254,15 +262,14 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("error while building trqsh desktop")
-        // Reap the agent and every open terminal session whenever the app
-        // exits, so quitting never leaves an orphan daemon or shell behind.
+        // Reap the agent whenever the app exits, so quitting never leaves an
+        // orphan daemon behind.
         .run(|app_handle, event| {
             if matches!(
                 event,
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
                 stop_agent(app_handle);
-                pty::stop_all(&app_handle.state::<pty::PtyState>());
             }
         });
 }

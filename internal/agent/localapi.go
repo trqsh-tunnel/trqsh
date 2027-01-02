@@ -12,9 +12,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/trqsh-uz/trqsh/internal/agent/inspect"
+	"github.com/trqsh-uz/trqsh/internal/agent/portscan"
 )
 
 // LocalAPI serves the Core over loopback HTTP (JSON + SSE) so the desktop app
@@ -191,12 +195,35 @@ func (l *LocalAPI) Handler() http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// What is listening on this computer, so the app can offer to share it.
+	mux.HandleFunc("GET /ports", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		found := portscan.Scan(ctx, portscan.Options{Skip: l.ownPorts()}).Services
+		if found == nil {
+			found = []portscan.Service{}
+		}
+		apiWriteJSON(w, http.StatusOK, found)
+	})
 	mux.HandleFunc("GET /requests", func(w http.ResponseWriter, _ *http.Request) {
 		apiWriteJSON(w, http.StatusOK, l.core.Inspector().List())
 	})
 	mux.HandleFunc("DELETE /requests", func(w http.ResponseWriter, _ *http.Request) {
 		l.core.Inspector().Clear()
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /requests/{id}/replay", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := l.core.Inspector().Get(r.PathValue("id"))
+		if !ok {
+			http.Error(w, "that request is no longer in the inspector", http.StatusNotFound)
+			return
+		}
+		replayed, err := inspect.NewServer(l.core.Inspector()).Replay(r.Context(), c)
+		if err != nil {
+			http.Error(w, "ERR_UPSTREAM_UNREACHABLE: "+err.Error(), http.StatusBadGateway)
+			return
+		}
+		apiWriteJSON(w, http.StatusOK, replayed)
 	})
 	mux.HandleFunc("POST /shutdown", func(w http.ResponseWriter, _ *http.Request) {
 		// Ack first, then trigger shutdown just after so this response can flush
@@ -459,4 +486,17 @@ func clearStoredAPIKey() error {
 	}
 	cfg.APIKey = ""
 	return cfg.Save(DefaultConfigPath())
+}
+
+// ownPorts are the agent's own listeners, which are never offered as targets.
+func (l *LocalAPI) ownPorts() []int {
+	var ports []int
+	for _, addr := range []string{l.core.cfg.ControlAddr, l.core.cfg.Inspector.Addr} {
+		if _, p, err := net.SplitHostPort(addr); err == nil {
+			if n, err := strconv.Atoi(p); err == nil {
+				ports = append(ports, n)
+			}
+		}
+	}
+	return ports
 }

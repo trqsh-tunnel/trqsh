@@ -216,10 +216,9 @@ func (s *Server) routeRequest(w http.ResponseWriter, r *http.Request, scheme str
 	}
 	defer func() { _ = st.Close() }()
 
-	requestBody := countBody(r.Body)
-	r.Body = requestBody
-	var responseBytes int64
-	defer func() { s.recordUsage(bt, requestBody.n, responseBytes, 1) }()
+	s.recordUsage(bt, 0, 0, 1)
+	r.Body = countBody(r.Body, func(n int64) { s.recordUsage(bt, n, 0, 0) })
+	countOut := func(n int64) { s.recordUsage(bt, 0, n, 0) }
 
 	if bt.session.supportsBinaryHTTP {
 		// Binary HTTP framing: coalesce StreamInit + HTTPRequestMeta into a
@@ -243,7 +242,7 @@ func (s *Server) routeRequest(w http.ResponseWriter, r *http.Request, scheme str
 			return
 		}
 		if r.ContentLength != 0 && r.Body != nil && r.Body != http.NoBody {
-			if _, err := copyPooled(st, requestBody); err != nil {
+			if _, err := copyPooled(st, r.Body); err != nil {
 				http.Error(w, "502 tunnel write failed", http.StatusBadGateway)
 				return
 			}
@@ -274,7 +273,7 @@ func (s *Server) routeRequest(w http.ResponseWriter, r *http.Request, scheme str
 		if respMeta.ContentLength >= 0 {
 			bodyReader = io.LimitReader(sbr, respMeta.ContentLength)
 		}
-		responseBytes, err = copyWithFlush(w, bodyReader, respMeta.ContentLength < 0 || shouldFlushHeaders(respMeta.Headers))
+		_, err = copyWithFlush(w, metered(bodyReader, countOut), respMeta.ContentLength < 0 || shouldFlushHeaders(respMeta.Headers))
 		abortIfBroken(err)
 		return
 	}
@@ -316,7 +315,7 @@ func (s *Server) routeRequest(w http.ResponseWriter, r *http.Request, scheme str
 	copyHeader(w.Header(), resp.Header)
 	s.setAltSvc(w.Header())
 	w.WriteHeader(resp.StatusCode)
-	responseBytes, err = copyWithFlush(w, resp.Body, shouldFlushResponse(resp))
+	_, err = copyWithFlush(w, metered(resp.Body, countOut), shouldFlushResponse(resp))
 	abortIfBroken(err)
 }
 

@@ -36,7 +36,7 @@ language while retaining their existing session and action handling.
 
 Pricing amounts and limits come from the generated catalog, including annual
 billing. Paid plans open the dashboard's billing page, where Polar
-handles the checkout; `/upgrade` explains the steps for older links, and Telegram is a
+handles the checkout; `/upgrade` explains the steps for older links, and email is a
 support contact. Downloads offer the current
 desktop installers for Windows, macOS and Linux, with platform selection and
 explicit notes where native ARM64 installers are unavailable. The docs guide

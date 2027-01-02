@@ -9,7 +9,8 @@
 ; handles. taskkill on an absent process just returns non-zero, which we discard.
 
 !macro NSIS_HOOK_PREINSTALL
-  nsExec::Exec 'taskkill /F /T /IM trqsh-desktop.exe'
+  ; No /T here: on an in-app update the installer is a child of the app.
+  nsExec::Exec 'taskkill /F /IM trqsh-desktop.exe'
   Pop $0
   nsExec::Exec 'taskkill /F /T /IM trqsh.exe'
   Pop $0

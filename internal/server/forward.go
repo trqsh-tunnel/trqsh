@@ -308,7 +308,7 @@ func (s *Server) forwardHTTP(conn net.Conn, br *bufio.Reader, req *http.Request,
 		return true, false
 	}
 	s.metrics.Forwards.WithLabelValues("out").Inc()
-	up, down := rawJoin(conn, br, peer)
+	up, down := rawJoin(conn, br, peer, nil)
 	s.metrics.countBytes(up, down)
 	return true, false
 }

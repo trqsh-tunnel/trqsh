@@ -1,4 +1,4 @@
-import { Check, CreditCard, Send } from "lucide-react";
+import { Check, CreditCard, Mail } from "lucide-react";
 import { api, safe, type Plan } from "@/lib/api";
 import { checkoutAction, portalAction } from "./actions";
 import { PageHeader } from "@/components/page-header";
@@ -118,7 +118,7 @@ export default async function BillingPage({
                 href={`${SITE}/upgrade?plan=${currentPlan === "max" ? "max" : "pro"}&cadence=${cadence}`}
                 className={cn(buttonVariants({ variant: "outline" }))}
               >
-                <Send className="h-4 w-4" aria-hidden="true" />
+                <Mail className="h-4 w-4" aria-hidden="true" />
                 Contact us to change
               </a>
             )
@@ -155,7 +155,7 @@ export default async function BillingPage({
                   ? "The free trial needs a card, which is charged only when the trial ends. "
                   : ""
               }Cancel any time and keep your plan until the end of the period you paid for.`
-            : "We don't take card payments yet. To upgrade, message us on Telegram with your account email and the plan you want — we activate it manually, usually within a few hours."}
+            : "Card payments aren't set up on this installation. To change your plan, email hello@trqsh.uz with your account email and the plan you want."}
       </p>
     </div>
   );
@@ -174,7 +174,7 @@ function PlanCard({
   current: boolean;
   /** Free trial a new checkout starts with; 0 = none. */
   trialDays: number;
-  /** How this org gets another plan: provider portal, new checkout, or Telegram. */
+  /** How this org gets another plan: provider portal, new checkout, or email. */
   mode: "portal" | "checkout" | "contact";
   index: number;
 }) {

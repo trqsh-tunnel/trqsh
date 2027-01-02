@@ -14,9 +14,11 @@ export interface PolicyDocument {
 }
 
 const email = <a href={`mailto:${site.supportEmail}`}>{site.supportEmail}</a>;
-const telegram = <a href={site.telegramUrl} target="_blank" rel="noopener noreferrer">Telegram</a>;
 const polarBuyerTerms = <a href="https://polar.sh/legal/checkout-buyer-terms" target="_blank" rel="noopener noreferrer">buyer terms</a>;
 const polarPrivacy = <a href="https://polar.sh/legal/privacy" target="_blank" rel="noopener noreferrer">privacy policy</a>;
+const analyticsNote = site.analyticsToken
+  ? "The public website uses Cloudflare Web Analytics to count page views, referring sites, and basic browser, device, and country information. It does not use cookies or browser storage, and it is not loaded in the dashboard or the desktop app. The site carries no advertising scripts."
+  : "The public website source does not include advertising cookies or third-party analytics scripts.";
 
 export const privacyPolicy: PolicyDocument = {
   href: "/privacy",
@@ -30,7 +32,7 @@ export const privacyPolicy: PolicyDocument = {
   ],
   sections: [
     { id: "who-we-are", title: "Who this policy covers", content: <>
-      <p>trqsh is a tunneling project created and maintained by Otabek Hamroqulov. This policy describes the trqsh website, hosted Control API, dashboard, and the trqsh CLI and desktop app when connected to the hosted service. Contact {email} about this policy.</p>
+      <p>trqsh is a tunneling project created and maintained by Otabek Hamroqulov. This policy describes the trqsh website, hosted Control API, dashboard, and the trqsh desktop app when connected to the hosted service. Contact {email} about this policy.</p>
       <p>If you connect to a self-hosted installation, its operator controls the server-side data and infrastructure. Ask that operator for its privacy terms. Websites and services published through a tunnel have their own operators and privacy practices.</p>
     </> },
     { id: "information", title: "Information we process", content: <>
@@ -45,20 +47,20 @@ export const privacyPolicy: PolicyDocument = {
     </> },
     { id: "traffic", title: "Tunnel traffic and local captures", content: <>
       <p>For normal HTTP tunnels, public HTTPS ends at the edge, which handles the request before forwarding it to the agent over encrypted transport. This is not end-to-end encryption between the visitor and your local app. The ordinary local HTTP destination is reached over plain HTTP; an application carried through a raw TCP tunnel can provide its own encryption.</p>
-      <p>The local HTTP inspector records request and response headers, paths, timing, status, and bounded bodies. The standard agent holds up to <strong>256 exchanges in memory</strong>, with up to <strong>64 KiB per request body and per response body</strong>. Captures can include cookies, authorization headers, and private payloads.</p>
+      <p>The local HTTP inspector records request and response headers, paths, timing, status, and bounded bodies. The app’s agent holds up to <strong>256 exchanges in memory</strong>, with up to <strong>64 KiB per request body and per response body</strong>. Captures can include cookies, authorization headers, and private payloads.</p>
       <p>Older captures are replaced when the buffer fills. Clearing the recorder or stopping its agent removes those in-memory captures. Turning off the inspector’s browser listener does not turn off the core recorder. Normal local inspection does not automatically upload these bodies to a cloud capture archive; the dashboard’s cloud-inspector integration is not currently implemented.</p>
       <p>Usage counters and tunnel history are separate from capture bodies. Network proxies and your exposed app can process or log requests under their own configuration. Read the <Link href="/docs/inspector">inspector guide</Link> and <Link href="/docs/security">security guide</Link> for the boundaries.</p>
     </> },
     { id: "local-data", title: "Local configuration and logs", content: <>
-      <p>The CLI saves configuration, saved tunnel definitions, and its working API key on your computer, normally in <code>~/.trqsh/trqsh.yml</code>. Runtime files can include the local control token and <code>daemon.log</code>. These files are separate from the in-memory HTTP capture buffer and can remain after the agent stops.</p>
-      <p>Protect this directory and review logs before sharing them. Client removal and local-data removal are separate operations; the installation guide explains <code>/uninstall</code> and package-manager removal. Neither action deletes your hosted account. See <Link href="/docs/installation">Installation</Link> and <Link href="/docs/configuration">Configuration</Link>.</p>
+      <p>The app saves configuration, saved tunnel definitions, and its working API key on your computer, normally in <code>~/.trqsh/trqsh.yml</code>. Runtime files can include the local control token and <code>daemon.log</code>. These files are separate from the in-memory HTTP capture buffer and can remain after the agent stops.</p>
+      <p>Protect this directory and review logs before sharing them. Removing the app and removing local data are separate steps; the installation guide explains both. Neither deletes your hosted account. See <Link href="/docs/installation">Installation</Link> and <Link href="/docs/configuration">Configuration</Link>.</p>
     </> },
     { id: "remote-control", title: "QR remote-control sessions", content: <>
-      <p>Using <code>/qr</code> sends recent console transcript lines and a tunnel-state snapshot through the hosted relay to paired viewers. The relay retains up to 200 recent lines and the last state snapshot in the API process. Pairings expire after 30 minutes and do not survive an API restart; you can end a pairing with <code>/qr stop</code>.</p>
-      <p>Anyone holding an active pairing link or code can view the shared information and issue allowed console commands without a separate viewer login. Treat that link like a temporary credential. See <Link href="/docs/remote-control">QR remote control</Link>.</p>
+      <p>Pairing a phone in the desktop app sends recent command replies and a tunnel-state snapshot through the hosted relay to paired viewers. The relay retains up to 200 recent lines and the last state snapshot in the API process. Pairings expire after 30 minutes and do not survive an API restart; you can end a pairing in the app’s settings.</p>
+      <p>Anyone holding an active pairing link or code can view the shared information and send allowed commands without a separate viewer login. Treat that link like a temporary credential. See <Link href="/docs/remote-control">QR remote control</Link>.</p>
     </> },
     { id: "providers", title: "Other services involved", content: <>
-      <p>If you choose a configured GitHub or Google sign-in option, that provider handles your sign-in and returns profile information to trqsh. Its privacy policy also applies. If you contact us on {telegram}, Telegram processes the messages you send there.</p>
+      <p>If you choose a configured GitHub or Google sign-in option, that provider handles your sign-in and returns profile information to trqsh. Its privacy policy also applies. If you email us, your email provider and ours process the messages you send.</p>
       <p>Paid plans are sold through Polar (Polar Software, Inc.), our payment provider and merchant of record. When you start a checkout, we send Polar your workspace identifier and the workspace owner’s email address and name. You enter your payment and billing details on Polar’s pages, and Polar uses Stripe to process card payments. Your full card number does not reach trqsh.</p>
       <p>Polar tells us which plan was bought and the status of the subscription, and we can see order and billing details for trqsh purchases in our Polar account. Polar handles the data it collects under its own {polarPrivacy}. A self-hosted installation can connect its own Polar or Stripe account; its operator is responsible for that data.</p>
       <p>Hosting, database, DNS, and network-proxy operators can process the information needed to deliver their part of the service. A deployment using Cloudflare routes requests through Cloudflare. If an external IP-location lookup is enabled, the configured provider receives the public IP being resolved; the code also supports location from a trusted proxy header without that external lookup.</p>
@@ -66,7 +68,7 @@ export const privacyPolicy: PolicyDocument = {
       <p>Information may also need to be disclosed to comply with applicable law or investigate abuse. Public issues and release discussions are visible to others; use email for personal account information.</p>
     </> },
     { id: "storage", title: "Cookies, browser storage, and retention", content: <>
-      <p>The dashboard uses authentication cookies, and sign-in can use short-lived security cookies. The public website saves your chosen light or dark theme in local storage. The website source does not embed advertising or third-party analytics scripts. See <Link href="/cookies">Cookies &amp; storage</Link> for details and controls.</p>
+      <p>The dashboard uses authentication cookies, and sign-in can use short-lived security cookies. The public website saves your chosen light or dark theme in local storage. {analyticsNote} See <Link href="/cookies">Cookies &amp; storage</Link> for details and controls.</p>
       <p>Account, domain, tunnel-history, and usage records persist in server storage. There is no published fixed deletion schedule for those records, and the current product does not automatically erase an account when you sign out or uninstall the client. We assess deletion requests against the information needed to operate the account, resolve disputes, investigate abuse, and meet applicable recordkeeping obligations.</p>
       <p>Local captures and remote pairings have the limits described above. Browser theme preferences remain until you replace them or clear site storage. Backup and infrastructure-log retention depends on the operator’s configuration; contact us for details rather than assuming immediate deletion from every copy.</p>
     </> },
@@ -111,7 +113,7 @@ export const termsPolicy: PolicyDocument = {
       <p>Paid plans are subscriptions. They renew automatically for the same period, monthly or yearly, until you cancel. You can cancel at any time from the billing page; your plan then stays active until the end of the trial or of the period you paid for.</p>
       <p>An account’s first plan starts with a {TRIAL_DAYS}-day free trial, shown at checkout. It needs a payment method: billing starts when the trial ends unless you cancel first. The trial is available once per account, and may be refused where it has already been used.</p>
       <p>trqsh has no free plan. Without an active plan or trial you cannot open tunnels, and open tunnels are closed. Your account, API keys, reserved names, and domains stay in place, so they work again when you choose a plan.</p>
-      <p>For a refund request, or a problem with a payment or plan, contact {email} or message us on {telegram}. Polar can also decide on refunds under its buyer terms. Nothing here removes consumer rights that applicable law makes mandatory.</p>
+      <p>For a refund request, or a problem with a payment or plan, contact {email}. Polar can also decide on refunds under its buyer terms. Nothing here removes consumer rights that applicable law makes mandatory.</p>
       <p>Plans we activate by hand may have an expiry and end when it is reached. The service can refuse new operations when a quota or entitlement is exceeded.</p>
     </> },
     { id: "availability", title: "Availability and product changes", content: <>
@@ -158,12 +160,12 @@ export const cookiesPolicy: PolicyDocument = {
       <p>Cookie names and paths can differ between HTTPS and local development installations. HTTPS deployments use Secure authentication cookies. Cookies used by a third-party sign-in provider belong to that provider.</p>
     </> },
     { id: "tracking", title: "Advertising, analytics, and third parties", content: <>
-      <p>The public website source does not include advertising cookies or third-party analytics scripts. You do not need a trqsh account to read the public pages, and the theme preference is stored locally rather than sent to an advertising service.</p>
-      <p>Following a GitHub, Google sign-in, Polar checkout, Telegram, or download link takes you to a service with its own storage practices. A network proxy such as Cloudflare may also apply its own security controls to the connection. These are separate from the theme preference and dashboard cookies described here.</p>
+      <p>{analyticsNote} You do not need a trqsh account to read the public pages, and the theme preference is stored locally rather than sent to an advertising service.</p>
+      <p>Following a GitHub, Google sign-in, Polar checkout, or download link takes you to a service with its own storage practices. A network proxy such as Cloudflare may also apply its own security controls to the connection. These are separate from the theme preference and dashboard cookies described here.</p>
     </> },
     { id: "controls", title: "How to manage browser storage", content: <>
       <p>Use the theme button in the site header to replace your saved preference. Use your browser’s privacy or site-settings controls to inspect cookies, block them, or clear cookies and local storage for the trqsh origin you visited.</p>
-      <p>Clearing site data can sign you out and reset your theme. Blocking authentication cookies can prevent sign-in from working. Clearing browser data does not revoke CLI API keys, stop tunnels, or delete hosted account records; manage those separately.</p>
+      <p>Clearing site data can sign you out and reset your theme. Blocking authentication cookies can prevent sign-in from working. Clearing browser data does not revoke API keys, stop tunnels, or delete hosted account records; manage those separately.</p>
     </> },
     { id: "questions", title: "Questions and related policies", content: <>
       <p>The <Link href="/privacy">Privacy policy</Link> covers account, traffic, and server-side records. Write to {email} if you have a question about browser storage or notice behavior that differs from this page.</p>

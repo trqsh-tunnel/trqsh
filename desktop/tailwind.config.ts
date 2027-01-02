@@ -38,8 +38,8 @@ const config: Config = {
       // A deliberate 3-tier radius system (Tailwind's own `xl` default happened
       // to equal our `lg`, erasing the distinction below — now explicit):
       // `lg` = docked/persistent panels (console-panel, channel strips, status
-      // bar); `xl` = transient floating overlays (Dialog, CommandPalette,
-      // terminal panel); `md` = interactive controls (buttons, inputs, tabs).
+      // bar); `xl` = transient floating overlays (Dialog, CommandPalette);
+      // `md` = interactive controls (buttons, inputs, tabs).
       // `full` (pills/indicators/switch) stays Tailwind's default, unlisted.
       borderRadius: { lg: "0.75rem", xl: "1rem", md: "0.5rem", sm: "0.3rem" },
       fontFamily: {
@@ -50,7 +50,7 @@ const config: Config = {
           "Roboto",
           "sans-serif",
         ],
-        // Data/URL text and the embedded terminal share this stack so they read
+        // Data and URL text share this stack so they read
         // as one instrument voice, not the browser's undeclared mono default.
         mono: [
           '"Martian Mono"',

@@ -8,11 +8,12 @@ import {
   KeyRound,
   Network,
   Settings,
-  SquareTerminal,
   UserRound,
 } from "lucide-react";
 import { agent, cloud } from "@/lib/agent";
 import type { Me } from "@/lib/types";
+import { planState } from "@/lib/plan";
+import { Avatar } from "./avatar";
 import { cn } from "@/lib/utils";
 
 export type Screen =
@@ -35,16 +36,10 @@ export function ActivityRail({
   active,
   onSelect,
   requestCount,
-  terminalOpen,
-  terminalLive,
-  onToggleTerminal,
 }: {
   active: Screen;
   onSelect: (s: Screen) => void;
   requestCount: number;
-  terminalOpen: boolean;
-  terminalLive: boolean;
-  onToggleTerminal: () => void;
 }) {
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
@@ -60,6 +55,7 @@ export function ActivityRail({
     };
   }, []);
   const name = me?.user.name || me?.user.email || "Your account";
+  const plan = planState(me);
   return (
     <aside className="workspace-sidebar">
       <div className="sidebar-heading">
@@ -88,18 +84,6 @@ export function ActivityRail({
       </nav>
       <div className="sidebar-tools">
         <button
-          className={cn("sidebar-item", terminalOpen && "is-active")}
-          onClick={onToggleTerminal}
-          aria-pressed={terminalOpen}
-          title="Terminal (Ctrl + `)"
-        >
-          <SquareTerminal size={18} />
-          <span>Terminal</span>
-          {terminalLive && (
-            <i className="sidebar-live" aria-label="Session running" />
-          )}
-        </button>
-        <button
           className="sidebar-item"
           onClick={() => agent.openURL("https://trqsh.uz/docs")}
         >
@@ -122,14 +106,20 @@ export function ActivityRail({
         aria-label="Your account"
         aria-current={active === "account" ? "page" : undefined}
       >
-        <span className="profile-avatar">
-          {me ? name.charAt(0).toUpperCase() : <UserRound size={18} />}
-        </span>
+        {me ? (
+          <Avatar
+            src={me.user.avatar_url}
+            name={name}
+            className="profile-avatar"
+          />
+        ) : (
+          <span className="profile-avatar">
+            <UserRound size={18} />
+          </span>
+        )}
         <span className="profile-details">
           <strong>{name}</strong>
-          <span>
-            {me?.plan === "none" ? "No plan" : `${me?.plan || "Personal"} workspace`}
-          </span>
+          <span>{me ? plan.label : "Account"}</span>
         </span>
         <ArrowUpRight size={14} />
       </button>

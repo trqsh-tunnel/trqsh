@@ -283,7 +283,7 @@ func (s *Server) forwardHTTPPooled(conn net.Conn, req *http.Request, edgeID, hos
 	s.metrics.Forwards.WithLabelValues("out").Inc()
 	removeHopByHopHeaders(resp.Header)
 	s.setAltSvc(resp.Header)
-	respBody := countBody(resp.Body)
+	respBody := countBody(resp.Body, nil)
 	resp.Body = respBody
 	resp.Proto, resp.ProtoMajor, resp.ProtoMinor = "HTTP/1.1", 1, 1
 	resp.Request = req

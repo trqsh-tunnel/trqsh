@@ -597,6 +597,11 @@ func (s *Server) recordUsage(bt *boundTunnel, in, out, req int64) {
 	bt.addTraffic(in, out, req)
 }
 
+// meter returns the byte counter for one connection welded to bt.
+func (s *Server) meter(bt *boundTunnel) func(up, down int64) {
+	return func(up, down int64) { s.recordUsage(bt, up, down, 0) }
+}
+
 // reportTunnelOpen fires a best-effort "open" history event to the control plane.
 // It runs in its own goroutine so a slow/unreachable API never stalls a bind.
 func (s *Server) reportTunnelOpen(a *agentSession, bt *boundTunnel) {
@@ -755,13 +760,6 @@ func (s *Server) drain() error {
 		_ = s.agentLn.Close()
 	}
 	s.ports.closeAll()
-	s.usage.Stop()
-	_ = s.reg.Close()
-	// Release cert-storage resources (e.g. the shared Redis client + lock
-	// refreshers) when the manager backs onto a Closer store.
-	if c, ok := s.certs.(io.Closer); ok {
-		_ = c.Close()
-	}
 
 	done := make(chan struct{})
 	go func() { s.wg.Wait(); close(done) }()
@@ -769,6 +767,15 @@ func (s *Server) drain() error {
 	case <-done:
 	case <-time.After(s.cfg.DrainTimeout):
 		s.log.Warn("drain timed out; forcing exit")
+	}
+	// Last, so that traffic carried while draining is still reported; the usage
+	// spool may live in the registry's Redis, so that closes after it.
+	s.usage.Stop()
+	_ = s.reg.Close()
+	// Release cert-storage resources (e.g. the shared Redis client + lock
+	// refreshers) when the manager backs onto a Closer store.
+	if c, ok := s.certs.(io.Closer); ok {
+		_ = c.Close()
 	}
 	s.fwd.Close()
 	return nil

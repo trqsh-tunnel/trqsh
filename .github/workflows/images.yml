@@ -34,7 +34,9 @@ jobs:
               NEXT_PUBLIC_TRQSH_BASE_DOMAIN=trqsh.uz
           - name: site
             dockerfile: deploy/docker/Dockerfile.site
-            extra_build_args: ""
+            # Public site token; unset leaves analytics off (deploy/ANALYTICS.md).
+            extra_build_args: |
+              TRQSH_CF_ANALYTICS_TOKEN=${{ vars.TRQSH_CF_ANALYTICS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 

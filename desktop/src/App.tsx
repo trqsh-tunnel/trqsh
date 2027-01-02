@@ -14,10 +14,8 @@ import {
   Plus,
   Power,
   Settings as SettingsIcon,
-  SquareTerminal,
   Sun,
   User,
-  X,
 } from "lucide-react";
 import {
   agent,
@@ -26,8 +24,9 @@ import {
   type AppSettings,
   type HostInfo,
   type RemoteStart,
-  type UpdateInfo,
 } from "@/lib/agent";
+import { findUpdate, type AvailableUpdate } from "@/lib/updater";
+import { UpdateBar } from "@/components/update-bar";
 import { friendlyError } from "@/lib/errors";
 import type { AgentEvent, CapturedRequest, Status, Tunnel } from "@/lib/types";
 import { applyTheme, storedTheme, type Theme } from "@/lib/theme";
@@ -38,7 +37,6 @@ import { Titlebar } from "@/components/titlebar";
 import { ActivityRail, type Screen } from "@/components/activity-rail";
 import { CommandPalette, type Command } from "@/components/command-palette";
 import { StartTunnelDialog } from "@/components/start-tunnel-dialog";
-import { TerminalPanel } from "@/components/terminal-panel";
 import { Splash } from "@/components/splash";
 import { Login } from "@/screens/login";
 import { Tunnels } from "@/screens/tunnels";
@@ -85,10 +83,8 @@ function Shell() {
   const [minTray, setMinTray] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
-  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [update, setUpdate] = useState<AvailableUpdate | null>(null);
   const [pairing, setPairing] = useState<RemoteStart | null>(null);
-  const [terminalOpen, setTerminalOpen] = useState(false);
-  const [terminalSessions, setTerminalSessions] = useState(0);
 
   const refreshTunnels = useCallback(() => {
     agent
@@ -131,9 +127,8 @@ function Shell() {
     agent.remotePublishLines(lines).catch(() => {});
   }, []);
 
-  // Execute one allowlisted command typed on a paired phone (mirrors the
-  // legacy console's remote allowlist: status, ls, http, stop, requests,
-  // whoami, version, help — everything else is refused with a line back).
+  // Execute one allowlisted command sent from a paired phone: status, ls,
+  // http, stop, requests, whoami, version, help. Anything else is refused.
   const executeRemoteCommand = useCallback(
     async (raw: string) => {
       const cmd = raw.trim().replace(/^\/+/, "");
@@ -305,7 +300,7 @@ function Shell() {
         if (s.authed) {
           hydrate();
           // Migration welcome (plan/13 Phase 2): a session that already exists
-          // at first desktop launch came from the retired CLI's ~/.trqsh — say
+          // at first desktop launch came from an earlier ~/.trqsh sign-in — say
           // so once. Fresh in-app sign-ins set the flag silently (onConnected),
           // so brand-new users never see this.
           try {
@@ -313,7 +308,7 @@ function Shell() {
               localStorage.setItem("trqsh.desktop.welcome.v1", "1");
               toast.info("Welcome to the desktop app", {
                 description:
-                  "Your existing sign-in, config and tunnels carried over from ~/.trqsh — nothing to re-enter.",
+                  "Your existing sign-in and settings carried over. Nothing to re-enter.",
               });
             }
           } catch {
@@ -382,21 +377,17 @@ function Shell() {
   // Tray "New tunnel…" opens the start dialog.
   useEffect(() => host.onUI("ui:new-tunnel", () => setNewOpen(true)), []);
 
-  // On launch, check for a newer desktop release and surface a dismissible
-  // banner + a one-time toast so users know to update. Silent on any failure.
+  // Look for a newer release on launch and every few hours after: the app can
+  // sit in the tray for days. The bar at the bottom offers to install it.
   useEffect(() => {
-    agent
-      .checkUpdate()
-      .then((u) => {
-        if (u.available) {
-          setUpdate(u);
-          toast.info("Update available", {
-            description: `Version ${u.version} is ready to download.`,
-          });
-        }
-      })
-      .catch(() => {});
-  }, [toast]);
+    const look = () =>
+      findUpdate()
+        .then((u) => u && setUpdate(u))
+        .catch(() => {});
+    look();
+    const iv = setInterval(look, 4 * 60 * 60 * 1000);
+    return () => clearInterval(iv);
+  }, []);
 
   // Live refresh while signed in. The agent emits per-request events (which feed
   // the inspector) but not tunnel metric snapshots, so we poll the list to keep
@@ -472,15 +463,9 @@ function Shell() {
 
   const checkUpdate = useCallback(async () => {
     try {
-      const u = await agent.checkUpdate();
-      if (u.available) {
-        setUpdate(u);
-        toast.info("Update available", {
-          description: `Version ${u.version} is ready to download.`,
-        });
-      } else {
-        toast.success("You're on the latest version");
-      }
+      const u = await findUpdate();
+      setUpdate(u);
+      if (!u) toast.success("You're on the latest version");
     } catch {
       toast.error("Update check failed");
     }
@@ -505,13 +490,6 @@ function Shell() {
         { combo: "mod+5", handler: () => setScreen("billing") },
         { combo: "mod+6", handler: () => setScreen("account") },
         { combo: "mod+7", handler: () => setScreen("settings") },
-        // Literal Ctrl on every platform (VS Code's own binding) — Cmd+`
-        // is already macOS's window-cycling shortcut, so mod+` would collide.
-        {
-          combo: "ctrl+`",
-          allowInInput: true,
-          handler: () => setTerminalOpen((v) => !v),
-        },
       );
     }
     return list;
@@ -580,13 +558,6 @@ function Shell() {
           icon: SettingsIcon,
           run: () => setScreen("settings"),
         },
-        {
-          id: "toggle-terminal",
-          label: "Toggle terminal",
-          group: "Navigate",
-          icon: SquareTerminal,
-          run: () => setTerminalOpen((v) => !v),
-        },
       );
       const web = tunnels.find((t) => isWebProto(t.proto));
       if (web) {
@@ -600,7 +571,7 @@ function Shell() {
       }
       cmds.push({
         id: "disconnect",
-        label: "Disconnect",
+        label: "Sign out",
         group: "Account",
         icon: LogOut,
         run: disconnect,
@@ -665,25 +636,8 @@ function Shell() {
       commands={commands}
     />
   );
-  const updateBanner = update?.available ? (
-    <div className="flex items-center gap-3 border-b border-primary/30 bg-primary/10 px-4 py-2 text-sm">
-      <DownloadCloud className="size-4 shrink-0 text-primary" />
-      <span className="flex-1">
-        A new version is available —{" "}
-        <span className="font-semibold">v{update.version}</span>
-      </span>
-      <Button size="sm" onClick={() => agent.openURL(update.url)}>
-        <DownloadCloud className="size-3.5" />
-        Download
-      </Button>
-      <button
-        onClick={() => setUpdate(null)}
-        aria-label="Dismiss"
-        className="text-muted transition-colors hover:text-foreground"
-      >
-        <X className="size-4" />
-      </button>
-    </div>
+  const updateBar = update ? (
+    <UpdateBar update={update} onDismiss={() => setUpdate(null)} />
   ) : null;
 
   if (!booted)
@@ -723,7 +677,6 @@ function Shell() {
     return (
       <div className="flex h-full flex-col">
         {bar}
-        {updateBanner}
         <Login
           onConnected={() => {
             try {
@@ -740,6 +693,7 @@ function Shell() {
           }}
         />
 
+        {updateBar}
         {palette}
       </div>
     );
@@ -748,15 +702,11 @@ function Shell() {
   return (
     <div className="flex h-full flex-col">
       {bar}
-      {updateBanner}
       <div className="flex flex-1 overflow-hidden">
         <ActivityRail
           active={screen}
           onSelect={setScreen}
           requestCount={captures.length}
-          terminalOpen={terminalOpen}
-          terminalLive={terminalSessions > 0}
-          onToggleTerminal={() => setTerminalOpen((v) => !v)}
         />
         <main
           className="workspace-main flex min-w-0 flex-1 flex-col overflow-hidden"
@@ -776,6 +726,13 @@ function Shell() {
             {screen === "inspector" && (
               <Inspector
                 captures={captures}
+                onReplayed={(c) =>
+                  setCaptures((prev) =>
+                    prev.some((x) => x.id === c.id)
+                      ? prev
+                      : [c, ...prev].slice(0, MAX_CAPTURES),
+                  )
+                }
                 onClear={() => {
                   setCaptures([]);
                   // Also wipe the agent's history so cleared requests don't
@@ -788,11 +745,14 @@ function Shell() {
             {screen === "keys" && <Keys />}
             {screen === "billing" && <Billing />}
             {screen === "account" && (
-              <Account status={status} tunnels={tunnels} />
+              <Account
+                status={status}
+                onShowUsage={() => setScreen("billing")}
+                onSignOut={disconnect}
+              />
             )}
             {screen === "settings" && (
               <Settings
-                onDisconnect={disconnect}
                 status={status}
                 theme={theme}
                 onThemeChange={setTheme}
@@ -801,15 +761,14 @@ function Shell() {
                 }
                 pairing={pairing}
                 onPairingChange={setPairing}
+                onCheckUpdate={checkUpdate}
               />
             )}
           </div>
-          <TerminalPanel
-            open={terminalOpen}
-            onSessionsChange={setTerminalSessions}
-          />
         </main>
       </div>
+
+      {updateBar}
 
       <StartTunnelDialog
         open={newOpen}

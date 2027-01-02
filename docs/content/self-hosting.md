@@ -8,7 +8,7 @@ Local stack addresses are examples for the supplied Compose overlay. They are no
 
 | Component | Role |
 | --- | --- |
-| Agent / console | Runs near your app and forwards tunnel traffic to it. |
+| Agent | Runs near your app and forwards tunnel traffic to it. |
 | Edge | Accepts public ingress and encrypted agent connections. |
 | Control API | Accounts, keys, reservations, domain verification, usage and entitlements. |
 | Dashboard | Browser account management. |

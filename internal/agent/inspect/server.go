@@ -47,7 +47,7 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "not found", http.StatusNotFound)
 			return
 		}
-		replayed, err := s.replay(r.Context(), c)
+		replayed, err := s.Replay(r.Context(), c)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -116,8 +116,9 @@ func (s *Server) Serve(ctx context.Context, addr string) error {
 	return nil
 }
 
-// replay re-issues a captured request against its local address.
-func (s *Server) replay(ctx context.Context, c CapturedRequest) (CapturedRequest, error) {
+// Replay re-issues a captured request against its local address and records the
+// result as a new exchange.
+func (s *Server) Replay(ctx context.Context, c CapturedRequest) (CapturedRequest, error) {
 	if c.LocalAddr == "" {
 		return CapturedRequest{}, fmt.Errorf("no local address recorded")
 	}

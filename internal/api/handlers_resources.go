@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/trqsh-uz/trqsh/internal/api/auth"
 	"github.com/trqsh-uz/trqsh/internal/api/store"
+	"github.com/trqsh-uz/trqsh/internal/billing"
 	"github.com/trqsh-uz/trqsh/internal/platform"
 )
 
@@ -238,7 +240,7 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	since := time.Now().AddDate(0, 0, -30)
+	since := billing.PeriodStart(time.Now())
 	usage, _ := s.store.UsageForOrg(r.Context(), org.ID, since)
 	planCode := s.billing.PlanOf(org)
 	plan := PlanFor(planCode)
@@ -325,7 +327,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 
 	planCode := s.billing.PlanOf(org)
 	plan := PlanFor(planCode)
-	since := time.Now().AddDate(0, 0, -30)
+	since := billing.PeriodStart(time.Now())
 	usage, _ := s.store.UsageForOrg(r.Context(), org.ID, since)
 	// Reflect the effective plan on the org we return, so a client never sees a
 	// still-"pro" org whose grant has lapsed.
@@ -337,6 +339,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"plan":            planCode,
 		"plan_expires_at": s.billing.PlanEnds(org),
 		"via_api_key":     p.ViaAPIKey,
+		"trialing":        s.trialing(r.Context(), org.ID),
 		"usage":           usage,
 		"limits": map[string]any{
 			"bandwidth_bytes_mo":      plan.MaxBandwidthBytesMo,
@@ -373,4 +376,11 @@ func (s *Server) handleListPlans(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(plans, func(i, j int) bool { return plans[i].MaxConcurrentTunnels < plans[j].MaxConcurrentTunnels })
 	writeJSON(w, http.StatusOK, plans)
+}
+
+// trialing reports whether the org's subscription is in its free trial, so a
+// client can say when billing starts.
+func (s *Server) trialing(ctx context.Context, orgID string) bool {
+	sub, err := s.store.GetSubscriptionForOrg(ctx, orgID)
+	return err == nil && sub.Status == "trialing"
 }

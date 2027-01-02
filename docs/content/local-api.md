@@ -6,7 +6,7 @@ The default listener is `http://127.0.0.1:4041`. Its paths do **not** start with
 
 ## Start the local agent
 
-The desktop app starts/reuses its bundled daemon automatically on launch; sign in inside the app. For headless jobs, the integration entry point is the agent's hidden `daemon` mode (from a source build — there is no distributed CLI binary, plan/13):
+The desktop app starts its bundled agent when it opens; sign in inside the app. This API is what the app itself uses, and it listens on loopback only.
 
 ~~~sh
 go build -o trqsh ./cmd/trqsh   # from a checkout of trqsh-tunnel/trqsh

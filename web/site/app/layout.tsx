@@ -72,6 +72,13 @@ export default function RootLayout({
         </a>
         <SiteHeader />
         {children}
+        {site.analyticsToken && (
+          <script
+            defer
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            data-cf-beacon={JSON.stringify({ token: site.analyticsToken })}
+          />
+        )}
       </body>
     </html>
   );

@@ -6,7 +6,7 @@ Adding the domain, verifying ownership and starting a tunnel are three separate 
 
 ## 1. Add the hostname
 
-Open **Domains** in the desktop app (or the dashboard) and add the hostname there. Enter only the hostname: no `https://`, port or path. (Legacy CLI builds also accepted `/domains add preview.example.com` in the console.)
+Open **Domains** in the desktop app (or the dashboard) and add the hostname there. Enter only the hostname: no `https://`, port or path.
 
 trqsh returns a domain record and DNS instructions. Copy the values from **your actual response**.
 

@@ -68,7 +68,7 @@ changing development environment values; rebuild after build-time changes.
   [`docs/openapi.yaml`](../../docs/openapi.yaml)). No direct Postgres/Redis access.
 - **Billing** — when the API has a payment provider (Stripe or Polar), plan cards open its
   **checkout** and "Manage billing" opens its **customer portal** (both via Server Actions).
-  Without one, the page points to the manual Telegram upgrade. Plan changes
+  Without one, the page points to the manual upgrade by email. Plan changes
   land through the webhook, so the UI reflects them on the next load.
 - **Design** — cream paper, navy ink, yellow highlights, handwritten headings and
   the trqsh wordmark in `app/concept.css`, layered over the existing interaction

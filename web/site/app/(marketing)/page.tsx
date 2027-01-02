@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { JsonLd } from "@/components/json-ld";
 import { siteGraph } from "@/lib/seo";
-import { CommandStrip } from "@/components/command-strip";
 import { AnimatedIllustration } from "@/components/animated-illustration";
 import { FeatureIllustration1, FeatureIllustration2, FeatureIllustration3, TunnelIllustration } from "@/components/illustrations";
 import { Reveal } from "@/components/reveal";
@@ -22,9 +21,13 @@ export default function HomePage() {
     <section className="home-hero" aria-labelledby="hero-heading">
       <div className="hero-copy">
         <h1 id="hero-heading" className="concept-heading">Run it here.<br />Share the link.</h1>
-        <p className="hero-description">One command gives your local app a public HTTPS address. Preview it, test webhooks or reach SSH, without deploying anything.</p>
-        <CommandStrip command="trqsh http 3000" prompt />
-        <div className="hero-actions"><Link href="/download" className="sketch-button yellow">Get trqsh</Link><Link href="/docs/quickstart">Read the quickstart</Link></div>
+        <p className="hero-description">A small desktop app gives your local app a public HTTPS address. Preview it, test webhooks or reach SSH, without deploying anything.</p>
+        <ol className="hero-path" aria-label="How it works">
+          <li>Open trqsh</li>
+          <li>Pick your port</li>
+          <li>Copy the link</li>
+        </ol>
+        <div className="hero-actions"><Link href="/download" className="sketch-button yellow">Download the app</Link><Link href="/docs/quickstart">Read the quickstart</Link></div>
         <p className="hero-trial-note">Try it free for {TRIAL_DAYS} days, then from {formatPrice(pro.price_monthly_cents)} a month. Cancel any time.</p>
       </div>
       <AnimatedIllustration><TunnelIllustration /></AnimatedIllustration>

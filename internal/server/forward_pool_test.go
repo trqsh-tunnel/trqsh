@@ -50,7 +50,7 @@ func newCountingProxy(t *testing.T, target func() string) *countingProxy {
 					_ = c.Close()
 					return
 				}
-				rawJoin(c, c, up)
+				rawJoin(c, c, up, nil)
 			}()
 		}
 	}()

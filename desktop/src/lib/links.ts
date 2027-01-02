@@ -3,6 +3,3 @@
 // page, where plans are bought and managed. It goes through /login because that
 // keeps the destination for signed-out users; signed-in users skip straight on.
 export const UPGRADE_URL = "https://app.trqsh.uz/login?next=%2Fbilling";
-
-/** Telegram, for payment questions and other support. */
-export const SUPPORT_URL = "https://t.me/hamroqulovv";

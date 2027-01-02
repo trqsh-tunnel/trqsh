@@ -241,10 +241,9 @@ export function Tunnels({
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
       <div className="tunnel-welcome">
         <div>
-          <p className="eyebrow">YOUR LOCAL WORK, CONNECTED</p>
           <h1>Tunnels</h1>
           <p className="text-xs text-secondary">
-            A little local. A world of possibilities.
+            Public addresses for the apps running on this computer.
           </p>
         </div>
         <Button onClick={onNew}>
@@ -252,6 +251,7 @@ export function Tunnels({
           New tunnel
         </Button>
       </div>
+      {tunnels.length > 0 && (
       <div className="workspace-summary" aria-label="Session overview">
         <div className="summary-item">
           <Radio />
@@ -277,6 +277,7 @@ export function Tunnels({
           </div>
         </div>
       </div>
+      )}
       {tunnels.length === 0 ? (
         <section className="first-tunnel">
           <TunnelDrawing />
