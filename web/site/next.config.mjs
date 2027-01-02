@@ -37,7 +37,7 @@ const nextConfig = {
     // Latest desktop version — drives direct installer URLs (desktop-v<version>
     // release assets, Tauri bundler naming). CLI distribution disabled (plan/13):
     // TRQSH_CLI_GITHUB_REPO / TRQSH_LATEST_VERSION are retired.
-    TRQSH_DESKTOP_VERSION: process.env.TRQSH_DESKTOP_VERSION || "0.3.6",
+    TRQSH_DESKTOP_VERSION: process.env.TRQSH_DESKTOP_VERSION || "0.4.0",
   },
   // One hostname per page: the www host would otherwise answer with a full copy
   // of the site, splitting every URL across two origins.
