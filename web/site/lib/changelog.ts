@@ -24,6 +24,11 @@ const descriptions: Record<string, { title: string; summary: string; highlights?
     summary: "Expired sessions now offer a clear way to sign in again and return to the device you were connecting.",
     highlights: ["Keep your device code through sign-in.", "Retry temporary connection problems without being signed out."],
   },
+  "desktop-0.4.0": {
+    title: "Updates itself, and a clearer workspace.",
+    summary: "From this version the app can download and install new releases in one click. The account, plan, settings and New tunnel screens are rebuilt, and a captured request can be replayed.",
+    highlights: ["A bar at the bottom offers the next version: Update now downloads, installs and reopens the app.", "New tunnel lists the local apps that are running, so you can pick one instead of typing a port.", "Replay a captured request from the Inspector.", "The built-in terminal has been removed."],
+  },
   "desktop-0.3.6": {
     title: "Streaming that arrives as it happens.",
     summary: "Live-updating pages and event streams reach visitors as your app sends them, a response that breaks halfway shows up as an error, and the app tells you why a tunnel can't open.",
